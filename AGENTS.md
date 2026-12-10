@@ -4,7 +4,7 @@
 Spec: `docs/YT_CLI_SPEC.md` (its Decisions section wins over the body).
 
 ## Commands
-- `make build` → `bin/ytrack`; `make test` (`go test -race ./...`)
+- `make build` → `bin/ytrack` (embeds the upgrade verifier, `-tags verifierblob`); `make test` (`go test -race ./...`)
 - `make lint` is CI's whole lint job and `workit check lint` (`.workit/checks.json`): `go vet`,
   golangci-lint (its gofumpt/goimports too), `go mod tidy -diff` in both modules, deadcode.
   Add a lint step there, never to CI alone (`scripts/lintparity_test.go`). `make lint-workflows`
@@ -12,6 +12,9 @@ Spec: `docs/YT_CLI_SPEC.md` (its Decisions section wins over the body).
 
 ## Layout
 - `cmd/ytrack` entry point; `pkg/cmd/<group>/<verb>` one package per command
+- `cmd/ytrack-verify` + `internal/sigverify`: the only code that links sigstore-go; release
+  builds embed the helper and `internal/upgrade` runs it to verify an upgrade. Never import
+  sigverify or sigstore-go from ytrack (`cmd/ytrack/deps_test.go`; docs/design/upgrade-verifier.md).
 - `pkg/cmd/root` command tree and `Execute` (error printing, exit codes)
 - `pkg/cmdutil` Factory (DI), arg validators, `--json/--jq/--template` flags
 - `internal/youtrack/transport` HTTP, auth header, redacted debug log, `APIError`

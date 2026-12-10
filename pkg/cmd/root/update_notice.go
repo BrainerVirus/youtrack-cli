@@ -209,7 +209,8 @@ func (n *updateNotice) printUpgraded() {
 // check calls for one (see updateNotice). It never waits for the child.
 func (n *updateNotice) startAutoUpgrade(now time.Time) {
 	s := update.ReadState(n.statePath)
-	if !s.AutoDue(n.f.AppVersion, now) {
+	// A build without the release verifier (go install) cannot upgrade itself.
+	if !s.AutoDue(n.f.AppVersion, now) || !upgrade.HasVerifier() {
 		return
 	}
 	exe, err := upgrade.Executable()

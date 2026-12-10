@@ -27,13 +27,13 @@ func (s *Spawner) Calls() []Spawn {
 	return append([]Spawn(nil), s.calls...)
 }
 
-// FakeSpawn makes upgrade.Spawn record its calls, and upgrade.Executable
-// return exe, until the test ends. Tests that use it must not run in
+// FakeSpawn makes upgrade.Spawn record its calls, upgrade.Executable return
+// exe and upgrade.HasVerifier report a release build, until the test ends. Tests that use it must not run in
 // parallel.
 func FakeSpawn(t *testing.T, exe string) *Spawner {
 	t.Helper()
 	s := &Spawner{}
-	oldSpawn, oldExe := upgrade.Spawn, upgrade.Executable
+	oldSpawn, oldExe, oldHas := upgrade.Spawn, upgrade.Executable, upgrade.HasVerifier
 	upgrade.Spawn = func(exe string, args []string, logPath string) error {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -41,6 +41,7 @@ func FakeSpawn(t *testing.T, exe string) *Spawner {
 		return nil
 	}
 	upgrade.Executable = func() (string, error) { return exe, nil }
-	t.Cleanup(func() { upgrade.Spawn, upgrade.Executable = oldSpawn, oldExe })
+	upgrade.HasVerifier = func() bool { return true }
+	t.Cleanup(func() { upgrade.Spawn, upgrade.Executable, upgrade.HasVerifier = oldSpawn, oldExe, oldHas })
 	return s
 }

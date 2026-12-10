@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/spf13/cobra"
 
 	"github.com/BrainerVirus/youtrack-cli/internal/update"
@@ -23,10 +22,10 @@ import (
 type Options struct {
 	HTTP   *http.Client
 	APIURL string
-	// TrustedRoot returns the Sigstore trusted material signatures must
-	// chain to; NoSCT is for test Sigstores only.
-	TrustedRoot func() (root.TrustedMaterial, error)
-	NoSCT       bool
+	// Verifier checks release signatures; nil means the ytrack-verify
+	// helper this build embeds (upgrade.Embedded), and a build without one
+	// does not upgrade itself (see goInstallCommand).
+	Verifier upgrade.Verifier
 	// Executable returns the path of the running binary.
 	Executable func() (string, error)
 	GOOS       string
@@ -40,12 +39,11 @@ type Options struct {
 
 func defaults(f *cmdutil.Factory) *Options {
 	return &Options{
-		HTTP:        &http.Client{Transport: f.RoundTripper, Timeout: 5 * time.Minute},
-		TrustedRoot: upgrade.PublicGoodTrustedRoot,
-		Executable:  upgrade.Executable,
-		GOOS:        runtime.GOOS,
-		GOARCH:      runtime.GOARCH,
-		Run:         upgrade.RunBinary,
+		HTTP:       &http.Client{Transport: f.RoundTripper, Timeout: 5 * time.Minute},
+		Executable: upgrade.Executable,
+		GOOS:       runtime.GOOS,
+		GOARCH:     runtime.GOARCH,
+		Run:        upgrade.RunBinary,
 	}
 }
 
@@ -75,7 +73,9 @@ A download that fails with a network error, HTTP 5xx or 429 is retried
 through the GitHub API instead, with the same checks.
 
 When Homebrew, Scoop or WinGet installed ytrack, upgrade prints that package
-manager's command instead and changes nothing.`,
+manager's command instead and changes nothing. A binary built from source
+(` + "`go install`" + `, ` + "`go build`" + `) carries no release verifier;
+upgrade prints the ` + "`go install`" + ` command instead.`,
 		Example: `  $ ytrack upgrade
   $ ytrack upgrade --check
   $ ytrack upgrade --version v0.3.0`,
@@ -185,6 +185,11 @@ func run(ctx context.Context, f *cmdutil.Factory, o *Options, check bool, versio
 		fmt.Fprintf(out, "ytrack %s is already installed\n", current)
 		return nil
 	}
+	if o.Verifier == nil && !upgrade.HasVerifier() {
+		fmt.Fprintf(errOut, "this ytrack was built from source and cannot verify release signatures; upgrade it with:\n")
+		fmt.Fprintf(out, "%s\n", goInstallCommand(version))
+		return nil
+	}
 	// Without a state directory there is no lock and nothing to record.
 	statePath, _ := update.StatePath()
 
@@ -212,6 +217,15 @@ func run(ctx context.Context, f *cmdutil.Factory, o *Options, check bool, versio
 	return nil
 }
 
+// goInstallCommand upgrades a binary built from source: the Go module proxy
+// and checksum database vouch for the source instead of a release signature.
+func goInstallCommand(version string) string {
+	if version == "" {
+		version = "latest"
+	}
+	return "go install github.com/" + update.Repo + "/cmd/ytrack@" + version
+}
+
 // lockPath is the upgrade lock next to the state file, or "" without one.
 func lockPath(statePath string) string {
 	if statePath == "" {
@@ -223,14 +237,14 @@ func lockPath(statePath string) string {
 // install downloads and verifies rel, runs the new binary's `version` and
 // swaps it in for resolved. Any failure leaves resolved untouched.
 func install(ctx context.Context, f *cmdutil.Factory, o *Options, rel *update.Release, resolved string) error {
-	material, err := o.TrustedRoot()
-	if err != nil {
-		return fmt.Errorf("%w: %w; %s was not changed", upgrade.ErrRefused, err, resolved)
+	verifier := o.Verifier
+	if verifier == nil {
+		verifier = upgrade.Embedded{Dir: filepath.Dir(resolved)}
 	}
 	errOut := f.IOStreams.ErrOut
 	d := &upgrade.Downloader{
 		HTTP:      o.HTTP,
-		Trust:     upgrade.Trust{Material: material, Identity: upgrade.ReleaseIdentity, NoSCT: o.NoSCT},
+		Verifier:  verifier,
 		GOOS:      o.GOOS,
 		GOARCH:    o.GOARCH,
 		UserAgent: "ytrack/" + f.AppVersion,
@@ -279,6 +293,10 @@ func runAuto(ctx context.Context, f *cmdutil.Factory, o *Options) error {
 	}
 	if m := update.DetectManager(exe, resolved); m != nil {
 		fmt.Fprintf(errOut, "ytrack was installed with %s; not upgrading in the background\n", m.Name)
+		return nil
+	}
+	if o.Verifier == nil && !upgrade.HasVerifier() {
+		fmt.Fprintf(errOut, "this ytrack was built from source and cannot verify release signatures; not upgrading in the background\n")
 		return nil
 	}
 	unlock, err := upgrade.AcquireLock(lockPath(statePath))

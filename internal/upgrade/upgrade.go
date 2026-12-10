@@ -2,8 +2,10 @@
 // running binary with it.
 //
 // Trust chain: the release's checksums file must carry a Sigstore keyless
-// signature by this repository's release workflow (ReleaseIdentity); the
-// archive must match its SHA-256 in that file. Only then is the binary
+// signature by this repository's release workflow (sigverify.ReleaseIdentity),
+// checked by the ytrack-verify helper (see Embedded and
+// docs/design/upgrade-verifier.md); the archive must match its SHA-256 in
+// that file. Only then is the binary
 // extracted and swapped in. Any failed check refuses the upgrade and leaves
 // the installed binary untouched.
 package upgrade
@@ -46,8 +48,10 @@ var retryDelays = []time.Duration{time.Second, 2 * time.Second}
 // User-Agent), and the signature and checksum checks run on the bytes either
 // way.
 type Downloader struct {
-	HTTP      *http.Client
-	Trust     Trust
+	HTTP *http.Client
+	// Verifier checks the checksums file's signature; nil refuses every
+	// release.
+	Verifier  Verifier
 	GOOS      string
 	GOARCH    string
 	UserAgent string
@@ -87,7 +91,10 @@ func (d *Downloader) Binary(ctx context.Context, rel *update.Release) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	if err := VerifyBundle(sig, sums, d.Trust); err != nil {
+	if d.Verifier == nil {
+		return nil, fmt.Errorf("%w: %s: %w: no verifier", ErrRefused, checksums.Name, errSignature)
+	}
+	if err := d.Verifier.Verify(ctx, sig, sums); err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrRefused, checksums.Name, err)
 	}
 	want, err := ExpectedSHA256(sums, archiveName)

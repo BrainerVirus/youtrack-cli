@@ -3,6 +3,7 @@
 package upgradetest
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/testing/ca"
 	"github.com/sigstore/sigstore-go/pkg/tlog"
 
+	"github.com/BrainerVirus/youtrack-cli/internal/sigverify"
 	"github.com/BrainerVirus/youtrack-cli/internal/upgrade"
 )
 
@@ -40,11 +42,21 @@ func NewSigstore(t *testing.T) *Sigstore {
 	return &Sigstore{t: t, VS: vs}
 }
 
-// Trust is what upgrade.VerifyBundle should check against for this
+// Trust is what sigverify.VerifyBundle should check against for this
 // Sigstore: its trusted material and the release identity. Its certificates
 // carry no SCT, so the SCT check is off.
-func (s *Sigstore) Trust() upgrade.Trust {
-	return upgrade.Trust{Material: s.VS, Identity: upgrade.ReleaseIdentity, NoSCT: true}
+func (s *Sigstore) Trust() sigverify.Trust {
+	return sigverify.Trust{Material: s.VS, Identity: sigverify.ReleaseIdentity, NoSCT: true}
+}
+
+// Verifier is an upgrade.Verifier that runs, in process, the check the
+// ytrack-verify helper runs (sigverify.VerifyBundle with the release
+// identity), against this Sigstore.
+func (s *Sigstore) Verifier() upgrade.Verifier {
+	trust := s.Trust()
+	return upgrade.VerifierFunc(func(_ context.Context, bundle, artifact []byte) error {
+		return sigverify.VerifyBundle(bundle, artifact, trust)
+	})
 }
 
 // Sign returns a Sigstore bundle (v0.3 JSON, as cosign sign-blob --bundle

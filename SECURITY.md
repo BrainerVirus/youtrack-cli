@@ -29,7 +29,10 @@ the advisory is published with credit, unless you prefer otherwise.
   binary's `ytrack version` before replacing anything. Their downloads are
   https only, including every redirect. The background upgrade waits until a
   release is a day old, so a bad release can be pulled first; turn it off
-  with `auto_upgrade: false` or `YTRACK_NO_AUTO_UPGRADE=1`.
+  with `auto_upgrade: false` or `YTRACK_NO_AUTO_UPGRADE=1`. The check runs in
+  `ytrack-verify`, a helper embedded in each release binary
+  ([docs/design/upgrade-verifier.md](docs/design/upgrade-verifier.md)); a
+  build without it (`go install`) refuses to install releases.
 - `install.sh` and `install.ps1` always check the SHA-256, and check the
   signature too when `cosign` is installed.
 - GitHub Actions are pinned to full commit SHAs, and dependencies are updated
