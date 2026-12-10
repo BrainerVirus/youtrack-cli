@@ -109,9 +109,10 @@ installs releases.
 - **Reads are retried, writes never.** A `GET` or `HEAD` that fails before
   any response (a refused or reset connection) or is answered 429, 502, 503
   or 504 is sent again, up to 3 attempts in all. ytrack waits as long as the
-  server's `Retry-After` header asks (seconds or a date), or about 0.5 s then
-  1 s otherwise. When `Retry-After` asks for more than 30 s, or the wait would
-  pass the walk's deadline, ytrack stops and reports the answer it got. A
+  server's `Retry-After` header asks (seconds or a date; a date already past
+  means at once), or about 0.5 s then 1 s otherwise. When `Retry-After` asks
+  for more than 30 s, however large the number, or the wait would pass the
+  walk's deadline, ytrack stops and reports the answer it got. A
   `POST`, `PUT` or `DELETE` (creating a work item, a comment, a command) is
   sent once, so a lost answer can never duplicate it. The error names the last
   status (`HTTP 503`), and `--debug` logs each retry.

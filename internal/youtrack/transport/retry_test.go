@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -115,18 +116,26 @@ func TestRetry(t *testing.T) {
 		}
 	})
 
-	t.Run("given a Retry-After beyond the cap, it returns the 429 at once", func(t *testing.T) {
-		s := &script{statuses: []int{429}, headers: map[int]http.Header{0: {"Retry-After": {"3600"}}}}
-		sl := &sleeps{}
-		c := newScripted(t, s, sl, Options{})
-		err := send(t, c, http.MethodGet)
-		if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.StatusCode != http.StatusTooManyRequests {
-			t.Fatalf("err = %v, want HTTP 429", err)
-		}
-		if got := s.n.Load(); got != 1 || len(sl.waits()) != 0 {
-			t.Errorf("requests = %d, waits = %v; want 1 request and no wait", got, sl.waits())
-		}
-	})
+	for _, ra := range []string{
+		"3600",
+		"18446744074",          // seconds whose nanoseconds wrap uint64 to about 290ms
+		"9223372037",           // seconds whose nanoseconds wrap int64 negative
+		"99999999999999999999", // more seconds than any integer holds
+		"Fri, 31 Dec 9999 23:59:59 GMT",
+	} {
+		t.Run("given a Retry-After of "+ra+", beyond the cap, it returns the 429 at once", func(t *testing.T) {
+			s := &script{statuses: []int{429}, headers: map[int]http.Header{0: {"Retry-After": {ra}}}}
+			sl := &sleeps{}
+			c := newScripted(t, s, sl, Options{})
+			err := send(t, c, http.MethodGet)
+			if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.StatusCode != http.StatusTooManyRequests {
+				t.Fatalf("err = %v, want HTTP 429", err)
+			}
+			if got := s.n.Load(); got != 1 || len(sl.waits()) != 0 {
+				t.Errorf("requests = %d, waits = %v; want 1 request and no wait", got, sl.waits())
+			}
+		})
+	}
 
 	t.Run("given a Retry-After past the context deadline, it does not wait", func(t *testing.T) {
 		s := &script{statuses: []int{503}, headers: map[int]http.Header{0: {"Retry-After": {"20"}}}}
@@ -309,8 +318,17 @@ func TestRetryAfter(t *testing.T) {
 		{"5", 5 * time.Second, true},
 		{now.Add(time.Minute).Format(http.TimeFormat), time.Minute, true},
 		{now.Add(-time.Minute).Format(http.TimeFormat), 0, true},
+		{"Mon, 01 Jan 0001 00:00:00 GMT", 0, true},
+		{"Fri, 31 Dec 9999 23:59:59 GMT", math.MaxInt64, true},
+		{"18446744074", math.MaxInt64, true},
+		{"9223372037", math.MaxInt64, true},
+		{"99999999999999999999", math.MaxInt64, true},
+		{"30", MaxRetryAfter, true},
 		{"", 0, false},
 		{"-1", 0, false},
+		{"-99999999999999999999", 0, false},
+		{"+5", 0, false},
+		{"5s", 0, false},
 		{"soon", 0, false},
 	}
 	for _, tt := range tests {
