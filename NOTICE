@@ -21,6 +21,15 @@ MIT License
   Patterns followed without copying code: the Factory, IOStreams, the
   `gh api` command shape and the error-to-exit-code mapping.
 
+GitHub CLI Go library (go-gh) — https://github.com/cli/go-gh
+Copyright (c) 2021 GitHub Inc.
+MIT License (the same terms as below)
+
+  Adapted into this repository:
+  - internal/output/ghtemplate/template.go: pkg/template v2.17.1, with its five
+    sprig functions defined locally (from github.com/Masterminds/sprig/v3
+    v3.3.0, Copyright (C) 2013-2020 Masterminds, MIT) instead of linking sprig.
+
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights

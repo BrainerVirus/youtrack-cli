@@ -1,0 +1,274 @@
+// Package ghtemplate processes JSON with Go templates and the template
+// functions of gh's --template flag: coloring, tables, time and string helpers.
+//
+// Adapted from github.com/cli/go-gh/v2 pkg/template v2.17.1 (Copyright (c) 2021
+// GitHub Inc., MIT); see NOTICE. The five sprig functions gh exposes
+// (contains, hasPrefix, hasSuffix, regexMatch, replace) are defined here with
+// sprig v3's exact signatures and bodies, so ytrack does not link sprig and
+// its dependencies (semver, decimal, goutils, cast, ...), whose package init
+// ran on every command. Also changed: errors wrap with %w (same text), and the
+// unused Funcs method is gone.
+package ghtemplate
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+	"text/template"
+	"time"
+
+	"github.com/cli/go-gh/v2/pkg/tableprinter"
+	"github.com/cli/go-gh/v2/pkg/text"
+	color "github.com/mgutz/ansi"
+)
+
+const (
+	ellipsis = "..."
+)
+
+// Template is the representation of a template.
+type Template struct {
+	colorEnabled bool
+	output       io.Writer
+	tmpl         *template.Template
+	tp           tableprinter.TablePrinter
+	width        int
+}
+
+// New initializes a Template.
+func New(w io.Writer, width int, colorEnabled bool) *Template {
+	return &Template{
+		colorEnabled: colorEnabled,
+		output:       w,
+		tp:           tableprinter.New(w, true, width),
+		width:        width,
+	}
+}
+
+// Parse the given template string for use with Execute.
+func (t *Template) Parse(tmpl string) error {
+	now := time.Now()
+	templateFuncs := map[string]interface{}{
+		"autocolor": colorFunc,
+		"color":     colorFunc,
+		"hyperlink": hyperlinkFunc,
+		"join":      joinFunc,
+		"pluck":     pluckFunc,
+		"tablerender": func() (string, error) {
+			// After rendering a table, prepare a new table printer incase user wants to output
+			// another table.
+			defer func() {
+				t.tp = tableprinter.New(t.output, true, t.width)
+			}()
+			return tableRenderFunc(t.tp)
+		},
+		"tablerow": func(fields ...interface{}) (string, error) {
+			return tableRowFunc(t.tp, fields...)
+		},
+		"timeago": func(input string) (string, error) {
+			return timeAgoFunc(now, input)
+		},
+		"timefmt":  timeFormatFunc,
+		"truncate": truncateFunc,
+	}
+	if !t.colorEnabled {
+		templateFuncs["autocolor"] = autoColorFunc
+	}
+
+	for name, f := range sprigFuncMap() {
+		templateFuncs[name] = f
+	}
+
+	var err error
+	t.tmpl, err = template.New("").Funcs(templateFuncs).Parse(tmpl)
+	return err
+}
+
+// Execute applies the parsed template to the input and writes result to the writer
+// the template was initialized with.
+func (t *Template) Execute(input io.Reader) error {
+	jsonData, err := io.ReadAll(input)
+	if err != nil {
+		return err
+	}
+
+	var data interface{}
+	if err := json.Unmarshal(jsonData, &data); err != nil {
+		return err
+	}
+
+	return t.tmpl.Execute(t.output, data)
+}
+
+// Flush writes any remaining data to the writer. This is mostly useful
+// when a templates uses the tablerow function but does not include the
+// tablerender function at the end.
+// If a template did not use the table functionality this is a noop.
+func (t *Template) Flush() error {
+	if _, err := tableRenderFunc(t.tp); err != nil {
+		return err
+	}
+	return nil
+}
+
+func colorFunc(colorName string, input interface{}) (string, error) {
+	text, err := jsonScalarToString(input)
+	if err != nil {
+		return "", err
+	}
+	return color.Color(text, colorName), nil
+}
+
+func pluckFunc(field string, input []interface{}) []interface{} {
+	var results []interface{}
+	for _, item := range input {
+		obj := item.(map[string]interface{})
+		results = append(results, obj[field])
+	}
+	return results
+}
+
+func joinFunc(sep string, input []interface{}) (string, error) {
+	var results []string
+	for _, item := range input {
+		text, err := jsonScalarToString(item)
+		if err != nil {
+			return "", err
+		}
+		results = append(results, text)
+	}
+	return strings.Join(results, sep), nil
+}
+
+func timeFormatFunc(format, input string) (string, error) {
+	t, err := time.Parse(time.RFC3339, input)
+	if err != nil {
+		return "", err
+	}
+	return t.Format(format), nil
+}
+
+func timeAgoFunc(now time.Time, input string) (string, error) {
+	t, err := time.Parse(time.RFC3339, input)
+	if err != nil {
+		return "", err
+	}
+	return timeAgo(now.Sub(t)), nil
+}
+
+func truncateFunc(maxWidth int, v interface{}) (string, error) {
+	if v == nil {
+		return "", nil
+	}
+	if s, ok := v.(string); ok {
+		return text.Truncate(maxWidth, s), nil
+	}
+	return "", fmt.Errorf("invalid value; expected string, got %T", v)
+}
+
+func autoColorFunc(colorName string, input interface{}) (string, error) {
+	return jsonScalarToString(input)
+}
+
+func tableRowFunc(tp tableprinter.TablePrinter, fields ...interface{}) (string, error) {
+	if tp == nil {
+		return "", fmt.Errorf("failed to write table row: no table printer")
+	}
+	for _, e := range fields {
+		s, err := jsonScalarToString(e)
+		if err != nil {
+			return "", fmt.Errorf("failed to write table row: %w", err)
+		}
+		tp.AddField(s, tableprinter.WithTruncate(truncateMultiline))
+	}
+	tp.EndRow()
+	return "", nil
+}
+
+func tableRenderFunc(tp tableprinter.TablePrinter) (string, error) {
+	if tp == nil {
+		return "", fmt.Errorf("failed to render table: no table printer")
+	}
+	err := tp.Render()
+	if err != nil {
+		return "", fmt.Errorf("failed to render table: %w", err)
+	}
+	return "", nil
+}
+
+func jsonScalarToString(input interface{}) (string, error) {
+	switch tt := input.(type) {
+	case string:
+		return tt, nil
+	case float64:
+		if math.Trunc(tt) == tt {
+			return strconv.FormatFloat(tt, 'f', 0, 64), nil
+		} else {
+			return strconv.FormatFloat(tt, 'f', 2, 64), nil
+		}
+	case nil:
+		return "", nil
+	case bool:
+		return fmt.Sprintf("%v", tt), nil
+	default:
+		return "", fmt.Errorf("cannot convert type to string: %v", tt)
+	}
+}
+
+func timeAgo(ago time.Duration) string {
+	if ago < time.Minute {
+		return "just now"
+	}
+	if ago < time.Hour {
+		return text.Pluralize(int(ago.Minutes()), "minute") + " ago"
+	}
+	if ago < 24*time.Hour {
+		return text.Pluralize(int(ago.Hours()), "hour") + " ago"
+	}
+	if ago < 30*24*time.Hour {
+		return text.Pluralize(int(ago.Hours())/24, "day") + " ago"
+	}
+	if ago < 365*24*time.Hour {
+		return text.Pluralize(int(ago.Hours())/24/30, "month") + " ago"
+	}
+	return text.Pluralize(int(ago.Hours()/24/365), "year") + " ago"
+}
+
+// TruncateMultiline returns a copy of the string s that has been shortened to fit the maximum
+// display width. If string s has multiple lines the first line will be shortened and all others
+// removed.
+func truncateMultiline(maxWidth int, s string) string {
+	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
+		s = s[:i] + ellipsis
+	}
+	return text.Truncate(maxWidth, s)
+}
+
+func hyperlinkFunc(link, text string) string {
+	if text == "" {
+		text = link
+	}
+
+	// See https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda
+	return fmt.Sprintf("\x1b]8;;%s\x1b\\%s\x1b]8;;\x1b\\", link, text)
+}
+
+// sprigFuncMap returns the sprig v3.3.0 functions gh's templates offer,
+// copied from sprig's functions.go, strings.go and regex.go: note the
+// needle-first argument order of contains, hasPrefix and hasSuffix.
+func sprigFuncMap() template.FuncMap {
+	return template.FuncMap{
+		"contains":  func(substr string, str string) bool { return strings.Contains(str, substr) },
+		"hasPrefix": func(substr string, str string) bool { return strings.HasPrefix(str, substr) },
+		"hasSuffix": func(substr string, str string) bool { return strings.HasSuffix(str, substr) },
+		"regexMatch": func(regex string, s string) bool {
+			match, _ := regexp.MatchString(regex, s)
+			return match
+		},
+		"replace": func(old, new, src string) string { return strings.ReplaceAll(src, old, new) },
+	}
+}

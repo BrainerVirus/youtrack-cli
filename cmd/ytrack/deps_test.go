@@ -7,17 +7,24 @@ import (
 	"testing"
 )
 
-// heavyDeps are the module prefixes that sigstore-go pulled into every ytrack
-// run: about 200 packages whose init functions alone cost several ms and
-// ~10 MB of RSS. Only cmd/ytrack-verify, which ytrack embeds and runs during
-// an upgrade, may link them (docs/design/upgrade-verifier.md).
-var heavyDeps = []string{
-	"github.com/sigstore/",
-	"github.com/theupdateframework/",
-	"github.com/go-openapi/",
-	"github.com/asaskevich/govalidator",
-	"google.golang.org/grpc",
-	"google.golang.org/protobuf",
+const keepSigstoreOut = "keep sigstore-go behind cmd/ytrack-verify"
+
+// heavyDeps are module prefixes ytrack must not link, with where they belong.
+// sigstore-go pulled about 200 packages into every ytrack run, whose init
+// functions alone cost several ms and ~10 MB of RSS: only cmd/ytrack-verify,
+// which ytrack embeds and runs during an upgrade, may link them
+// (docs/design/upgrade-verifier.md). sprig (and through it semver, decimal,
+// goutils and cast) came with go-gh's template package; its init ran on every
+// command for five --template functions internal/output/ghtemplate defines.
+var heavyDeps = map[string]string{
+	"github.com/sigstore/":                 keepSigstoreOut,
+	"github.com/theupdateframework/":       keepSigstoreOut,
+	"github.com/go-openapi/":               keepSigstoreOut,
+	"github.com/asaskevich/govalidator":    keepSigstoreOut,
+	"google.golang.org/grpc":               keepSigstoreOut,
+	"google.golang.org/protobuf":           keepSigstoreOut,
+	"github.com/Masterminds/":              "use internal/output/ghtemplate, not go-gh's pkg/template",
+	"github.com/cli/go-gh/v2/pkg/template": "use internal/output/ghtemplate, not go-gh's pkg/template",
 }
 
 func TestYtrackDoesNotLinkSigstore(t *testing.T) {
@@ -41,9 +48,9 @@ func TestYtrackDoesNotLinkSigstore(t *testing.T) {
 					t.Fatalf("go list returned %d packages, want the full graph", len(pkgs))
 				}
 				for _, p := range pkgs {
-					for _, h := range heavyDeps {
+					for h, fix := range heavyDeps {
 						if strings.HasPrefix(p, h) {
-							t.Errorf("cmd/ytrack links %s; keep sigstore-go behind cmd/ytrack-verify", p)
+							t.Errorf("cmd/ytrack links %s; %s", p, fix)
 						}
 					}
 				}
