@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- An issue key not found on the host the folder rule or the default host picked, while a logged-in host tied to other folders by `auth paths` may own it, now ends with how to pick another host (`--host <host>` or `ytrack auth paths add '<dir>/**' --host <host>`) instead of only naming the host it tried; the fenced host is still never probed or named.
+
 ## [0.8.0] - 2026-11-25
 
 ### Added
