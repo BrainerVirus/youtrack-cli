@@ -49,10 +49,11 @@ func MutuallyExclusive(message string, conditions ...bool) error {
 }
 
 // GroupRunE makes a command group print its help when called bare and fail
-// with a usage error on an unknown subcommand, instead of exiting 0.
+// with a usage error that suggests the real command on an unknown
+// subcommand, instead of exiting 0.
 func GroupRunE(cmd *cobra.Command, args []string) error {
 	if len(args) == 0 {
 		return cmd.Help()
 	}
-	return clierr.FlagErrorf("unknown command %q for %q", args[0], cmd.CommandPath())
+	return SubcommandArgs(cmd, args)
 }

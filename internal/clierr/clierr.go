@@ -6,6 +6,7 @@ package clierr
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // ExitCode is a process exit status.
@@ -24,20 +25,48 @@ var ErrSilent = errors.New("silent error")
 // ErrCancel signals that the user cancelled an interactive prompt.
 var ErrCancel = errors.New("cancelled")
 
-// FlagError is a usage error: bad flags, arguments or flag combinations. It
-// exits 1 like any failure; it differs only in printing a --help hint.
-type FlagError struct{ err error }
+// Usage is a usage error: an unknown command or flag, bad arguments or flag
+// combinations. It exits 1 like any failure; it differs only in what is
+// printed after the message: the commands or flags the user was probably
+// after (Suggest, best first), else a Hint, then a pointer to Help's --help.
+type Usage struct {
+	Err error
+	// Suggest lists what the user probably meant, best first: command lines
+	// ("ytrack issue comment list") or flags ("--limit").
+	Suggest []string
+	// Hint is a sentence shown when there is nothing to suggest.
+	Hint string
+	// Help is the command path whose --help the error points at; empty means
+	// the command that failed.
+	Help string
+}
 
-func (e *FlagError) Error() string { return e.err.Error() }
-func (e *FlagError) Unwrap() error { return e.err }
+func (e *Usage) Error() string { return e.Err.Error() }
+func (e *Usage) Unwrap() error { return e.Err }
+
+// Guidance is the line printed under the message: "did you mean X or Y?"
+// (a suggestion with a space is quoted), else the Hint, else "".
+func (e *Usage) Guidance() string {
+	if len(e.Suggest) == 0 {
+		return e.Hint
+	}
+	quoted := make([]string, len(e.Suggest))
+	for i, s := range e.Suggest {
+		if strings.Contains(s, " ") {
+			s = "'" + s + "'"
+		}
+		quoted[i] = s
+	}
+	return "did you mean " + strings.Join(quoted, " or ") + "?"
+}
 
 // FlagErrorf returns a usage error.
 func FlagErrorf(format string, args ...any) error {
-	return &FlagError{fmt.Errorf(format, args...)}
+	return &Usage{Err: fmt.Errorf(format, args...)}
 }
 
 // FlagErrorWrap marks err as a usage error.
-func FlagErrorWrap(err error) error { return &FlagError{err} }
+func FlagErrorWrap(err error) error { return &Usage{Err: err} }
 
 // AuthError means the command needs credentials it does not have or that were rejected.
 type AuthError struct{ err error }

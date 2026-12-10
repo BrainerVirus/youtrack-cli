@@ -35,3 +35,26 @@ func TestCode(t *testing.T) {
 		})
 	}
 }
+
+func TestUsageGuidance(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		err  *Usage
+		want string
+	}{
+		{"given nothing to suggest, it prints nothing", &Usage{Err: errors.New("x")}, ""},
+		{"given only a hint, it prints the hint", &Usage{Err: errors.New("x"), Hint: "--comments takes no value"}, "--comments takes no value"},
+		{"given a flag, it is not quoted", &Usage{Err: errors.New("x"), Suggest: []string{"--limit"}}, "did you mean --limit?"},
+		{
+			"given two commands, it quotes and joins them best first",
+			&Usage{Err: errors.New("x"), Suggest: []string{"ytrack issue list", "ytrack issue link"}, Hint: "ignored"},
+			"did you mean 'ytrack issue list' or 'ytrack issue link'?",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.err.Guidance(); got != tt.want {
+				t.Errorf("Guidance() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

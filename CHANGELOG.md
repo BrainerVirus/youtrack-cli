@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - An issue key not found on the host the folder rule or the default host picked, while a logged-in host tied to other folders by `auth paths` may own it, now ends with how to pick another host (`--host <host>` or `ytrack auth paths add '<dir>/**' --host <host>`) instead of only naming the host it tried; the fenced host is still never probed or named.
 - A multi-value `--field` value can contain a comma (`--field "Sprint=Nov 30 – Dec 13, 2026"`): pieces that together name one of the field's values stay one value, and `\,` escapes a comma for fields whose values ytrack can't list (#85).
+- An unknown command names the real one: `ytrack comments list` -> `did you mean 'ytrack issue comment list'?`, `ytrack time` -> `ytrack work-item`, `ytrack log` -> `ytrack work-item add`, `ytrack project list` -> the `ytrack api /admin/projects` call, and typos (`issu list`) the command they are close to, also on `ytrack help <topic>`. Usage errors are one typed error (`clierr.Usage`) carrying the suggestions, so a flag typo still says `did you mean --limit?`; cobra's multi-line `Did you mean this?` block becomes the same one-line form. Found in agent transcripts: agents guessed these verb layouts.
 
 ## [0.8.0] - 2026-11-25
 
