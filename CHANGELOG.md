@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The agent skill registry now adopts unrecorded ytrack skill copies on every run, not only the first, so a copy installed later (for example by `npx skills add`) is kept up to date; an older ytrack never lowers the synced version unless forced, and saves take the registry lock.
 - Reads (`GET`, `HEAD`) are retried up to 3 attempts on 429, 502, 503, 504 or a connection failure before any response, honoring `Retry-After` up to 30 s, with a jittered backoff otherwise; `--debug` logs each retry. Writes are never retried.
 - Ctrl-C or SIGTERM cancels any command's requests in flight, prints `cancelled` and exits 2 (it was only handled by `issue download`); a second Ctrl-C ends ytrack at once.
+- `issue create` and `issue edit` resolve `--field` names and values in one place: a field name that differs only in separators or a plural ending (`Assignee` for `Assignees`, so `--assignee` works there too), a value with another dash or without its trailing part (`--field "nw-sx-iteration=Nov 30 – Dec 13"` for `Nov 30 – Dec 13, 2026`), and a user's e-mail or full name are used when they match exactly one, with a `note:` line on stderr. A name or value that matches several is refused listing them, and one that is only close gets `did you mean …?`; ytrack never guesses. `issue command` errors suggest the field and the `--field` write when a command starts with a near miss of a field name.
 
 ### Fixed
 
