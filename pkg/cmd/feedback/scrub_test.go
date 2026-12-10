@@ -2,6 +2,7 @@ package feedback
 
 import (
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -236,5 +237,18 @@ func TestProjectDirs(t *testing.T) {
 				t.Errorf("projectDirs(%q) = %q, want %q", tc.wd, got, want)
 			}
 		})
+	}
+}
+
+// The patterns compile lazily, so a broken one would panic only when a
+// feedback report reaches it; compile every one here.
+func TestScrubPatternsCompile(t *testing.T) {
+	for _, re := range []func() *regexp.Regexp{
+		tokenRe, bearerRe, secretKV, longRe, urlRe, queryRe, cloudRe, emailRe, remoteRe,
+		mangledRe, homesRe, ipv4Re, ipv6Re, tokenSep, issueIDRe,
+	} {
+		if re().String() == "" {
+			t.Error("a pattern is empty")
+		}
 	}
 }

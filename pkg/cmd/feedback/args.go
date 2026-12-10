@@ -114,7 +114,7 @@ func flagValue(fl *pflag.Flag, v string) string {
 }
 
 func positional(w string) string {
-	if issueIDRe.MatchString(w) && issueIDRe.FindString(w) == w {
+	if issueIDRe().MatchString(w) && issueIDRe().FindString(w) == w {
 		return "<PROJ-N>"
 	}
 	return "<arg>"

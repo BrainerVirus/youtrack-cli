@@ -13,16 +13,16 @@ import (
 
 	"github.com/cli/go-gh/v2/pkg/jq"
 	"github.com/cli/go-gh/v2/pkg/jsonpretty"
-	"github.com/cli/go-gh/v2/pkg/template"
 
 	"github.com/BrainerVirus/youtrack-cli/internal/iostreams"
+	"github.com/BrainerVirus/youtrack-cli/internal/output/ghtemplate"
 )
 
 // Format selects how JSON is written.
 type Format struct {
 	// JQ filters the JSON through a jq expression.
 	JQ string
-	// Template formats the JSON with a Go template (go-gh template functions).
+	// Template formats the JSON with a Go template (gh's template functions).
 	Template string
 }
 
@@ -38,7 +38,7 @@ func WriteJSON(ios *iostreams.IOStreams, r io.Reader, f Format) error {
 		}
 		return jq.EvaluateFormatted(r, w, f.JQ, indent, ios.ColorEnabled())
 	case f.Template != "":
-		t := template.New(w, ios.TerminalWidth(), ios.ColorEnabled())
+		t := ghtemplate.New(w, ios.TerminalWidth(), ios.ColorEnabled())
 		if err := t.Parse(f.Template); err != nil {
 			return err
 		}
