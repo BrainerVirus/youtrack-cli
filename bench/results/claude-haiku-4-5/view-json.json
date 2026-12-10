@@ -1,7 +1,7 @@
 {
   "case": "view-json",
   "model": "claude-haiku-4-5",
-  "key": "1-fdb7b965f8966f6e-7705a98f0de8646f-claude-haiku-4-5",
+  "key": "1-fdb7b965f8966f6e-0558ed0f899fbf4d-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 951,
-        "cacheCreation": 11070,
-        "cacheRead": 55632
+        "output": 438,
+        "cacheCreation": 10834,
+        "cacheRead": 56247
       },
-      "costUSD": 0.0324862,
-      "durationMs": 12625,
+      "costUSD": 0.0296419,
+      "durationMs": 7787,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -33,10 +33,10 @@
             "state,assignee"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "**APP-123** is currently:\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)"
+      "answer": "**APP-123** is currently in **In Progress** state and assigned to **Jane Doe** (jdoe)."
     },
     {
       "run": 2,
@@ -44,12 +44,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 533,
-        "cacheCreation": 10642,
-        "cacheRead": 55545
+        "output": 585,
+        "cacheCreation": 10999,
+        "cacheRead": 56319
       },
-      "costUSD": 0.029531500000000002,
-      "durationMs": 8089,
+      "costUSD": 0.0307141,
+      "durationMs": 9809,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -65,10 +65,10 @@
             "state,assignee"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Issue APP-123 is currently **In Progress** and is assigned to **Jane Doe** (login: jdoe)."
+      "answer": "**APP-123** is currently in **In Progress** state and assigned to **Jane Doe** (jdoe)."
     },
     {
       "run": 3,
@@ -76,16 +76,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 508,
-        "cacheCreation": 10633,
-        "cacheRead": 55529
+        "output": 624,
+        "cacheCreation": 11034,
+        "cacheRead": 56410
       },
-      "costUSD": 0.0293869,
-      "durationMs": 7848,
+      "costUSD": 0.0309882,
+      "durationMs": 10572,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue view APP-123 --json idReadable,state,assignee"
+        "ytrack issue view APP-123 --json state,assignee"
       ],
       "calls": [
         {
@@ -94,13 +94,13 @@
             "view",
             "APP-123",
             "--json",
-            "idReadable,state,assignee"
+            "state,assignee"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "**APP-123 is currently:**\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)"
+      "answer": "**APP-123 current state:**\n- **State**: In Progress\n- **Assigned to**: Jane Doe (jdoe)"
     }
   ]
 }

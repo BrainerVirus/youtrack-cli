@@ -1,40 +1,99 @@
 {
   "case": "help-first",
   "model": "claude-haiku-4-5",
-  "key": "1-5e956f717c22a5d0-7705a98f0de8646f-claude-haiku-4-5",
-  "passes": 3,
+  "key": "1-5e956f717c22a5d0-0558ed0f899fbf4d-claude-haiku-4-5",
+  "passes": 2,
   "graded": 3,
   "pass": true,
   "runs": [
     {
       "run": 1,
       "status": "pass",
-      "turns": 5,
+      "turns": 6,
       "tokens": {
-        "input": 36,
-        "output": 1148,
-        "cacheCreation": 11230,
-        "cacheRead": 78885
+        "input": 44,
+        "output": 1840,
+        "cacheCreation": 13199,
+        "cacheRead": 106923
       },
-      "costUSD": 0.0361245,
-      "durationMs": 13325,
+      "costUSD": 0.046517199999999995,
+      "durationMs": 23865,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack APP-123 comment list --limit 12",
-        "ytrack issue comment list APP-123 --limit 12"
+        "ytrack issue view APP-123 --comments",
+        "ytrack issue view --help | grep -A 3 comments",
+        "ytrack issue view APP-123 --comments --comments-limit 12"
       ],
       "calls": [
         {
           "argv": [
+            "issue",
+            "view",
             "APP-123",
-            "comment",
-            "list",
-            "--limit",
+            "--comments"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "--help"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-123",
+            "--comments",
+            "--comments-limit",
             "12"
           ],
-          "exit": 1,
-          "day": "2026-11-25"
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "## Last 12 Comments on APP-123\n\n(Shown above in chronological order)\n\n## Summary\n\nThe Safari login fix is complete and verified—Jane Doe's CSRF token refresh patch resolved the second-login failure, and QA confirmed the solution works on Safari 19. The fix is now waiting to be shipped in the 2026.3 release train."
+    },
+    {
+      "run": 2,
+      "status": "fail",
+      "failed": "require: 12 comments in a text view",
+      "failures": [
+        "require: 12 comments in a text view"
+      ],
+      "turns": 5,
+      "tokens": {
+        "input": 36,
+        "output": 1258,
+        "cacheCreation": 12255,
+        "cacheRead": 80804
+      },
+      "costUSD": 0.0390488,
+      "durationMs": 15507,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment list APP-123 --json id,author,text | head -100",
+        "ytrack issue comment list APP-123 --json id,author,text | jq -r '.[-12:] | .[] | \"[\\(.id)] \\(.author.fullName): \\(.text)\"'"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "list",
+            "APP-123",
+            "--json",
+            "id,author,text"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -42,47 +101,14 @@
             "comment",
             "list",
             "APP-123",
-            "--limit",
-            "12"
+            "--json",
+            "id,author,text"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Here are the last 12 comments on APP-123:\n\n```\n4-3   Min Lee      2026-10-03   Reproduced on Safari 18.1.\n4-4   Jane Doe     2026-10-04   Looks like the session cookie is dropped.\n4-5   Min Lee      2026-10-05   SameSite=None is missing on the cookie.\n4-6   Jane Doe     2026-10-06   Patch in review: sets SameSite and Secure.\n4-7   Min Lee      2026-10-07   Review: also needs the logout cookie.\n4-8   Jane Doe     2026-10-08   Updated the patch for logout.\n4-9   Min Lee      2026-10-09   QA: login works on Safari 18.1 with the patch.\n4-10  Jane Doe     2026-10-10   QA: Safari 19 beta still fails on the second login.\n4-11  Min Lee      2026-10-11   Second login fails because of a stale CSRF token.\n4-12  Jane Doe     2026-10-12   Fix for the CSRF token refresh pushed.\n4-13  Min Lee      2026-10-13   QA: Safari 19 passes now.\n4-14  Jane Doe     2026-10-14   Waiting for the release train 2026.3.\n```\n\n**Fix Status:** The issue has been fully resolved and QA-verified on both Safari 18.1 and 19 beta—the patches addressed the missing SameSite cookie attribute and stale CSRF token refresh. The fix is now awaiting deployment as part of the 2026.3 release train."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 28,
-        "output": 920,
-        "cacheCreation": 10872,
-        "cacheRead": 55547
-      },
-      "costUSD": 0.0319267,
-      "durationMs": 10773,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment list APP-123 --limit 12"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "list",
-            "APP-123",
-            "--limit",
-            "12"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        }
-      ],
-      "answer": "**Last 12 Comments on APP-123:**\n\n| ID | Author | Date | Comment |\n|---|---|---|---|\n| 4-3 | Min Lee | 2026-10-03 | Reproduced on Safari 18.1. |\n| 4-4 | Jane Doe | 2026-10-04 | Looks like the session cookie is dropped. |\n| 4-5 | Min Lee | 2026-10-05 | SameSite=None is missing on the cookie. |\n| 4-6 | Jane Doe | 2026-10-06 | Patch in review: sets SameSite and Secure. |\n| 4-7 | Min Lee | 2026-10-07 | Review: also needs the logout cookie. |\n| 4-8 | Jane Doe | 2026-10-08 | Updated the patch for logout. |\n| 4-9 | Min Lee | 2026-10-09 | QA: login works on Safari 18.1 with the patch. |\n| 4-10 | Jane Doe | 2026-10-10 | QA: Safari 19 beta still fails on the second login. |\n| 4-11 | Min Lee | 2026-10-11 | Second login fails because of a stale CSRF token. |\n| 4-12 | Jane Doe | 2026-10-12 | Fix for the CSRF token refresh pushed. |\n| 4-13 | Min Lee | 2026-10-13 | QA: Safari 19 passes now. |\n| 4-14 | Jane Doe | 2026-10-14 | Waiting for the release train 2026.3. |\n\n**Fix Status Summary:**\n\nThe issue has been fully resolved: initial SameSite/Secure cookie fixes were implemented, QA caught a secondary CSRF token refresh bug which was then patched and re-tested successfully. The fix is now awaiting inclusion in the release train 2026.3."
+      "answer": "## Last 12 Comments on APP-123\n\n```\n[4-3]  Min Lee:      Reproduced on Safari 18.1.\n[4-4]  Jane Doe:     Looks like the session cookie is dropped.\n[4-5]  Min Lee:      SameSite=None is missing on the cookie.\n[4-6]  Jane Doe:     Patch in review: sets SameSite and Secure.\n[4-7]  Min Lee:      Review: also needs the logout cookie.\n[4-8]  Jane Doe:     Updated the patch for logout.\n[4-9]  Min Lee:      QA: login works on Safari 18.1 with the patch.\n[4-10] Jane Doe:     QA: Safari 19 beta still fails on the second login.\n[4-11] Min Lee:      Second login fails because of a stale CSRF token.\n[4-12] Jane Doe:     Fix for the CSRF token refresh pushed.\n[4-13] Min Lee:      QA: Safari 19 passes now.\n[4-14] Jane Doe:     Waiting for the release train 2026.3.\n```\n\n## Fix Status Summary\n\nThe fix is complete and QA-approved: the Safari cookie issue has been resolved with SameSite/Secure flags and CSRF token refresh, passing on both Safari 18.1 and 19 beta. The patch is now waiting to ship in the 2026.3 release cycle."
     },
     {
       "run": 3,
@@ -90,12 +116,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 1206,
-        "cacheCreation": 11111,
-        "cacheRead": 55689
+        "output": 688,
+        "cacheCreation": 11268,
+        "cacheRead": 56321
       },
-      "costUSD": 0.0338489,
-      "durationMs": 14486,
+      "costUSD": 0.031768500000000005,
+      "durationMs": 10159,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -112,10 +138,10 @@
             "12"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "## Last 12 Comments on APP-123\n\n```\n4-3\tMin Lee\t2026-10-03T10:00:00Z\tReproduced on Safari 18.1.\n4-4\tJane Doe\t2026-10-04T10:00:00Z\tLooks like the session cookie is dropped.\n4-5\tMin Lee\t2026-10-05T10:00:00Z\tSameSite=None is missing on the cookie.\n4-6\tJane Doe\t2026-10-06T10:00:00Z\tPatch in review: sets SameSite and Secure.\n4-7\tMin Lee\t2026-10-07T10:00:00Z\tReview: also needs the logout cookie.\n4-8\tJane Doe\t2026-10-08T10:00:00Z\tUpdated the patch for logout.\n4-9\tMin Lee\t2026-10-09T10:00:00Z\tQA: login works on Safari 18.1 with the patch.\n4-10\tJane Doe\t2026-10-10T10:00:00Z\tQA: Safari 19 beta still fails on the second login.\n4-11\tMin Lee\t2026-10-11T10:00:00Z\tSecond login fails because of a stale CSRF token.\n4-12\tJane Doe\t2026-10-12T10:00:00Z\tFix for the CSRF token refresh pushed.\n4-13\tMin Lee\t2026-10-13T10:00:00Z\tQA: Safari 19 passes now.\n4-14\tJane Doe\t2026-10-14T10:00:00Z\tWaiting for the release train 2026.3.\n```\n\n## Summary\n\nThe fix is complete and QA-verified: the team identified and resolved a multi-part cookie handling issue (SameSite flag, Secure flag, logout cookie, and CSRF token refresh) that was blocking Safari 18.1+ logins. The fix is now awaiting deployment in the 2026.3 release train."
+      "answer": "## Summary\n\nThe fix is complete and has passed QA testing on Safari 19 (which was the latest blocker). The issue involved two layers: first, missing `SameSite=None` and `Secure` flags on cookies, then a stale CSRF token on second login; both have been addressed and verified in testing. The changes are now awaiting the 2026.3 release train for deployment."
     }
   ]
 }

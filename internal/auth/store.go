@@ -185,3 +185,15 @@ func withTimeoutValue[T any](fn func() (T, error)) (T, error) {
 		return zero, errors.New("timed out waiting for the OS keyring")
 	}
 }
+
+// ProbeKeyring checks that the OS keyring answers: reading an entry that
+// does not exist must say "not found" within the keyring timeout.
+func ProbeKeyring() error {
+	_, err := withTimeoutValue(func() (string, error) {
+		return keyring.Get(KeyringService("doctor-probe.invalid"), keyringUser)
+	})
+	if err == nil || errors.Is(err, keyring.ErrNotFound) {
+		return nil
+	}
+	return err
+}

@@ -127,6 +127,16 @@ that off with `auto_upgrade: false` in `config.yml` or
 `YTRACK_NO_AUTO_UPGRADE=1`. Homebrew, Scoop and WinGet installs are left to
 their package manager. See [docs/install.md](docs/install.md#upgrades).
 
+## Troubleshooting
+
+```sh
+ytrack doctor                  # checks the install, hosts, tokens and skill; prints each fix
+ytrack doctor --fix            # applies the safe local repairs after asking
+ytrack feedback                # reports a ytrack bug on GitHub, scrubbed of hosts, people and issue IDs
+```
+
+See [docs/troubleshooting.md](docs/troubleshooting.md).
+
 ## Reference
 
 | Topic | |
@@ -138,6 +148,7 @@ their package manager. See [docs/install.md](docs/install.md#upgrades).
 | Output, JSON, exit codes, environment, config files, completion | [docs/scripting.md](docs/scripting.md) |
 | Install, verify, upgrade, background upgrade | [docs/install.md](docs/install.md) |
 | Agent skill | [docs/agent-skill.md](docs/agent-skill.md) |
+| Troubleshooting (`ytrack doctor`, `ytrack feedback`) | [docs/troubleshooting.md](docs/troubleshooting.md) |
 
 Exit codes: 0 success, 1 failure (including usage errors), 2 cancelled,
 4 authentication required.

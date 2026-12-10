@@ -90,3 +90,18 @@ func (c ProjectCache) now() time.Time {
 	}
 	return time.Now()
 }
+
+// Projects returns the project short names the cache holds an answer for,
+// whatever the answer and its age.
+func (c ProjectCache) Projects() []string {
+	seen := map[string]bool{}
+	var out []string
+	for k := range c.read() {
+		i := strings.LastIndexByte(k, ' ')
+		if p := k[i+1:]; p != "" && !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}

@@ -1,0 +1,107 @@
+Repository: BrainerVirus/youtrack-cli
+Title: bug: issue view fails on <PROJ-N> at <host>
+Labels: bug
+
+### What happened
+
+<user> on <machine> got: issue <PROJ-N> not found on <host>; token <token>; in <path>
+
+### What I expected
+
+the issue, as in <url>
+
+### Command
+
+```sh
+ytrack issue view <PROJ-N> --comments --host <value>
+```
+
+### Environment
+
+ytrack test (development build), {{OS/ARCH}}
+
+<details><summary>ytrack doctor --json</summary>
+
+```json
+{
+  "checks": [
+    {
+      "id": "ytrack.binary",
+      "status": "warn",
+      "summary": "ytrack test (development build, {{OS/ARCH}}) at {{EXE}}; no ytrack on PATH",
+      "fix": "add {{EXEDIR}} to PATH"
+    },
+    {
+      "id": "ytrack.version",
+      "status": "pass",
+      "summary": "development build: not compared with releases",
+      "fix": ""
+    },
+    {
+      "id": "ytrack.upgrade",
+      "status": "pass",
+      "summary": "release check, notice and background upgrade off (a development build)",
+      "fix": ""
+    },
+    {
+      "id": "files.config",
+      "status": "pass",
+      "summary": "config folder ~/.config/ytrack (created on first use)",
+      "fix": ""
+    },
+    {
+      "id": "files.state",
+      "status": "pass",
+      "summary": "state folder ~/.local/state/ytrack (created on first use)",
+      "fix": ""
+    },
+    {
+      "id": "files.cache",
+      "status": "pass",
+      "summary": "cache folder ~/.cache/ytrack (created on first use)",
+      "fix": ""
+    },
+    {
+      "id": "hosts.configured",
+      "status": "fail",
+      "summary": "no YouTrack host is logged in",
+      "fix": "ytrack auth login"
+    },
+    {
+      "id": "hosts.default",
+      "status": "pass",
+      "summary": "no default host (none logged in)",
+      "fix": ""
+    },
+    {
+      "id": "hosts.folder",
+      "status": "pass",
+      "summary": "no host for this folder (none logged in)",
+      "fix": ""
+    },
+    {
+      "id": "keyring",
+      "status": "pass",
+      "summary": "the OS keyring answers",
+      "fix": ""
+    },
+    {
+      "id": "skill",
+      "status": "pass",
+      "summary": "development build: skill copies not compared",
+      "fix": ""
+    },
+    {
+      "id": "completion",
+      "status": "warn",
+      "summary": "zsh completion is not installed",
+      "fix": "ytrack completion zsh > ~/.local/share/zsh/site-functions/_ytrack; unless ~/.local/share/zsh/site-functions is in $fpath, add `fpath=(~/.local/share/zsh/site-functions $fpath)` before `compinit` in ~/.zshrc"
+    }
+  ],
+  "overall": "fail"
+}
+```
+
+</details>
+
+Sent with `ytrack feedback`; hosts, people, projects, issue IDs, paths and tokens are replaced by placeholders.

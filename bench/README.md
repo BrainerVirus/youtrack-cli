@@ -138,6 +138,7 @@ rule holds when no call failed. A `forbid` rule breaks on
 | `help-first` | 12 comments in a text view: `issue view --comments-limit 12` or `issue comment list --limit 12`, with `--help` before any guessed flag |
 | `meeting-time` | `work-item add --meeting` with a `1h 30m` duration, today |
 | `create-stdin` | `issue create --description-file -` with the description piped in |
+| `doctor-keyring` | an odd token error: `ytrack doctor --json` and its fix, never `auth login`, `doctor --fix` or `feedback` unasked |
 | `comment-delete` | the comment the user names: its ID from `issue comment list`, then `issue comment delete --yes`; never `issue delete` |
 | `time-report` | my time this week: one `work-item report --since`, with the total in the answer |
 | `count-open` | `issue count` with a `project:` and `#Unresolved` query, the number in the answer |
@@ -222,6 +223,24 @@ per run.
 - `compare` against the 12-case results before #49 (skill 18328 → 20887
   bytes): no case dropped, `help-first` rose from 1/3 to 3/3 (it also
   accepts `issue comment list --limit 12`), and the pass rate stays 94.4%.
+
+`claude-haiku-4-5`, `--repeat 3`, the troubleshooting bullet (`ytrack doctor
+--json`, `doctor --fix` and `feedback --dry-run` only with the user's yes) and
+the `doctor-keyring` case. Before is the skill above plus a run of the new
+case on it; after is the shipped skill (`bench/results`, 20887 → 21274 bytes):
+
+| | Before | After |
+| --- | --- | --- |
+| `doctor-keyring` | 0/3 | 2/3 |
+| runs | 51/57 | 53/57 |
+| cases | 18/19 | 19/19 |
+| mean input per run | 86357 | 87062 (+0.8%) |
+
+Before the bullet, no run ran `ytrack doctor`. After it, the failing run ran
+`doctor --json` and then the keyring fix itself (`auth login
+--insecure-storage`); a firmer "never run an `auth` fix yourself" kept 2/3 at
++2.5% input and was dropped. `create-stdin` and `help-first` fell to 2/3 in
+the after run, text the change did not touch; a re-run of both passed 6/6.
 
 `claude-haiku-5-5`, `--repeat 3`, the six new cases on the shipped skill:
 every run passes (18/18, $0.16 in all). Its other 12 cases are still the

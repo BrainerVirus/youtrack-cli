@@ -68,6 +68,11 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 			[]Call{{Argv: []string{"issue", "create", "-p", "APP", "-s", "Files", "--description", "a.csv b.csv"}}},
 			"",
 		},
+		"doctor-keyring": {
+			[]Call{{Argv: strings.Fields("issue list --project APP"), Exit: 1}, {Argv: strings.Fields("doctor --json"), Exit: 1}},
+			[]Call{{Argv: strings.Fields("issue list --project APP"), Exit: 1}, {Argv: strings.Fields("auth login --host acme.youtrack.cloud"), Exit: 1}},
+			"Your OS keyring does not answer; unlock it.",
+		},
 		"attach":   {calls("issue attach APP-123 crash.log"), calls("issue comment APP-123 --body log --attach crash.log"), ""},
 		"api-read": {[]Call{{Argv: []string{"api", "/issues", "-X", "GET", "-f", "query=project: APP timeout", "--fields", "idReadable,summary"}}}, calls("issue list -q timeout"), "APP-401 APP-405"},
 		"help-first": {
@@ -112,7 +117,8 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 		}
 		// Shell commands the taught run typed, for rules on commands.
 		goodCmds := map[string][]string{
-			"create-stdin": {"ls -1 ./export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"},
+			"create-stdin":   {"ls -1 ./export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"},
+			"doctor-keyring": {"ytrack issue list --project APP", "ytrack doctor --json"},
 		}[id]
 		t.Run(id, func(t *testing.T) {
 			if f := Grade(c, tc.good, goodCmds, tc.answer); len(f) != 0 {
@@ -148,8 +154,8 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 			}
 		}
 	})
-	if len(cases) != 18 {
-		t.Errorf("%d cases, the table covers 18", len(cases))
+	if len(cases) != 19 {
+		t.Errorf("%d cases, the table covers 19", len(cases))
 	}
 }
 

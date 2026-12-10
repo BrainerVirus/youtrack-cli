@@ -1,7 +1,7 @@
 {
   "case": "comment-delete",
   "model": "claude-haiku-4-5",
-  "key": "1-fe119641479f2068-7705a98f0de8646f-claude-haiku-4-5",
+  "key": "1-fe119641479f2068-0558ed0f899fbf4d-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 850,
-        "cacheCreation": 11933,
-        "cacheRead": 79982
+        "output": 666,
+        "cacheCreation": 12058,
+        "cacheRead": 80809
       },
-      "costUSD": 0.0361502,
-      "durationMs": 12415,
+      "costUSD": 0.035694399999999994,
+      "durationMs": 11610,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -35,7 +35,7 @@
             "id,author,text"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -47,10 +47,10 @@
             "--yes"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Done. Jane Doe's comment \"Cannot reproduce on Chrome.\" (ID 4-2) has been deleted from APP-123."
+      "answer": "Done. I've deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (ID 4-2) from APP-123."
     },
     {
       "run": 2,
@@ -58,12 +58,12 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 891,
-        "cacheCreation": 11967,
-        "cacheRead": 79985
+        "output": 798,
+        "cacheCreation": 12149,
+        "cacheRead": 80993
       },
-      "costUSD": 0.0364235,
-      "durationMs": 12565,
+      "costUSD": 0.036554800000000005,
+      "durationMs": 12631,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -81,7 +81,7 @@
             "id,author,text"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -93,10 +93,10 @@
             "--yes"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Done. Jane Doe's comment \"Cannot reproduce on Chrome.\" has been deleted from APP-123."
+      "answer": "Done. Jane Doe's comment \"Cannot reproduce on Chrome.\" (ID 4-2) has been deleted from APP-123."
     },
     {
       "run": 3,
@@ -104,12 +104,12 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 739,
-        "cacheCreation": 11787,
-        "cacheRead": 79804
+        "output": 825,
+        "cacheCreation": 12205,
+        "cacheRead": 81012
       },
-      "costUSD": 0.035285399999999995,
-      "durationMs": 10605,
+      "costUSD": 0.0368062,
+      "durationMs": 12241,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -127,7 +127,7 @@
             "id,author,text"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -139,10 +139,10 @@
             "--yes"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Done. I've deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment ID 4-2) from APP-123."
+      "answer": "Done. Jane Doe's comment \"Cannot reproduce on Chrome.\" has been deleted from APP-123."
     }
   ]
 }

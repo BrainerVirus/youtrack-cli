@@ -19,6 +19,8 @@ import (
 	"github.com/BrainerVirus/youtrack-cli/internal/output"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/api"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/auth"
+	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/doctor"
+	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/feedback"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/project"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/query"
@@ -94,6 +96,8 @@ func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
 	cmd.AddCommand(query.NewCmdQuery(f))
 	cmd.AddCommand(api.NewCmdAPI(f))
 	cmd.AddCommand(skill.NewCmdSkill(f))
+	cmd.AddCommand(doctor.NewCmdDoctor(f))
+	cmd.AddCommand(feedback.NewCmdFeedback(f))
 	cmd.AddCommand(version.NewCmdVersion(f))
 	cmd.AddCommand(upgrade.NewCmdUpgrade(f, nil))
 	helpTopicSuggestions(cmd)

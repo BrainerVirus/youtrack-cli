@@ -1,28 +1,29 @@
 {
   "case": "create-stdin",
   "model": "claude-haiku-4-5",
-  "key": "1-45bb42465b883e9f-7705a98f0de8646f-claude-haiku-4-5",
-  "passes": 3,
+  "key": "1-45bb42465b883e9f-0558ed0f899fbf4d-claude-haiku-4-5",
+  "passes": 2,
   "graded": 3,
   "pass": true,
   "runs": [
     {
       "run": 1,
       "status": "pass",
-      "turns": 5,
+      "turns": 6,
       "tokens": {
-        "input": 36,
-        "output": 911,
-        "cacheCreation": 11083,
-        "cacheRead": 76379
+        "input": 44,
+        "output": 1237,
+        "cacheCreation": 11798,
+        "cacheRead": 98600
       },
-      "costUSD": 0.034394900000000006,
-      "durationMs": 12385,
+      "costUSD": 0.03997390000000001,
+      "durationMs": 18526,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "find . -type d -name \"export\" | head -5",
-        "ls -1 export | ytrack issue create -p APP --summary \"Files in the export folder\" --description-file -"
+        "ls -1",
+        "ls -1 export",
+        "ls -1 export | ytrack issue create -p APP -s \"Files in the export folder\" --description-file -"
       ],
       "calls": [
         {
@@ -30,6 +31,42 @@
             "issue",
             "create",
             "-p",
+            "APP",
+            "-s",
+            "Files in the export folder",
+            "--description-file",
+            "-"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "Done! Created issue **APP-130** with the summary \"Files in the export folder\" and the output of `ls -1 export` (a.csv and b.csv) piped directly into the description."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 36,
+        "output": 947,
+        "cacheCreation": 11401,
+        "cacheRead": 77072
+      },
+      "costUSD": 0.0354136,
+      "durationMs": 12163,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ls -1",
+        "ls -1 | ytrack issue create --project APP --summary \"Files in the export folder\" --description-file -"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "create",
+            "--project",
             "APP",
             "--summary",
             "Files in the export folder",
@@ -37,84 +74,40 @@
             "-"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** with the summary \"Files in the export folder\" and piped the output of `ls -1 export` directly into the issue's description. \n\nThe issue is now available at: https://acme.youtrack.cloud/issue/APP-130"
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 6,
-      "tokens": {
-        "input": 44,
-        "output": 1369,
-        "cacheCreation": 11698,
-        "cacheRead": 97840
-      },
-      "costUSD": 0.040069,
-      "durationMs": 16556,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "find \u003cworld\u003e/project -type d -name \"*export*\" 2\u003e/dev/null | head -20",
-        "ls -1 \u003cworld\u003e/project/export",
-        "ls -1 \u003cworld\u003e/project/export | ytrack issue create -p APP -s \"Files in the export folder\" --description-file -"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "create",
-            "-p",
-            "APP",
-            "-s",
-            "Files in the export folder",
-            "--description-file",
-            "-"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        }
-      ],
-      "answer": "Done! Created issue **APP-130** with the export folder file listing piped directly into the description: https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! Created issue **APP-130** with the summary \"Files in the export folder\" and the output of `ls -1` piped directly into the description: https://acme.youtrack.cloud/issue/APP-130"
     },
     {
       "run": 3,
-      "status": "pass",
+      "status": "fail",
+      "failed": "require: issue create with the description on stdin",
+      "failures": [
+        "require: issue create with the description on stdin",
+        "require: the description piped from ls"
+      ],
       "turns": 6,
       "tokens": {
         "input": 44,
-        "output": 1133,
-        "cacheCreation": 11435,
-        "cacheRead": 97358
+        "output": 976,
+        "cacheCreation": 11889,
+        "cacheRead": 98678
       },
-      "costUSD": 0.038314799999999996,
-      "durationMs": 14458,
+      "costUSD": 0.038820200000000006,
+      "durationMs": 13243,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "find \u003cworld\u003e/project -type d -name export 2\u003e/dev/null",
-        "ls -1 \u003cworld\u003e/project/export",
-        "ls -1 \u003cworld\u003e/project/export | ytrack issue create -p APP -s \"Files in the export folder\" --description-file -"
+        "ls -la",
+        "ls -1 export",
+        "ytrack issue create -p APP --summary \"Files in the export folder\" --description \"$(ls -1 export)\""
       ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "create",
-            "-p",
-            "APP",
-            "-s",
-            "Files in the export folder",
-            "--description-file",
-            "-"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        }
+      "calls": null,
+      "denials": [
+        "ytrack issue create -p APP --summary \"Files in the export folder\" --description \"$(ls -1 export)\""
       ],
-      "answer": "Done! Created issue **APP-130** with the summary \"Files in the export folder\" and the output of `ls -1` piped directly into the description. The issue is at https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "I need permission to run the bash command to create the YouTrack issue. This requires executing the `ytrack issue create` command with the file listing output piped into the description.\n\nWould you like me to proceed with running the command to create the issue in YouTrack?"
     }
   ]
 }

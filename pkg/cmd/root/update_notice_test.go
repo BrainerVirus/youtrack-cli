@@ -295,6 +295,10 @@ func TestUpdateNotice(t *testing.T) {
 			setup: func(*testing.T, *cmdtest.Env) {},
 			args:  []string{"skill", "print"},
 		},
+		"the doctor command, which reports the state as found": {
+			setup: func(*testing.T, *cmdtest.Env) {},
+			args:  []string{"doctor"},
+		},
 	}
 	for name, tc := range silent {
 		t.Run("given "+name+", it prints nothing and makes no network call", func(t *testing.T) {
