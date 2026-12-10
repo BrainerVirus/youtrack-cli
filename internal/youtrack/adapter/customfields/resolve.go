@@ -1,0 +1,275 @@
+package customfields
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Resolution rules, shared by field names, bundle values and users. A typed
+// text is matched in steps, and the first step with any match decides:
+//
+//  1. exactly;
+//  2. ignoring case;
+//  3. for field names, ignoring separators (space, -, _, .) and a plural
+//     "s", "es" or "ies" ending; for values, ignoring dash variants (– — -)
+//     and repeated spaces, then as a whole-word prefix ("Nov 30 – Dec 13"
+//     of "Nov 30 – Dec 13, 2026", never "Nov 1" of "Nov 16" nor "2.1" of
+//     "2.1.5"; see wordPrefix); for users,
+//     an e-mail address, then a full name.
+//
+// A step with one match resolves the text; steps 1 and 2 silently, step 3
+// through EncodeOptions.Note, so the substitution is never hidden. A step
+// with several matches is an error that lists them: ytrack never guesses
+// between two. With no match at all, close candidates (a partial-word
+// prefix, a substring, or an edit distance of at most 2) are only ever
+// suggested ("did you mean …?"), never written.
+
+// maxSuggested caps the candidates a "did you mean" names.
+const maxSuggested = 3
+
+// ResolveField returns the definition a typed field name means (see the
+// resolution rules above), and a note when it is not the name as typed
+// apart from case.
+func ResolveField(defs []Definition, name, project string) (Definition, string, error) {
+	names := make([]string, len(defs))
+	for i, d := range defs {
+		names[i] = d.Name
+	}
+	byName := func(n string) Definition { return defs[slices.Index(names, n)] }
+	steps := []func(string) bool{
+		func(n string) bool { return n == name },
+		func(n string) bool { return strings.EqualFold(n, name) },
+		func(n string) bool { return sameFieldName(n, name) },
+	}
+	for i, step := range steps {
+		found := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !step(n) })
+		switch {
+		case len(found) == 1 && i < 2:
+			return byName(found[0]), "", nil
+		case len(found) == 1:
+			return byName(found[0]), fmt.Sprintf("using field %q for %q", found[0], name), nil
+		case len(found) > 1:
+			return Definition{}, "", &UnknownFieldError{Name: name, Project: project, Valid: names, Ambiguous: true, Suggest: found}
+		}
+	}
+	return Definition{}, "", &UnknownFieldError{Name: name, Project: project, Valid: names, Suggest: closeNames(names, name, fieldKey)}
+}
+
+// UnknownFieldError is a field name the project does not have, or that
+// could mean more than one of its fields.
+type UnknownFieldError struct {
+	Name, Project string
+	Valid         []string
+	// Suggest are the closest field names, best first.
+	Suggest []string
+	// Ambiguous is set when Name matches every field in Suggest equally.
+	Ambiguous bool
+}
+
+func (e *UnknownFieldError) Error() string {
+	if e.Ambiguous {
+		return fmt.Sprintf("project %s has no custom field %q, and it could mean more than one; %s (`ytrack project fields %s` shows their types and values)",
+			e.Project, e.Name, didYouMean(e.Suggest), e.Project)
+	}
+	msg := fmt.Sprintf("project %s has no custom field %q", e.Project, e.Name)
+	if len(e.Suggest) > 0 {
+		msg += "; " + didYouMean(e.Suggest)
+	}
+	return msg + fmt.Sprintf(" (`ytrack project fields %s` shows their types and values); its fields:\n  %s",
+		e.Project, strings.Join(e.Valid, "\n  "))
+}
+
+// didYouMean renders candidates as `did you mean "a", "b" or "c"?`.
+func didYouMean(cands []string) string {
+	q := make([]string, len(cands))
+	for i, c := range cands {
+		q[i] = fmt.Sprintf("%q", c)
+	}
+	if len(q) == 1 {
+		return "did you mean " + q[0] + "?"
+	}
+	return "did you mean " + strings.Join(q[:len(q)-1], ", ") + " or " + q[len(q)-1] + "?"
+}
+
+// fieldKey is a field name without case or separators.
+func fieldKey(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if !unicode.IsSpace(r) && !strings.ContainsRune("-_.", r) && !isDash(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// sameFieldName reports whether two field names differ only in case,
+// separators and a plural ending.
+func sameFieldName(a, b string) bool {
+	a, b = fieldKey(a), fieldKey(b)
+	return a != "" && (a == b || pluralOf(a, b) || pluralOf(b, a))
+}
+
+// pluralOf reports whether p is an English plural of s.
+func pluralOf(p, s string) bool {
+	if p == s+"s" || p == s+"es" {
+		return true
+	}
+	stem, ok := strings.CutSuffix(s, "y")
+	return ok && p == stem+"ies"
+}
+
+func isDash(r rune) bool { return r == '-' || unicode.Is(unicode.Pd, r) || r == '−' }
+
+// valueKeyOf normalises a value: lower case, every dash a hyphen, and runs
+// of spaces one space.
+func valueKeyOf(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if isDash(r) {
+			r = '-'
+		}
+		b.WriteRune(r)
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// wordPrefix reports whether p is a prefix of s that ends at a word
+// boundary of s: s continues with a space, a comma or a dash, and past any
+// spaces with a letter, a digit, a comma or a dash. So "In" is a prefix of
+// "In Progress" and "Sprint 1" of "Sprint 1, 2026", but "2.1" is not one of
+// "2.1.5", "Release 1" of "Release 1/hotfix", nor "Fixed" of "Fixed (QA)":
+// those name a different value, not a longer name of the same one.
+func wordPrefix(s, p string) bool {
+	if p == "" || len(p) >= len(s) || !strings.HasPrefix(s, p) {
+		return false
+	}
+	rest := s[len(p):]
+	next, _ := utf8.DecodeRuneInString(rest)
+	if !unicode.IsSpace(next) && next != ',' && !isDash(next) {
+		return false
+	}
+	next, _ = utf8.DecodeRuneInString(strings.TrimLeftFunc(rest, unicode.IsSpace))
+	return unicode.IsLetter(next) || unicode.IsDigit(next) || next == ',' || isDash(next)
+}
+
+// pickValue finds v among names by the value rules. It returns the name,
+// whether a note is due, and, when nothing or several match, the candidates
+// to suggest and whether they are an ambiguity.
+func pickValue(names []string, v string) (name string, noted bool, cands []string, ambiguous bool) {
+	key := valueKeyOf(v)
+	steps := []func(string) bool{
+		func(n string) bool { return n == v },
+		func(n string) bool { return strings.EqualFold(n, v) },
+		func(n string) bool { return valueKeyOf(n) == key },
+		func(n string) bool { return wordPrefix(valueKeyOf(n), key) },
+	}
+	for i, step := range steps {
+		found := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return !step(n) })
+		switch {
+		case len(found) == 1:
+			return found[0], i >= 2, nil, false
+		case len(found) > 1:
+			return "", false, found, true
+		}
+	}
+	return "", false, closeNames(names, v, valueKeyOf), false
+}
+
+// closeNames are the names close to typed but not close enough to use: a
+// prefix or substring of the normalised name, else within an edit distance
+// of 2, best first, at most maxSuggested.
+func closeNames(names []string, typed string, key func(string) string) []string {
+	t := key(typed)
+	if t == "" {
+		return nil
+	}
+	type cand struct {
+		name string
+		rank int
+	}
+	var cs []cand
+	for _, n := range names {
+		k := key(n)
+		switch {
+		case strings.HasPrefix(k, t):
+			cs = append(cs, cand{n, 0})
+		case len(t) >= 3 && strings.Contains(k, t):
+			cs = append(cs, cand{n, 1})
+		default:
+			if d := editDistance(k, t); d <= 2 && d < len(t) {
+				cs = append(cs, cand{n, 1 + d})
+			}
+		}
+	}
+	slices.SortStableFunc(cs, func(a, b cand) int { return cmp.Compare(a.rank, b.rank) })
+	out := make([]string, 0, maxSuggested)
+	for _, c := range cs {
+		if len(out) == maxSuggested {
+			break
+		}
+		out = append(out, c.name)
+	}
+	return out
+}
+
+// editDistance is the Levenshtein distance between a and b, in runes.
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	cur := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev, cur = cur, prev
+	}
+	return prev[len(rb)]
+}
+
+// pickUser finds the login v means among users: a login exactly or
+// ignoring case, else one user's e-mail, else one user's full name
+// (ignoring case and repeated spaces).
+func pickUser(users []User, v string) (login string, noted bool, cands []string, ambiguous bool) {
+	steps := []func(User) bool{
+		func(u User) bool { return u.Login == v },
+		func(u User) bool { return strings.EqualFold(u.Login, v) },
+		func(u User) bool { return u.Email != "" && strings.EqualFold(u.Email, v) },
+		func(u User) bool { return u.FullName != "" && valueKeyOf(u.FullName) == valueKeyOf(v) },
+	}
+	for i, step := range steps {
+		var found []string
+		for _, u := range users {
+			if step(u) {
+				found = append(found, u.Login)
+			}
+		}
+		switch {
+		case len(found) == 1:
+			return found[0], i >= 2, nil, false
+		case len(found) > 1:
+			return "", false, found, true
+		}
+	}
+	key := valueKeyOf(v)
+	for _, u := range users {
+		if len(cands) == maxSuggested {
+			break
+		}
+		if key != "" && (strings.Contains(strings.ToLower(u.Login), key) || strings.Contains(valueKeyOf(u.FullName), key)) {
+			cands = append(cands, u.Login)
+		}
+	}
+	return "", false, cands, false
+}

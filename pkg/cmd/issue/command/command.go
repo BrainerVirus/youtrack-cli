@@ -2,6 +2,7 @@
 package command
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html"
@@ -191,7 +192,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 			return fmt.Errorf("%w\n`--silent` needs the Apply Commands Silently permission in the project; retry without --silent (the change then notifies watchers)", err)
 		}
 		if apiErr, ok := errors.AsType[*transport.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
-			return fmt.Errorf("%w\nnothing was changed; `ytrack issue command %s %s --dry-run` shows how YouTrack parses each part (command words follow the instance's language)", err, strings.Join(ids, " "), shellQuote(opts.query))
+			return fmt.Errorf("%w\nnothing was changed; `ytrack issue command %s %s --dry-run` shows how YouTrack parses each part (command words follow the instance's language)%s", err, strings.Join(ids, " "), shellQuote(opts.query), fieldHint(ctx, client, ids[0], opts.query))
 		}
 		return shared.NotFound(err, idList, host)
 	}
@@ -226,7 +227,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		}
 		for _, p := range res.Commands {
 			if p.Error {
-				return errors.New("YouTrack cannot apply part of the command (marked !); nothing was changed")
+				return errors.New("YouTrack cannot apply part of the command (marked !); nothing was changed" + fieldHint(ctx, client, ids[0], opts.query))
 			}
 		}
 		if opts.exporter == nil && ios.IsStderrTTY() {
@@ -234,6 +235,14 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		}
 	}
 	return nil
+}
+
+// fieldHint is shared.FieldHint on a line of its own, or "".
+func fieldHint(ctx context.Context, c *transport.Client, id, query string) string {
+	if h := shared.FieldHint(ctx, c, id, query); h != "" {
+		return "\n" + h
+	}
+	return ""
 }
 
 // htmlTag matches a real tag only: "<" followed by a letter (start tag) or

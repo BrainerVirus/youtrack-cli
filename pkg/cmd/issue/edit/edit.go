@@ -118,12 +118,15 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		if err != nil {
 			return err
 		}
-		w := &shared.FieldWriter{Client: client, Project: adapter.ProjectInfo{ID: p.ProjectID, ShortName: p.ShortName}, Zone: zone, IssueID: id}
+		w := &shared.FieldWriter{Client: client, Project: adapter.ProjectInfo{ID: p.ProjectID, ShortName: p.ShortName}, Zone: zone, IssueID: id, Notes: ios.ErrOut}
 		if ch.CustomFields, commands, err = w.Encode(ctx, opts.assigns); err != nil {
 			return err
 		}
-		for _, a := range opts.assigns {
-			changed = append(changed, a.Name)
+		for _, cf := range ch.CustomFields {
+			changed = append(changed, fmt.Sprint(cf["name"]))
+		}
+		for _, c := range commands {
+			changed = append(changed, c.Name)
 		}
 	}
 	addTags, err := shared.ResolveTags(ctx, client, opts.addTags)

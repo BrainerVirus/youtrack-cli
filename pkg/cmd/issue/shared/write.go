@@ -52,14 +52,19 @@ func UseRefHostForWrite(f *cmdutil.Factory, ref Ref) error {
 const FieldsFlagHelp = `--field "Name=Value" sets a custom field and can be repeated. The value is
 checked against the project's field definitions: enum, state, version,
 build, owned and group fields take an element name (case is ignored), user
-fields a login or "me", date fields YYYY-MM-DD, date-time fields
+fields a login, e-mail address, full name or "me", date fields YYYY-MM-DD, date-time fields
 2026-10-07T14:30 (local time) or RFC 3339, number fields a number, and text
 and string fields any text. Multi-value fields take a comma-separated list,
 which replaces their values. A value that names an element whole stays one
 value even with a comma in it ("Iteration=Nov 30 – Dec 13, 2026"); write
 any other comma inside a value as \,. To add or remove one value, use
 ` + "`ytrack issue command <id> 'add <Field> <value>'` or `'remove <Field> <value>'`" + `.
-"Name=" clears a field unless the project requires a value. Without access
+A field name that differs in separators or a plural ending (Assignee for
+Assignees), a value with another dash or missing a trailing part
+("Iteration=Nov 30 – Dec 13" for "Nov 30 – Dec 13, 2026"), or a user's
+e-mail or full name is used when it matches exactly one, with a note on
+stderr; one that matches several, or is only close, is refused with
+"did you mean". "Name=" clears a field unless the project requires a value. Without access
 to the project settings, the field definitions come from the issue (edit) or
 from an issue in the project (create). create and edit read the issue back
 and fail when a field did not take the new value. Period fields such as
@@ -97,6 +102,9 @@ type FieldWriter struct {
 	Zone    *time.Location
 	// IssueID is the issue being edited; empty when creating one.
 	IssueID string
+	// Notes receives a line for each field name or value written in place
+	// of the text typed (standard error); nil discards them.
+	Notes io.Writer
 
 	defs []customfields.Definition
 	// borrowed is set when defs came from an issue, not the project
@@ -156,17 +164,59 @@ func (e *FieldsUnreadableError) Error() string {
 
 // Encode turns assignments into IssueCustomField values for the REST API and
 // commands for the fields written by command (each one's Command is the
-// YouTrack command to apply).
+// YouTrack command to apply). Each assignment goes through Resolve; two
+// assignments that resolve to one field are refused.
 func (w *FieldWriter) Encode(ctx context.Context, assigns []FieldAssign) (rest []map[string]any, commands []customfields.Write, err error) {
-	if len(assigns) == 0 {
-		return nil, nil, nil
-	}
-	if w.defs == nil {
-		if err := w.loadDefs(ctx); err != nil {
+	setBy := map[string]string{}
+	for _, a := range assigns {
+		enc, err := w.Resolve(ctx, a.Name, a.Value)
+		if err != nil {
 			return nil, nil, err
 		}
+		if prev, ok := setBy[enc.Name]; ok {
+			return nil, nil, clierr.FlagErrorf("%q and %q both set field %q; give it once", prev, a.Name, enc.Name)
+		}
+		setBy[enc.Name] = a.Name
+		if enc.Command != "" {
+			commands = append(commands, enc)
+		} else {
+			rest = append(rest, enc.Field)
+		}
 	}
-	opts := customfields.EncodeOptions{Location: w.Zone, Me: func() (string, error) {
+	return rest, commands, nil
+}
+
+// Resolve is the one place a typed field name and value become a write:
+// it finds the project field name means and encodes raw for it, matching
+// names, values and users by the rules in customfields (resolve.go). Every
+// name or value written in place of the text typed is noted on Notes; a
+// name or value that matches several is an error listing them.
+func (w *FieldWriter) Resolve(ctx context.Context, name, raw string) (customfields.Write, error) {
+	if w.defs == nil {
+		if err := w.loadDefs(ctx); err != nil {
+			return customfields.Write{}, err
+		}
+	}
+	d, note, err := customfields.ResolveField(w.defs, name, w.Project.ShortName)
+	if err != nil {
+		return customfields.Write{}, err
+	}
+	w.note(note)
+	if d.NeedsUsers() && strings.TrimSpace(raw) != "me" && strings.TrimSpace(raw) != "" {
+		users, err := adapter.ProjectFieldUsers(ctx, w.Client, w.Project.ID, d.ID)
+		if err != nil && !w.borrowed {
+			return customfields.Write{}, fmt.Errorf("reading the users of field %q: %w", d.Name, err)
+		}
+		// Without the project settings the users are not readable:
+		// YouTrack checks the login when the value is written.
+		d.SetUsers(users)
+		for i := range w.defs {
+			if w.defs[i].ID == d.ID {
+				w.defs[i] = d
+			}
+		}
+	}
+	return d.Encode(raw, customfields.EncodeOptions{Location: w.Zone, Note: w.note, Me: func() (string, error) {
 		if w.me == "" {
 			u, err := adapter.CurrentUser(ctx, w.Client)
 			if err != nil {
@@ -175,37 +225,53 @@ func (w *FieldWriter) Encode(ctx context.Context, assigns []FieldAssign) (rest [
 			w.me = u.Login
 		}
 		return w.me, nil
-	}}
-	for _, a := range assigns {
-		d, err := customfields.Find(w.defs, a.Name, w.Project.ShortName)
-		if err != nil {
-			return nil, nil, err
-		}
-		if d.NeedsUsers() && strings.TrimSpace(a.Value) != "me" && strings.TrimSpace(a.Value) != "" {
-			users, err := adapter.ProjectFieldUsers(ctx, w.Client, w.Project.ID, d.ID)
-			if err != nil && !w.borrowed {
-				return nil, nil, fmt.Errorf("reading the users of field %q: %w", d.Name, err)
-			}
-			// Without the project settings the users are not readable:
-			// YouTrack checks the login when the value is written.
-			d.SetUsers(users)
-			for i := range w.defs {
-				if w.defs[i].ID == d.ID {
-					w.defs[i] = d
-				}
-			}
-		}
-		enc, err := d.Encode(a.Value, opts)
-		if err != nil {
-			return nil, nil, err
-		}
-		if enc.Command != "" {
-			commands = append(commands, enc)
-		} else {
-			rest = append(rest, enc.Field)
+	}})
+}
+
+func (w *FieldWriter) note(s string) {
+	if s != "" && w.Notes != nil {
+		fmt.Fprintf(w.Notes, "note: %s\n", s)
+	}
+}
+
+// FieldHint is a hint for a command YouTrack rejected, best effort: when
+// the command starts with a near miss of a field of the issue's project
+// (Assignee for Assignees), it names the field and the --field write that
+// sets it through the REST API, in any instance language. "" otherwise.
+func FieldHint(ctx context.Context, c *transport.Client, id, command string) string {
+	words := strings.Fields(command)
+	if len(words) == 0 {
+		return ""
+	}
+	defs, err := adapter.IssueFieldDefinitions(ctx, c, id)
+	if err != nil || len(defs) == 0 {
+		return ""
+	}
+	// The longest leading words that name a field exactly need no hint.
+	for n := min(3, len(words)); n > 0; n-- {
+		lead := strings.Join(words[:n], " ")
+		if slices.ContainsFunc(defs, func(d customfields.Definition) bool { return strings.EqualFold(d.Name, lead) }) {
+			return ""
 		}
 	}
-	return rest, commands, nil
+	for n := min(3, len(words)); n > 0; n-- {
+		lead := strings.Join(words[:n], " ")
+		d, note, err := customfields.ResolveField(defs, lead, "")
+		var cands []string
+		switch {
+		case err == nil && note != "":
+			cands = []string{d.Name}
+		case err != nil:
+			if u, ok := errors.AsType[*customfields.UnknownFieldError](err); ok {
+				cands = u.Suggest
+			}
+		}
+		if len(cands) == 1 {
+			return fmt.Sprintf("did you mean field %q? `ytrack issue edit %s --field %s` sets it through the REST API, without command words",
+				cands[0], id, ShellArg(cands[0]+"=<value>"))
+		}
+	}
+	return ""
 }
 
 // FindProject finds a project that is not archived by key: an exact short

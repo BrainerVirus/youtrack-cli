@@ -126,7 +126,7 @@
     "ProjectTimeTrackingSettings": {"enabled": [], "workItemTypes": ["WorkItemType"]},
     "WorkTimeSettings": {"minutesADay": [], "daysAWeek": []},
     "Project": {"id": [], "shortName": [], "name": [], "archived": []},
-    "User": {"login": [], "fullName": []},
+    "User": {"login": [], "fullName": [], "email": []},
     "Tag": {"id": [], "name": [], "owner": ["User"]},
     "IssueCustomField": {
       "name": [],
