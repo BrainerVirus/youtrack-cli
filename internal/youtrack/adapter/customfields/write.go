@@ -378,8 +378,8 @@ func (d Definition) splitList(s string) ([]string, error) {
 
 // names reports whether v names one of the field's bundle values, archived
 // ones included (so they are refused whole, as archived), groups, or users'
-// full names or e-mail addresses, ignoring case, dash variants and repeated
-// spaces.
+// full names or e-mail addresses, ignoring case, dash variants, repeated
+// spaces and the spaces around a comma (valueKeyOf).
 func (d Definition) names(v string) bool {
 	key := valueKeyOf(v)
 	match := func(name string) bool { return name != "" && valueKeyOf(name) == key }
@@ -400,11 +400,17 @@ func (d Definition) loginsToo(run string, pieces []string) error {
 		}
 	}
 	for _, p := range pieces {
-		i := slices.IndexFunc(d.Users, func(u User) bool { return strings.EqualFold(u.Login, strings.TrimSpace(p)) })
+		p = strings.TrimSpace(p)
+		i := slices.IndexFunc(d.Users, func(u User) bool { return u.Login == p })
+		if i < 0 {
+			i = slices.IndexFunc(d.Users, func(u User) bool { return strings.EqualFold(u.Login, p) })
+		}
 		if i < 0 {
 			return nil
 		}
-		cands = append(cands, d.Users[i].Login)
+		if l := d.Users[i].Login; !slices.Contains(cands, l) {
+			cands = append(cands, l)
+		}
 	}
 	return &ValueError{
 		Field: d.Name, Value: run, Ambiguous: true, Suggest: cands,

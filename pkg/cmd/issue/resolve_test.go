@@ -211,6 +211,44 @@ func TestFieldValueResolution(t *testing.T) {
 		}
 	})
 
+	t.Run("given a version that a value continues with a dash, it suggests the value instead of writing it", func(t *testing.T) {
+		env, yt := writable(t)
+		addNSRField(t, yt, `{"$type": "VersionProjectCustomField", "id": "93-43", "canBeEmpty": true, "issueType": "SingleVersionIssueCustomField",
+			"field": {"$type": "CustomField", "id": "58-43", "name": "Release", "fieldType": {"$type": "FieldType", "id": "version[1]"}},
+			"bundle": {"$type": "VersionBundle", "id": "68-43", "values": [{"$type": "VersionBundleElement", "id": "71-44", "name": "2.1 – 2.2", "archived": false}]}}`)
+		if code := env.Run("issue", "create", "-p", "NSR", "-s", "x", "--field", "Release=2.1"); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		if want := `invalid value "2.1" for field "Release"; did you mean "2.1 – 2.2"?`; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+		if len(requests(yt, "POST", "/api/issues")) != 0 {
+			t.Error("it created an issue")
+		}
+	})
+
+	t.Run("given a full name with an unspaced comma whose pieces are logins, it refuses naming each candidate once", func(t *testing.T) {
+		env, yt := writable(t)
+		pluralAssignees(t, yt)
+		for _, d := range yt.ProjectFields["0-12"] {
+			if d["field"].(map[string]any)["name"] == "Assignees" {
+				b := d["bundle"].(map[string]any)
+				b["aggregatedUsers"] = append(b["aggregatedUsers"].([]any),
+					map[string]any{"$type": "User", "id": "1-10", "login": "zed", "fullName": "Doe, Zed"},
+					map[string]any{"$type": "User", "id": "1-11", "login": "doe", "fullName": "Dana Doe"})
+			}
+		}
+		if code := env.Run("issue", "create", "-p", "NSR", "-s", "x", "--field", "Assignees=Doe,Zed"); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		if want := `"Doe,Zed" is a full name and also a list of logins; write logins, or the comma in the name as \,; did you mean "zed" or "doe"?`; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+		if len(requests(yt, "POST", "/api/issues")) != 0 {
+			t.Error("it created an issue")
+		}
+	})
+
 	t.Run("given a full name two users share, it lists their logins and creates nothing", func(t *testing.T) {
 		env, yt := writable(t)
 		pluralAssignees(t, yt)
