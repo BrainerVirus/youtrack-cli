@@ -113,6 +113,33 @@ func TestEncode(t *testing.T) {
 		}
 	})
 
+	t.Run("given multi-value values that contain a comma, it keeps each one whole", func(t *testing.T) {
+		d := definition(t, `{"canBeEmpty":true,"field":{"name":"Iteration","fieldType":{"id":"version[*]"}},"bundle":{"values":[{"name":"Nov 16 – 29, 2026"},{"name":"Nov 30 – Dec 13, 2026"},{"name":"Backlog"}]}}`)
+		user := definition(t, `{"canBeEmpty":true,"field":{"name":"Reviewers","fieldType":{"id":"user[*]"}}}`)
+		tests := []struct {
+			name string
+			d    Definition
+			raw  string
+			want string
+		}{
+			{"given a value that names one element, it is one value", d, "Nov 30 – Dec 13, 2026", `[{"name":"Nov 30 – Dec 13, 2026"}]`},
+			{"given a list of such values, it splits between them", d, "nov 16 – 29, 2026, Nov 30 – Dec 13, 2026,Backlog", `[{"name":"Nov 16 – 29, 2026"},{"name":"Nov 30 – Dec 13, 2026"},{"name":"Backlog"}]`},
+			{"given an escaped comma, it is part of the value", d, `Backlog,Nov 30 – Dec 13\, 2026`, `[{"name":"Backlog"},{"name":"Nov 30 – Dec 13, 2026"}]`},
+			{"given an escaped comma in a field without a value list, it is part of the value", user, `a\,b, c`, `[{"login":"a,b"},{"login":"c"}]`},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				w, err := tt.d.Encode(tt.raw, opts)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if b, _ := json.Marshal(w.Field["value"]); string(b) != tt.want {
+					t.Errorf("got  %s\nwant %s", b, tt.want)
+				}
+			})
+		}
+	})
+
 	t.Run("a group field takes a group from the bundle, and fails closed without the list", func(t *testing.T) {
 		d := definition(t, `{"canBeEmpty":true,"field":{"name":"Team","fieldType":{"id":"group[*]"}},"bundle":{"groups":[{"name":"Developers"},{"name":"QA"}]}}`)
 		w, err := d.Encode("qa,developers", opts)

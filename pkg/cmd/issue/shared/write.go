@@ -55,7 +55,9 @@ build, owned and group fields take an element name (case is ignored), user
 fields a login or "me", date fields YYYY-MM-DD, date-time fields
 2026-10-07T14:30 (local time) or RFC 3339, number fields a number, and text
 and string fields any text. Multi-value fields take a comma-separated list,
-which replaces their values; to add or remove one value, use
+which replaces their values. A value that names an element whole stays one
+value even with a comma in it ("Iteration=Nov 30 – Dec 13, 2026"); write
+any other comma inside a value as \,. To add or remove one value, use
 ` + "`ytrack issue command <id> 'add <Field> <value>'` or `'remove <Field> <value>'`" + `.
 "Name=" clears a field unless the project requires a value. Without access
 to the project settings, the field definitions come from the issue (edit) or

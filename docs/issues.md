@@ -126,6 +126,11 @@ name. The value is checked against the project's field definitions, which
 
 A multi-value field takes a comma-separated list, which replaces its values;
 to add or remove one value, use `issue command` with `add` or `remove`.
+Commas that are part of an element name need nothing special: adjacent
+pieces that together name one of the field's values stay one value, so
+`--field 'Iteration=Nov 16 – 29, 2026,Nov 30 – Dec 13, 2026'` sets two
+sprints. Where ytrack cannot read the field's values, write a comma inside a
+value as `\,`: `--field 'Iteration=Nov 30 – Dec 13\, 2026'`.
 `Name=` clears a field unless the project requires one. A version, build,
 enum or owned field whose value set is still empty is refused before
 anything is sent, naming the field. Without access to the project settings,
