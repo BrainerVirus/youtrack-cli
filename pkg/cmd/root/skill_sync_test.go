@@ -146,7 +146,6 @@ func TestSkillRefresh(t *testing.T) {
 	})
 
 	for name, c := range map[string]struct{ build, synced string }{
-		"an equal stamp":                         {"0.5.4", "0.5.4"},
 		"a newer stamp":                          {"0.5.4", "0.6.0"},
 		"a development build":                    {"dev", "0.4.0"},
 		"a git describe build":                   {"0.5.4-3-gabc1234", "0.4.0"},
@@ -175,6 +174,99 @@ func TestSkillRefresh(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("given an equal stamp and current copies, it writes nothing", func(t *testing.T) {
+		e, home := syncEnv(t, "0.5.4")
+		agents := filepath.Join(home, ".agents", "skills")
+		installAt(t, agents, "0.5.4")
+		saveRegistry(t, "0.5.4", agents)
+		before := registryBytes(t)
+		if code := e.Run("version"); code != 0 {
+			t.Fatalf("exit %d: %s", code, e.Stderr)
+		}
+		if after := registryBytes(t); string(after) != string(before) {
+			t.Errorf("registry changed:\n%s\n->\n%s", before, after)
+		}
+	})
+
+	t.Run("given a registry synced to this release and an older copy appearing in ~/.agents/skills, it adopts and rewrites it", func(t *testing.T) {
+		e, home := syncEnv(t, "0.5.4")
+		claude := filepath.Join(home, ".claude", "skills")
+		installAt(t, claude, "0.5.4")
+		saveRegistry(t, "0.5.4", claude)
+		agents := filepath.Join(home, ".agents", "skills")
+		installAt(t, agents, "0.4.0")
+
+		if code := e.Run("version"); code != 0 {
+			t.Fatalf("exit %d: %s", code, e.Stderr)
+		}
+		reg := openRegistry(t)
+		if want := []string{claude, agents}; !slices.Equal(reg.Dirs, want) || reg.Synced != "0.5.4" {
+			t.Errorf("registry = %+v, want dirs %q synced 0.5.4", reg, want)
+		}
+		for _, d := range []string{agents, claude} {
+			if v := copyVersion(t, filepath.Join(d, "ytrack")); v != "0.5.4" {
+				t.Errorf("%s at %s, want 0.5.4", d, v)
+			}
+		}
+		if e.Stderr.Len() != 0 {
+			t.Errorf("stderr = %q", e.Stderr)
+		}
+	})
+
+	t.Run("given a registry file and a user's skill named ytrack in ~/.agents/skills, it neither records nor rewrites it", func(t *testing.T) {
+		e, home := syncEnv(t, "0.5.4")
+		claude := filepath.Join(home, ".claude", "skills")
+		installAt(t, claude, "0.4.0")
+		saveRegistry(t, "0.4.0", claude)
+		foreign := filepath.Join(home, ".agents", "skills", "ytrack", "SKILL.md")
+		if err := os.MkdirAll(filepath.Dir(foreign), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(foreign, []byte("---\nname: mine\n---\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if code := e.Run("version"); code != 0 {
+			t.Fatalf("exit %d: %s", code, e.Stderr)
+		}
+		if got := openRegistry(t).Dirs; !slices.Equal(got, []string{claude}) {
+			t.Errorf("recorded %q, want only %q", got, claude)
+		}
+		if b, _ := os.ReadFile(foreign); string(b) != "---\nname: mine\n---\n" {
+			t.Errorf("the user's skill was rewritten: %q", b)
+		}
+	})
+
+	t.Run("given an older release whose stamp is newer, a copy older than both stays and the stamp is not lowered", func(t *testing.T) {
+		e, home := syncEnv(t, "0.5.4")
+		agents := filepath.Join(home, ".agents", "skills")
+		installAt(t, agents, "0.4.0")
+		saveRegistry(t, "0.6.0", agents)
+		before := registryBytes(t)
+		if code := e.Run("version"); code != 0 {
+			t.Fatalf("exit %d: %s", code, e.Stderr)
+		}
+		if v := copyVersion(t, filepath.Join(agents, "ytrack")); v != "0.4.0" {
+			t.Errorf("copy rewritten to %s", v)
+		}
+		if after := registryBytes(t); string(after) != string(before) {
+			t.Errorf("registry changed:\n%s\n->\n%s", before, after)
+		}
+	})
+
+	t.Run("given skill sync by an older release, the stamp is not lowered", func(t *testing.T) {
+		e, home := syncEnv(t, "0.5.4")
+		agents := filepath.Join(home, ".agents", "skills")
+		installAt(t, agents, "0.4.0")
+		saveRegistry(t, "0.6.0", agents)
+		if code := e.Run("skill", "sync"); code != 0 {
+			t.Fatalf("exit %d: %s", code, e.Stderr)
+		}
+		if reg := openRegistry(t); reg.Synced != "0.6.0" {
+			t.Errorf("synced = %q, want 0.6.0 kept", reg.Synced)
+		}
+	})
 
 	t.Run("given skill install by a newer release, an older release rewrites nothing", func(t *testing.T) {
 		e, home := syncEnv(t, "0.5.0")

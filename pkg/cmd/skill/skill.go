@@ -25,7 +25,8 @@ func NewCmdSkill(f *cmdutil.Factory) *cobra.Command {
 		Use:   "skill <command>",
 		Short: "Print or install the ytrack agent skill",
 		Long: `Print, install and keep up to date the agent skill that teaches coding
-agents (Claude Code, Codex, Cursor, OpenCode, Pi and others) how to use
+agents (Claude Code, Codex, Grok Build (Cursor), OpenCode, VS Code, Pi and
+others) how to use
 ytrack. The skill is built into this binary and stamped with its version, so
 it always matches the ytrack you run. ytrack remembers where it installed the
 skill and rewrites the copies in your home directory when a newer ytrack
@@ -71,7 +72,8 @@ func newCmdInstall(f *cmdutil.Factory) *cobra.Command {
 		Long: `Write the skill to <skills-dir>/ytrack: SKILL.md, stamped with this ytrack's
 version, and its references/ directory. <skills-dir> is created when
 missing. Without --dir, install into ~/.agents/skills (read by Codex,
-Cursor, OpenCode, Pi and others) and ~/.claude/skills (Claude Code).
+Grok Build (Cursor), OpenCode, VS Code, Pi and others) and ~/.claude/skills
+(Claude Code).
 
 ytrack records every directory it installs into (see ytrack skill list) and
 keeps the copies in your home directory at its own version: the first
@@ -86,11 +88,13 @@ next to the old one and renamed into place, so a failed install changes
 nothing.
 
 Skills directories by agent:
-  Claude Code  ~/.claude/skills (or .claude/skills in a project)
-  Codex        ~/.agents/skills (older Codex: ~/.codex/skills)
-  Cursor       ~/.agents/skills or ~/.cursor/skills
-  OpenCode     ~/.agents/skills or ~/.config/opencode/skills
-  Pi           ~/.agents/skills or ~/.pi/agent/skills
+  Claude Code           ~/.claude/skills (or .claude/skills in a project)
+  Codex                 ~/.agents/skills (older Codex: ~/.codex/skills)
+  Grok Build (Cursor)   ~/.agents/skills; also ~/.cursor/skills (Agents
+                        Window) or ~/.grok/skills (terminal UI)
+  OpenCode              ~/.agents/skills or ~/.config/opencode/skills
+  Pi                    ~/.agents/skills or ~/.pi/agent/skills
+  VS Code (Copilot)     ~/.agents/skills, ~/.claude/skills or ~/.copilot/skills
 
 Prints each skill directory, one per line. JSON fields (--json), one object
 per line, one line per directory:

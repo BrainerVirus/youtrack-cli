@@ -34,7 +34,8 @@ ytrack skill print                                   # SKILL.md on stdout
 ```
 
 Without `--dir`, `ytrack skill install` writes `~/.agents/skills`, which
-Codex, Cursor, OpenCode and Pi read, and `~/.claude/skills` for Claude Code
+Codex, Grok Build (Cursor), OpenCode, VS Code and Pi read, and
+`~/.claude/skills` for Claude Code
 (with `--json`, one object per line). It writes `<dir>/ytrack/SKILL.md` and
 `references/`, replacing an earlier ytrack skill there by renaming the new
 copy into place; it refuses a `ytrack` directory that holds anything else and
@@ -44,9 +45,10 @@ leaves it untouched. A symlink there, as `npx skills add` makes, is followed.
 | --- | --- |
 | Claude Code | `~/.claude/skills` (or `.claude/skills` in a project) |
 | Codex | `~/.agents/skills` (older Codex: `~/.codex/skills`) |
-| Cursor | `~/.agents/skills` or `~/.cursor/skills` |
+| Grok Build (Cursor) | `~/.agents/skills`; also `~/.cursor/skills` (Agents Window) or `~/.grok/skills` (terminal UI) |
 | OpenCode | `~/.agents/skills` or `~/.config/opencode/skills` |
 | Pi | `~/.agents/skills` or `~/.pi/agent/skills` |
+| VS Code (Copilot) | `~/.agents/skills`, `~/.claude/skills` or `~/.copilot/skills` |
 
 [Workit](https://github.com/BrainerVirus/workit) installs and updates the
 skill for the agents it sets up, so with Workit you need neither command.
@@ -54,10 +56,13 @@ skill for the agents it sets up, so with Workit you need neither command.
 ## How copies stay current
 
 ytrack remembers every directory it installed the skill into (in
-`skills.yml` in the state directory), and on its first run also records
-copies already in the agents' home skills directories. The first command a
-newer ytrack release runs rewrites the copies in your home directory, so
-after an upgrade no agent reads an older skill. The refresh is silent and
+`skills.yml` in the state directory), and every run also records the ytrack
+copies it finds unrecorded in the agents' home skills directories (installed
+before ytrack kept a list, or by `npx skills add`; never a skill of yours
+that happens to be named `ytrack`). The first command a newer ytrack release
+runs rewrites the copies in your home directory, so after an upgrade no
+agent reads an older skill; a copy recorded later at an older version is
+brought up the same way. The refresh is silent and
 never changes a command's output or exit code. All `skill` commands work
 offline and logged out.
 

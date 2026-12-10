@@ -98,7 +98,8 @@ did you mean --limit?
 
 The `ytrack` [agent skill](skills/ytrack/SKILL.md) stops coding agents from
 guessing `gh` flags or scraping the web page, and never has them handle your
-token. Install it for Claude Code, Codex, Cursor, OpenCode and Pi:
+token. Install it for Claude Code, Codex, Grok Build (Cursor), OpenCode,
+VS Code and Pi:
 
 ```sh
 ytrack skill install          # ~/.agents/skills and ~/.claude/skills, kept at ytrack's version
