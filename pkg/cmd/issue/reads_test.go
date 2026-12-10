@@ -48,12 +48,14 @@ func TestIssueWatchers(t *testing.T) {
 }
 
 func TestIssueVote(t *testing.T) {
-	t.Run("given vote, it applies the vote command and prints the new count", func(t *testing.T) {
+	t.Run("given vote, it writes voters.hasVote through REST, sends no command, and prints the new count", func(t *testing.T) {
 		env, yt := withHistory(t)
 		mustRun(t, env, "issue", "vote", "NSR-40", "--json", "issue,votes,voted")
-		cmds := requests(yt, http.MethodPost, "/api/commands")
-		if len(cmds) != 1 || !strings.Contains(cmds[0].Body, `"query":"vote"`) || !strings.Contains(cmds[0].Body, `"idReadable":"NSR-40"`) {
-			t.Fatalf("command requests = %+v", cmds)
+		if n := len(requests(yt, http.MethodPost, "/api/commands")); n != 0 {
+			t.Errorf("sent %d commands", n)
+		}
+		if body := lastPost(t, yt, "/api/issues/NSR-40"); !reflect.DeepEqual(body, map[string]any{"voters": map[string]any{"hasVote": true}}) {
+			t.Errorf("body = %v", body)
 		}
 		got := decodeJSON[map[string]any](t, env.Stdout.Bytes())
 		want := map[string]any{"issue": "NSR-40", "votes": float64(3), "voted": true}
@@ -63,26 +65,48 @@ func TestIssueVote(t *testing.T) {
 	})
 
 	t.Run("given unvote after vote, it removes the vote", func(t *testing.T) {
-		env, _ := withHistory(t)
+		env, yt := withHistory(t)
 		mustRun(t, env, "issue", "vote", "NSR-40")
 		env.Reset()
 		mustRun(t, env, "issue", "unvote", "NSR-40")
 		if env.Stdout.String() != "NSR-40\t2\n" {
 			t.Errorf("stdout = %q", env.Stdout)
 		}
+		if body := lastPost(t, yt, "/api/issues/NSR-40"); !reflect.DeepEqual(body, map[string]any{"voters": map[string]any{"hasVote": false}}) {
+			t.Errorf("body = %v", body)
+		}
 	})
 
-	t.Run("given YouTrack accepts the command but the vote does not change, it exits 1 naming the risk", func(t *testing.T) {
+	t.Run("on a non-English instance, vote works the same", func(t *testing.T) {
 		env, yt := withHistory(t)
-		ignoreCommands(yt)
+		yt.Localized = true
+		mustRun(t, env, "issue", "vote", "NSR-40")
+		if env.Stdout.String() != "NSR-40\t3\n" {
+			t.Errorf("stdout = %q", env.Stdout)
+		}
+	})
+
+	t.Run("given YouTrack accepts the write but the vote does not change, it exits 1", func(t *testing.T) {
+		env, yt := withHistory(t)
+		yt.IgnoreVoteWrites = true
 		code := env.Run("issue", "vote", "NSR-40")
 		if code != 1 || env.Stdout.Len() != 0 {
 			t.Fatalf("exit %d, stdout %q", code, env.Stdout)
 		}
-		for _, want := range []string{`accepted the "vote" command, but NSR-40 did not change`, "you reported", "issue command NSR-40 vote --assist"} {
-			if !strings.Contains(env.Stderr.String(), want) {
-				t.Errorf("stderr lacks %q: %s", want, env.Stderr)
-			}
+		if want := "YouTrack accepted the vote, but NSR-40 did not change"; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr lacks %q: %s", want, env.Stderr)
+		}
+	})
+
+	t.Run("given an issue you reported, it says YouTrack refuses votes on your own issues and exits 1", func(t *testing.T) {
+		env, yt := withHistory(t)
+		yt.Localized = true // YouTrack's own message is then in Spanish
+		code := env.Run("issue", "vote", "NSR-41")
+		if code != 1 || env.Stdout.Len() != 0 {
+			t.Fatalf("exit %d, stdout %q", code, env.Stdout)
+		}
+		if want := "nothing was changed: you reported NSR-41, and YouTrack does not let you vote for your own issue"; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr lacks %q: %s", want, env.Stderr)
 		}
 	})
 

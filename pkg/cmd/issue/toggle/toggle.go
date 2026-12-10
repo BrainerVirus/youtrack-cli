@@ -1,7 +1,6 @@
 // Package toggle implements `ytrack issue vote`, `unvote`, `watch` and
-// `unwatch`. Votes change only through a YouTrack command; the star is
-// written through the REST API, which does not depend on the instance's
-// language.
+// `unwatch`. The vote and the star are written through the REST API, which
+// does not depend on the instance's language, and read back.
 package toggle
 
 import (
@@ -35,16 +34,15 @@ type state struct {
 // spec describes one of the four commands.
 type spec struct {
 	verb, short, long, done string
-	// command is the YouTrack command keyword applied; "" when apply
-	// changes the switch through the REST API.
-	command string
-	apply   func(ctx context.Context, c *transport.Client, id string, on bool) error
-	on      bool
-	fields  []string
-	help    string
-	read    func(ctx context.Context, c *transport.Client, id string) (state, error)
-	export  func(r result, field string) any
-	text    func(id string, s state) string
+	// what names the switch in messages: "vote" or "star".
+	what   string
+	apply  func(ctx context.Context, c *transport.Client, id string, on bool) error
+	on     bool
+	fields []string
+	help   string
+	read   func(ctx context.Context, c *transport.Client, id string) (state, error)
+	export func(r result, field string) any
+	text   func(id string, s state) string
 }
 
 type result struct {
@@ -89,12 +87,7 @@ const watchHelp = `JSON fields:
   url       the issue's web URL
   watching  true when you starred the issue`
 
-const commandNote = `The REST API cannot change this (it marks it read-only), so ytrack applies
-YouTrack's %q command, then reads the issue back: if it did not change,
-it exits 1 instead of reporting success. "ytrack issue command <id> %s
---assist" shows how YouTrack parses the command.`
-
-const starNote = `ytrack changes the star through the REST API, then reads the issue back:
+const restNote = `ytrack changes the %s through the REST API, then reads the issue back:
 if it did not change, it exits 1 instead of reporting success.`
 
 func voteExport(r result, f string) any {
@@ -126,7 +119,7 @@ func watchText(id string, s state) string {
 // NewCmdVote returns the vote command.
 func NewCmdVote(f *cmdutil.Factory) *cobra.Command {
 	return newCmd(f, &spec{
-		verb: "vote", command: "vote", on: true, short: "Vote for an issue", done: "Voted for",
+		verb: "vote", what: "vote", apply: adapter.SetVote, on: true, short: "Vote for an issue", done: "Voted for",
 		long: `Vote for an issue, as the vote button in YouTrack does, and print its vote
 count. YouTrack does not let you vote for an issue you reported. Voting
 again changes nothing.`,
@@ -137,7 +130,7 @@ again changes nothing.`,
 // NewCmdUnvote returns the unvote command.
 func NewCmdUnvote(f *cmdutil.Factory) *cobra.Command {
 	return newCmd(f, &spec{
-		verb: "unvote", command: "unvote", short: "Remove your vote from an issue", done: "Removed your vote from",
+		verb: "unvote", what: "vote", apply: adapter.SetVote, short: "Remove your vote from an issue", done: "Removed your vote from",
 		long: `Remove your vote from an issue and print its vote count. Removing a vote
 you have not cast changes nothing.`,
 		fields: VoteFields, help: voteHelp, read: readVotes, export: voteExport, text: voteText,
@@ -147,7 +140,7 @@ you have not cast changes nothing.`,
 // NewCmdWatch returns the watch command.
 func NewCmdWatch(f *cmdutil.Factory) *cobra.Command {
 	return newCmd(f, &spec{
-		verb: "watch", apply: adapter.SetStar, on: true, short: "Star an issue to get its notifications", done: "Starred",
+		verb: "watch", what: "star", apply: adapter.SetStar, on: true, short: "Star an issue to get its notifications", done: "Starred",
 		long: `Star an issue, as the star in YouTrack does, so you get its notifications.
 Starring an issue you starred changes nothing.`,
 		fields: WatchFields, help: watchHelp, read: readStar, export: watchExport, text: watchText,
@@ -157,7 +150,7 @@ Starring an issue you starred changes nothing.`,
 // NewCmdUnwatch returns the unwatch command.
 func NewCmdUnwatch(f *cmdutil.Factory) *cobra.Command {
 	return newCmd(f, &spec{
-		verb: "unwatch", apply: adapter.SetStar, short: "Remove your star from an issue", done: "Unstarred",
+		verb: "unwatch", what: "star", apply: adapter.SetStar, short: "Remove your star from an issue", done: "Unstarred",
 		long: `Remove your star from an issue. You may still get its notifications
 through a tag or a saved search ("ytrack issue watchers" shows how each
 watcher watches).`,
@@ -167,10 +160,7 @@ watcher watches).`,
 
 func newCmd(f *cmdutil.Factory, s *spec) *cobra.Command {
 	var exporter *output.Exporter
-	note := starNote
-	if s.command != "" {
-		note = fmt.Sprintf(commandNote, s.command, s.command)
-	}
+	note := fmt.Sprintf(restNote, s.what)
 	cmd := &cobra.Command{
 		Use:               s.verb + " {<id> | <url>}",
 		Short:             s.short,
@@ -200,12 +190,11 @@ func run(ctx context.Context, f *cmdutil.Factory, exporter *output.Exporter, s *
 	if err != nil {
 		return err
 	}
-	if s.apply != nil {
-		if err := s.apply(ctx, client, id, s.on); err != nil {
-			return shared.NotFound(err, id, host)
+	if err := s.apply(ctx, client, id, s.on); err != nil {
+		if s.what == "vote" && s.on && isBadRequest(err) {
+			return ownIssue(ctx, f, client, host, id, err)
 		}
-	} else if err := applyCommand(ctx, client, s.command, id, host); err != nil {
-		return err
+		return shared.NotFound(err, id, host)
 	}
 	st, err := s.read(ctx, client, id)
 	if err != nil {
@@ -226,29 +215,27 @@ func run(ctx context.Context, f *cmdutil.Factory, exporter *output.Exporter, s *
 	return nil
 }
 
-func assistHint(command, id string) string {
-	return fmt.Sprintf("`ytrack issue command %s %s --assist`", id, command)
+func isBadRequest(err error) bool {
+	apiErr, ok := errors.AsType[*transport.APIError](err)
+	return ok && apiErr.StatusCode == http.StatusBadRequest
 }
 
-func applyCommand(ctx context.Context, client *transport.Client, command, id string, host hosts.Host) error {
-	_, err := adapter.ApplyCommand(ctx, client, adapter.Command{Query: command, IssueIDs: []string{id}})
-	if err == nil {
-		return nil
+// ownIssue explains YouTrack's 400 to a vote, whose own text is in the
+// user's language: when the user reported the issue, YouTrack never lets
+// them vote for it. The reporter is read, never the message.
+func ownIssue(ctx context.Context, f *cmdutil.Factory, client *transport.Client, host hosts.Host, id string, err error) error {
+	v, rerr := adapter.GetVotes(ctx, client, id)
+	me, merr := f.CurrentLogin(ctx, client, host)
+	if rerr == nil && merr == nil && v.Reporter != "" && v.Reporter == me {
+		return fmt.Errorf("%w\nnothing was changed: you reported %s, and YouTrack does not let you vote for your own issue", err, id)
 	}
-	if apiErr, ok := errors.AsType[*transport.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
-		return fmt.Errorf("%w\nnothing was changed; YouTrack rejected the %q command: %s shows how it parses", err, command, assistHint(command, id))
-	}
-	return shared.NotFound(err, id, host)
+	return fmt.Errorf("%w\nnothing was changed; YouTrack refused the vote", err)
 }
 
 // unchanged is the error when the read-back shows the switch did not move.
 func unchanged(s *spec, id string) error {
-	if s.command == "" {
+	if s.what == "star" {
 		return fmt.Errorf("YouTrack accepted the change, but the star on %s did not change", id)
 	}
-	why := ""
-	if s.command == "vote" {
-		why = " (YouTrack does not let you vote for an issue you reported)"
-	}
-	return fmt.Errorf("YouTrack accepted the %q command, but %s did not change%s; %s shows how YouTrack parses it", s.command, id, why, assistHint(s.command, id))
+	return fmt.Errorf("YouTrack accepted the vote, but %s did not change", id)
 }

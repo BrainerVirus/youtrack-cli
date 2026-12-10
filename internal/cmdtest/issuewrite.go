@@ -221,6 +221,26 @@ func (yt *FakeYouTrack) issueWriteRoutes(mux *http.ServeMux) {
 				yt.setStar(is, on)
 			}
 		}
+		if raw, ok := body["voters"]; ok {
+			vs, _ := raw.(map[string]any)
+			on, isBool := vs["hasVote"].(bool)
+			if len(vs) != 1 || !isBool {
+				badRequest(w, "voters takes only hasVote")
+				return
+			}
+			if rep, _ := is["reporter"].(map[string]any); on && rep["login"] == yt.Login {
+				msg := "You can't vote for your own issue"
+				if yt.Localized {
+					msg = "No puede votar por esta incidencia"
+				}
+				badRequest(w, msg)
+				return
+			}
+			delete(body, "voters")
+			if !yt.IgnoreVoteWrites {
+				yt.setVote(is, on)
+			}
+		}
 		if msg := yt.applyIssue(is, body); msg != "" {
 			badRequest(w, msg)
 			return
@@ -412,6 +432,23 @@ func (yt *FakeYouTrack) setStar(is map[string]any, on bool) {
 		list = append(list, map[string]any{"$type": "IssueWatcher", "isStarred": true, "user": map[string]any{"$type": "User", "login": yt.Login, "fullName": yt.FullName}})
 	}
 	is["watchers"] = map[string]any{"$type": "IssueWatchers", "hasStar": on, "issueWatchers": list}
+}
+
+// setVote casts (on) or removes the token user's vote, as the vote command
+// and a voters.hasVote write do; the same vote twice changes nothing.
+func (yt *FakeYouTrack) setVote(is map[string]any, on bool) {
+	voters, _ := is["voters"].(map[string]any)
+	if had, _ := voters["hasVote"].(bool); had == on {
+		return
+	}
+	votes, _ := is["votes"].(int)
+	if on {
+		votes++
+	} else {
+		votes--
+	}
+	is["votes"] = votes
+	is["voters"] = map[string]any{"$type": "IssueVoters", "hasVote": on}
 }
 
 func setField(is map[string]any, name string, cf map[string]any) {
@@ -656,20 +693,7 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 			return bad(kw + " takes no value: " + value)
 		}
 		on := kw == "vote"
-		return commandPart{description: kw, html: boldHTML(kw, ""), apply: func(is map[string]any) {
-			voters, _ := is["voters"].(map[string]any)
-			if had, _ := voters["hasVote"].(bool); had == on {
-				return
-			}
-			votes, _ := is["votes"].(int)
-			if on {
-				votes++
-			} else {
-				votes--
-			}
-			is["votes"] = votes
-			is["voters"] = map[string]any{"$type": "IssueVoters", "hasVote": on}
-		}}
+		return commandPart{description: kw, html: boldHTML(kw, ""), apply: func(is map[string]any) { yt.setVote(is, on) }}
 	case "for":
 		login := value
 		if login == "me" {
