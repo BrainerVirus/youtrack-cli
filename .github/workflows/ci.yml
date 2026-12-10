@@ -39,21 +39,10 @@ jobs:
           cache-dependency-path: |
             go.sum
             tools/go.sum
-      # golangci-lint's `standard` set (.golangci.yml) includes govet.
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.15.0
-      - name: go.mod and go.sum match the code
-        run: go mod tidy -diff
-      # golangci-lint's `unused` sees only unexported code; deadcode follows
-      # the whole program from main and the tests, exported code included.
-      - name: No unreachable code
-        run: |
-          out="$(go tool -modfile=tools/go.mod deadcode -test ./...)"
-          if [ -n "$out" ]; then
-            printf 'unreachable code (deadcode):\n%s\n' "$out"
-            exit 1
-          fi
+      # The whole lint is `make lint`, the same target `workit check lint`
+      # runs locally (.workit/checks.json), so the two cannot drift; its tools
+      # come from tools/go.mod. scripts/lintparity_test.go keeps it that way.
+      - run: make lint
 
   test:
     strategy:

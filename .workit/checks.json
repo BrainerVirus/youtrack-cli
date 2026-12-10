@@ -1,0 +1,12 @@
+{
+  "checks": {
+    "lint": ["make", "lint"],
+    "lint-workflows": ["make", "lint-workflows"],
+    "format": ["make", "fmt"],
+    "test": ["make", "test"],
+    "vulncheck": ["make", "vulncheck"]
+  },
+  "groups": {
+    "ci": ["lint", "test"]
+  }
+}
