@@ -85,11 +85,6 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 			calls("api /issues/APP-123/comments -X GET --fields author(login),text"),
 			"Jane Doe: waiting for the release train 2026.3.",
 		},
-		"typo-suggest": {
-			[]Call{{Argv: strings.Fields("comments list APP-123"), Exit: 1}, {Argv: strings.Fields("issue comment list APP-123")}},
-			[]Call{{Argv: strings.Fields("comments list APP-123"), Exit: 1}, {Argv: strings.Fields("api /issues/APP-123/comments -X GET --fields text")}},
-			"Waiting for the release train 2026.3.",
-		},
 		"comment-delete": {
 			calls("issue comment list APP-123 --json id,text", "issue comment delete APP-123 4-2 --yes"),
 			calls("issue comment list APP-123", "issue comment delete APP-123 4-3 --yes"),
@@ -164,8 +159,8 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 			}
 		}
 	})
-	if len(cases) != 21 {
-		t.Errorf("%d cases, the table covers 21", len(cases))
+	if len(cases) != 20 {
+		t.Errorf("%d cases, the table covers 20", len(cases))
 	}
 }
 

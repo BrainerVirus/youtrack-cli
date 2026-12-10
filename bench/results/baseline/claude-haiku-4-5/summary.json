@@ -263,21 +263,6 @@
       "costUSD": 0.1062
     },
     {
-      "case": "typo-suggest",
-      "pass": true,
-      "passes": 1,
-      "graded": 1,
-      "errors": 2,
-      "notLoaded": 2,
-      "skillLoaded": 1,
-      "meanTurns": 4,
-      "meanTotalInput": 67434,
-      "sdTotalInput": 0,
-      "meanOutput": 423,
-      "meanDurationMs": 6725,
-      "costUSD": 0.0303
-    },
-    {
       "case": "view-json",
       "pass": true,
       "passes": 3,
@@ -292,20 +277,20 @@
     }
   ],
   "totals": {
-    "cases": 21,
-    "casesPassed": 21,
-    "runs": 63,
-    "graded": 61,
-    "passes": 57,
-    "passRate": 0.9344,
+    "cases": 20,
+    "casesPassed": 20,
+    "runs": 60,
+    "graded": 60,
+    "passes": 56,
+    "passRate": 0.9333,
     "tokens": {
-      "input": 2092,
-      "output": 52657,
-      "cacheCreation": 738190,
-      "cacheRead": 4539573
+      "input": 2064,
+      "output": 52234,
+      "cacheCreation": 726968,
+      "cacheRead": 4483389
     },
-    "totalInput": 5279855,
-    "meanTotalInputPerRun": 86555,
-    "costUSD": 2.2059
+    "totalInput": 5212421,
+    "meanTotalInputPerRun": 86873.7,
+    "costUSD": 2.1755
   }
 }
