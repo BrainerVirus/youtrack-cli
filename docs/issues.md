@@ -117,7 +117,7 @@ name. The value is checked against the project's field definitions, which
 | Field kind | Value |
 | --- | --- |
 | enum, state, version, build, owned, group | an element name (case is ignored) |
-| user | a login or `me` |
+| user | a login, an e-mail address, a full name or `me` |
 | date | `YYYY-MM-DD` |
 | date-time | `2026-10-07T14:30` (local time) or RFC 3339 |
 | number | a number |
@@ -129,8 +129,31 @@ to add or remove one value, use `issue command` with `add` or `remove`.
 Commas that are part of an element name need nothing special: adjacent
 pieces that together name one of the field's values stay one value, so
 `--field 'Iteration=Nov 16 – 29, 2026,Nov 30 – Dec 13, 2026'` sets two
-sprints. Where ytrack cannot read the field's values, write a comma inside a
+sprints. A user's full name or e-mail with a comma (`Doe, Zed`) stays one
+user too, unless each piece is also a login (`doe` and `zed`): then nothing
+is sent, and `Doe\, Zed` names the user. Where ytrack cannot read the field's values, write a comma inside a
 value as `\,`: `--field 'Iteration=Nov 30 – Dec 13\, 2026'`.
+Names and values are matched in steps, and the first step with a match
+decides: exactly, then ignoring case, then loosely. Loosely means, for a
+field name, ignoring separators and a plural ending (`Assignee` for the
+field `Assignees`, `due_date` for `Due Date`); for a value, ignoring dash
+variants and repeated spaces (`Nov 30 - Dec 13, 2026`), then a prefix that
+ends at a word boundary: the value must go on with a space, a comma or a
+dash, and past any spaces with a letter, a digit, a comma or a dash
+(`Nov 30 – Dec 13` for `Nov 30 – Dec 13, 2026`, `In` for `In Progress`). A
+dot, a slash, a bracket or any other character is no boundary, so `Nov 1` is
+never `Nov 16 – 29, 2026`, `2.1` never `2.1.5`, `Release 1` never
+`Release 1/hotfix` and `Fixed` never `Fixed (QA)`: those are only suggested.
+For a user, loosely means an e-mail address, then a
+full name. A loose match is used only when it is the only one, and a line on
+stderr says so (`note: using field "Assignees" for "Assignee"`); `--json`
+output is unchanged. When a step matches more than one, nothing is sent and
+the error lists them (`did you mean "akim" or "akim2"?`): ytrack never
+guesses between two. Archived values count too: one is refused as archived,
+commas and all, and a value that loosely matches an active and an archived
+one is refused naming both. A name or value that is only close (a misspelling, a
+partial word such as `Crit`) is suggested, never written. Two `--field`
+names that resolve to one field are refused.
 `Name=` clears a field unless the project requires one. A version, build,
 enum or owned field whose value set is still empty is refused before
 anything is sent, naming the field. Without access to the project settings,
@@ -284,6 +307,11 @@ them change in one request. Issue URLs in one call must share a host.
   without it).
 - When YouTrack rejects the command (HTTP 400), the error says nothing was
   changed and prints the `--dry-run` line that shows how each part parses.
+  When the command starts with a near miss of one of the issue's fields
+  (`Assignee me` where the field is `Assignees`), the error, and a failing
+  `--dry-run`, also name the field and the
+  `ytrack issue edit APP-123 --field 'Assignees=<value>'` that sets it
+  through the REST API, which needs no command words in any language.
 - Command keywords (`for`, `tag`, `add`, ...) follow the instance's
   language: write `<Field> <value>`, such as `Assignee me` or
   `State Fixed`, which works everywhere.
