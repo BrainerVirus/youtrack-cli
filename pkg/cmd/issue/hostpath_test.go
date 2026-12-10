@@ -92,6 +92,45 @@ func TestIssueURLForms(t *testing.T) {
 		})
 	}
 
+	t.Run("given a URL on a logged-in host that auth paths tie to other folders, it is a usage error that never contacts the host", func(t *testing.T) {
+		env, personal, work := personalAndWork(t)
+		mustRun(t, env, "auth", "paths", "--host", work.URL(), "--add", "/work/**")
+		env.Factory.WorkDir = func() (string, error) { return "/elsewhere", nil }
+		env.Reset()
+		before := len(work.Requests())
+		if code := env.Run("issue", "view", work.URL()+"/issue/NSR-40"); !env.IsUsageError(code) {
+			t.Fatalf("exit %d: %s", code, env.Stderr)
+		}
+		got := env.Stderr.String()
+		for _, want := range []string{"auth paths", "--host " + work.Key(), "ytrack auth paths add '<dir>/**' --host " + work.Key()} {
+			if !strings.Contains(got, want) {
+				t.Errorf("stderr = %q, want it to contain %q", got, want)
+			}
+		}
+		if n := len(work.Requests()) - before; n != 0 || issueGets(personal) != 0 {
+			t.Errorf("work got %d requests, personal %d issue reads", n, issueGets(personal))
+		}
+	})
+
+	t.Run("given a fenced host's URL and --host naming it, the issue is read there", func(t *testing.T) {
+		env, _, work := personalAndWork(t)
+		mustRun(t, env, "auth", "paths", "--host", work.URL(), "--add", "/work/**")
+		env.Factory.WorkDir = func() (string, error) { return "/elsewhere", nil }
+		env.Reset()
+		mustRun(t, env, "issue", "view", work.URL()+"/issue/NSR-40", "--host", work.URL(), "--json", "idReadable")
+		if env.Stdout.String() != `{"idReadable":"NSR-40"}`+"\n" {
+			t.Errorf("stdout = %q", env.Stdout)
+		}
+	})
+
+	t.Run("given a fenced host's URL inside one of its folders, the issue is read there", func(t *testing.T) {
+		env, _, work := personalAndWork(t)
+		mustRun(t, env, "auth", "paths", "--host", work.URL(), "--add", "/work/**")
+		env.Factory.WorkDir = func() (string, error) { return "/work/repo", nil }
+		env.Reset()
+		mustRun(t, env, "issue", "view", work.URL()+"/issue/NSR-40", "--json", "idReadable")
+	})
+
 	t.Run("given a URL that names no issue, it is a usage error", func(t *testing.T) {
 		env, _ := loggedIn(t, "")
 		for _, u := range []string{"https://acme.youtrack.cloud/projects/NSR/issues", "https://acme.youtrack.cloud/projects/NSR", "https://acme.youtrack.cloud/issue/"} {
