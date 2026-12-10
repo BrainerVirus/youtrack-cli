@@ -533,10 +533,10 @@ func bundleMembers(def map[string]any, list, key string) []string {
 }
 
 // command parses a YouTrack command for the issues in the body: "for
-// <login|me>", "in <project>" or "Project <project>", "tag <name>" and
-// "<Field> <value>" for the project's fields. With Localized, "for" and "in"
-// are unknown, as on a non-English instance, and a field's localizedName
-// names it too.
+// <login|me>", "in <project>" or "Project <project>", "tag <name>",
+// "comment" and "<Field> <value>" for the project's fields. With Localized,
+// "for" and "in" are unknown, as on a non-English instance, and the
+// localizedName of a field or an enum or state value names it too.
 // It applies the command unless preview is set; a command with an
 // unparseable part is a 400, as in YouTrack.
 func (yt *FakeYouTrack) command(w http.ResponseWriter, r *http.Request, preview bool) {
@@ -640,7 +640,7 @@ func (yt *FakeYouTrack) parseCommand(query string, defs []map[string]any) []comm
 		names = append(names, d["field"].(map[string]any)["name"].(string))
 	}
 	// keywordAt returns the field name or keyword starting at word i.
-	keywords := []string{"tag", "vote", "unvote", "star", "unstar", "Project"}
+	keywords := []string{"tag", "vote", "unvote", "star", "unstar", "comment", "Project"}
 	if !yt.Localized {
 		keywords = append(keywords, "for", "in")
 	}
@@ -688,6 +688,13 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 		}
 		on := kw == "star"
 		return commandPart{description: kw, html: boldHTML(kw, ""), apply: func(is map[string]any) { yt.setStar(is, on) }}
+	case "comment":
+		// The command adds the request's comment, which command() adds
+		// anyway; YouTrack knows it in every language.
+		if value != "" {
+			return bad("comment takes no value: " + value)
+		}
+		return commandPart{description: "Add comment", html: "Add comment", apply: func(map[string]any) {}}
 	case "vote", "unvote":
 		if value != "" {
 			return bad(kw + " takes no value: " + value)
@@ -747,8 +754,9 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 			setField(is, kw, map[string]any{"$type": "PeriodIssueCustomField", "name": kw, "value": map[string]any{"$type": "PeriodValue", "minutes": yt.periodMinutes(value), "presentation": value}})
 		}}
 	}
-	for _, v := range bundleMembers(def, "values", "name") {
-		if strings.EqualFold(v, value) {
+	names, localized := bundleMembers(def, "values", "name"), bundleMembers(def, "values", "localizedName")
+	for i, v := range names {
+		if strings.EqualFold(v, value) || yt.Localized && strings.EqualFold(localized[i], value) {
 			return commandPart{description: kw + ": " + v, html: boldHTML("Set "+kw, v), apply: func(is map[string]any) {
 				setField(is, kw, map[string]any{"$type": def["issueType"], "name": kw, "value": map[string]any{"$type": "BundleElement", "name": v}})
 			}}

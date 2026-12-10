@@ -87,8 +87,9 @@ https://www.jetbrains.com/help/youtrack/cloud/commands.html.
 YouTrack translates the keywords "for" and "in" into the instance's
 language. When it rejects a command with them, ytrack previews it again
 with the fields they stand for ("for jdoe" as "Assignee jdoe", "in APP" as
-"Project APP") and, when YouTrack understands every part, uses that, with
-a note on stderr. A command YouTrack understood is never changed.
+"Project APP"), fewest rewrites first ("for" alone, then "in" alone, then
+both), and uses the first one YouTrack understands in every part, with a
+note on stderr. A command YouTrack understood is never changed.
 
 --dry-run asks YouTrack how it parses the command for these issues and prints
 each part without changing anything; it exits 1 when a part is not
@@ -263,29 +264,32 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	return nil
 }
 
-// rewritten returns the command with the translated keywords "for" and
-// "in" written as the fields they stand for (shared.NormalizeCommand), when
-// YouTrack did not understand the command as written (parts has an error,
-// or is nil after an apply YouTrack rejected) and understands every part
-// of the rewritten one. YouTrack decides: a command it understood is never
-// changed, so a value that contains these words is safe.
-// It also returns YouTrack's preview of the rewritten command.
+// rewritten returns the command with some of the translated keywords
+// "for" and "in" written as the fields they stand for, when YouTrack did
+// not understand the command as written (parts has an error, or is nil
+// after an apply YouTrack rejected). It previews the candidates of
+// shared.CommandRewrites, fewest rewrites first, and returns the first one
+// YouTrack understands in every part, with that preview; nothing is
+// applied here. YouTrack decides: a command it understood is never
+// changed, and an "In" that starts a value ("State In Progress for me")
+// stays unless no smaller rewrite works.
 func rewritten(ctx context.Context, client *transport.Client, c adapter.Command, parts []adapter.ParsedCommand) (adapter.Command, []adapter.ParsedCommand, bool) {
 	failed := func(p adapter.ParsedCommand) bool { return p.Error }
 	if parts != nil && !slices.ContainsFunc(parts, failed) {
 		return c, nil, false
 	}
-	q, changed := shared.NormalizeCommand(c.Query)
-	if !changed {
-		return c, nil, false
+	for _, q := range shared.CommandRewrites(c.Query) {
+		alt := c
+		alt.Query = q
+		check, err := adapter.PreviewCommand(ctx, client, alt)
+		if err != nil {
+			return c, nil, false
+		}
+		if len(check) > 0 && !slices.ContainsFunc(check, failed) {
+			return alt, check, true
+		}
 	}
-	alt := c
-	alt.Query = q
-	check, err := adapter.PreviewCommand(ctx, client, alt)
-	if err != nil || len(check) == 0 || slices.ContainsFunc(check, failed) {
-		return c, nil, false
-	}
-	return alt, check, true
+	return c, nil, false
 }
 
 // isBadRequest reports whether err is YouTrack's 400, its answer to a

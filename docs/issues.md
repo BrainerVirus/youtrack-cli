@@ -405,14 +405,24 @@ writes them as the fields they stand for, which work in every language:
 
 | Typed | Sent | Where | When |
 | --- | --- | --- | --- |
-| `for: <user>` | `Assignee: <user>` | `issue list -q`, `issue count` | always (YouTrack treats them the same) |
+| `for: <user>`, `-for: <user>` | `Assignee: <user>`, `-Assignee: <user>` | `issue list -q`, `issue count` | always (YouTrack treats them the same) |
 | `for <user>` | `Assignee <user>` | `issue command` | only after YouTrack rejected the command and parses the rewrite |
 | `in <project>` | `Project <project>` | `issue command` | the same |
 
 The value is kept as typed, `me` included (YouTrack accepts `me` in every
 language). Only a keyword in term position changes, never text inside
 braces or double quotes (`State: {for sale}`, `"for me"`), and each rewrite
-prints a `note:` line on stderr. `issue list --query-assist` and
+prints a `note:` line on stderr.
+
+`issue command` tries the smallest rewrite first: every `for` alone, then
+every `in` alone, then both (with up to four of them, each one alone
+before any two). It previews each and applies, once, the first one YouTrack
+understands in every part, so in `State In Progress for me` the `In` of the
+value stays and `State In Progress Assignee me` is applied. When none is
+understood, nothing is applied and the error is YouTrack's answer to the
+command as written. The `--comment` text is never rewritten; the command
+word `comment` is a command like any other (`comment for me` is applied as
+`comment Assignee me`). `issue list --query-assist` and
 `ytrack api` send the text as written.
 
 Names the UI shows in the instance's language (`Estado`, `En curso`,
