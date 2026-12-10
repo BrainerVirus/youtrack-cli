@@ -1,4 +1,4 @@
-package upgrade_test
+package sigverify_test
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 
-	"github.com/BrainerVirus/youtrack-cli/internal/upgrade"
+	"github.com/BrainerVirus/youtrack-cli/internal/sigverify"
 )
 
 // The v0.2.0 release's real checksums file and the Sigstore bundle the release
@@ -16,7 +16,7 @@ import (
 // public-good trusted root. This pins the production path (real Fulcio chain,
 // SCT, Rekor entry and the tag-only workflow identity) that the fake-Sigstore
 // tests cannot reach.
-func realRelease(t *testing.T) (bundle, checksums []byte, trust upgrade.Trust) {
+func realRelease(t *testing.T) (bundle, checksums []byte, trust sigverify.Trust) {
 	t.Helper()
 	dir := filepath.Join("testdata", "v0.2.0")
 	read := func(name string) []byte {
@@ -31,13 +31,13 @@ func realRelease(t *testing.T) (bundle, checksums []byte, trust upgrade.Trust) {
 		t.Fatal(err)
 	}
 	return read("ytrack_0.2.0_checksums.txt.sigstore.json"), read("ytrack_0.2.0_checksums.txt"),
-		upgrade.Trust{Material: material, Identity: upgrade.ReleaseIdentity}
+		sigverify.Trust{Material: material, Identity: sigverify.ReleaseIdentity}
 }
 
 func TestRealReleaseBundle(t *testing.T) {
 	t.Run("given the v0.2.0 release bundle, it verifies against the release identity", func(t *testing.T) {
 		bundle, checksums, trust := realRelease(t)
-		if err := upgrade.VerifyBundle(bundle, checksums, trust); err != nil {
+		if err := sigverify.VerifyBundle(bundle, checksums, trust); err != nil {
 			t.Fatalf("real release bundle did not verify: %v", err)
 		}
 	})
@@ -48,7 +48,7 @@ func TestRealReleaseBundle(t *testing.T) {
 		if bytes.Equal(tampered, checksums) {
 			t.Fatal("fixture has no linux_amd64 line to tamper with")
 		}
-		if err := upgrade.VerifyBundle(bundle, tampered, trust); err == nil {
+		if err := sigverify.VerifyBundle(bundle, tampered, trust); err == nil {
 			t.Fatal("a tampered checksums file verified")
 		}
 	})
@@ -56,7 +56,7 @@ func TestRealReleaseBundle(t *testing.T) {
 	t.Run("given another workflow identity, it refuses", func(t *testing.T) {
 		bundle, checksums, trust := realRelease(t)
 		trust.Identity.SubjectRegexp = `^https://github\.com/BrainerVirus/youtrack-cli/\.github/workflows/release\.yml@refs/heads/main$`
-		if err := upgrade.VerifyBundle(bundle, checksums, trust); err == nil {
+		if err := sigverify.VerifyBundle(bundle, checksums, trust); err == nil {
 			t.Fatal("a branch-run identity accepted the tag-signed bundle")
 		}
 	})

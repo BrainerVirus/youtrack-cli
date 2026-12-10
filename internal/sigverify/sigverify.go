@@ -1,4 +1,12 @@
-package upgrade
+// Package sigverify verifies a release's Sigstore bundle with sigstore-go.
+//
+// Only the ytrack-verify helper (cmd/ytrack-verify) and tests import it: Go
+// initializes every package a binary links, and sigstore-go's dependency
+// tree (Rekor, go-openapi, gRPC, protobuf, TUF: about 200 packages) costs
+// every ytrack command several milliseconds and about 10 MB, so the ytrack
+// binary must not link it. internal/upgrade runs the helper instead; see
+// docs/design/upgrade-verifier.md.
+package sigverify
 
 import (
 	"crypto/sha256"
@@ -38,7 +46,8 @@ type Trust struct {
 	NoSCT bool
 }
 
-var errSignature = errors.New("signature verification failed")
+// ErrSignature wraps every verification failure.
+var ErrSignature = errors.New("signature verification failed")
 
 // PublicGoodTrustedRoot returns Sigstore's public-good trusted root (Fulcio
 // CAs, Rekor v1 and v2 logs, CT logs, timestamp authorities), fetched and
@@ -53,7 +62,7 @@ func PublicGoodTrustedRoot() (root.TrustedMaterial, error) {
 	tr, err := root.FetchTrustedRootWithOptions(opts)
 	if err != nil {
 		return nil, fmt.Errorf("%w: cannot fetch the Sigstore trusted root from its TUF repository (%s); "+
-			"behind a proxy, set HTTPS_PROXY: %w", errSignature, opts.RepositoryBaseURL, err)
+			"behind a proxy, set HTTPS_PROXY: %w", ErrSignature, opts.RepositoryBaseURL, err)
 	}
 	return tr, nil
 }
@@ -66,11 +75,11 @@ func PublicGoodTrustedRoot() (root.TrustedMaterial, error) {
 // artifact's SHA-256. Any failed check is an error.
 func VerifyBundle(bundleJSON, artifact []byte, t Trust) error {
 	if t.Material == nil || t.Identity.Issuer == "" || t.Identity.SubjectRegexp == "" {
-		return fmt.Errorf("%w: verification is not configured", errSignature)
+		return fmt.Errorf("%w: verification is not configured", ErrSignature)
 	}
 	b := &bundle.Bundle{}
 	if err := b.UnmarshalJSON(bundleJSON); err != nil {
-		return fmt.Errorf("%w: invalid bundle: %w", errSignature, err)
+		return fmt.Errorf("%w: invalid bundle: %w", ErrSignature, err)
 	}
 	opts := []verify.VerifierOption{verify.WithTransparencyLog(1), verify.WithObserverTimestamps(1)}
 	if !t.NoSCT {
@@ -78,16 +87,16 @@ func VerifyBundle(bundleJSON, artifact []byte, t Trust) error {
 	}
 	v, err := verify.NewVerifier(t.Material, opts...)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errSignature, err)
+		return fmt.Errorf("%w: %w", ErrSignature, err)
 	}
 	id, err := verify.NewShortCertificateIdentity(t.Identity.Issuer, "", "", t.Identity.SubjectRegexp)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errSignature, err)
+		return fmt.Errorf("%w: %w", ErrSignature, err)
 	}
 	digest := sha256.Sum256(artifact)
 	policy := verify.NewPolicy(verify.WithArtifactDigest("sha256", digest[:]), verify.WithCertificateIdentity(id))
 	if _, err := v.Verify(b, policy); err != nil {
-		return fmt.Errorf("%w: %w", errSignature, err)
+		return fmt.Errorf("%w: %w", ErrSignature, err)
 	}
 	return nil
 }

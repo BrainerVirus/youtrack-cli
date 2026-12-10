@@ -6,10 +6,30 @@ LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PK
 # Dev tools, pinned in tools/go.mod: nothing to install, nothing read from PATH.
 GOTOOL  := go tool -modfile=tools/go.mod
 
-.PHONY: build test it lint lint-workflows fmt vet vulncheck clean release snapshot completions
+.PHONY: build test it lint lint-workflows fmt vet vulncheck clean release snapshot completions verifier-blob verifier-blobs
 
-build:
-	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ytrack ./cmd/ytrack
+# ytrack embeds the ytrack-verify helper (cmd/ytrack-verify), which alone links
+# sigstore-go, and runs it only to verify a release during `ytrack upgrade`
+# (docs/design/upgrade-verifier.md). Release builds take -tags verifierblob and
+# need the blob for their platform; without the tag a build cannot upgrade itself.
+VERIFIER_DIR       := internal/upgrade/verifierblob
+VERIFIER_PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+HOST_PLATFORM      := $(shell go env GOOS)/$(shell go env GOARCH)
+
+build: verifier-blob
+	go build -trimpath -tags verifierblob -ldflags "$(LDFLAGS)" -o bin/ytrack ./cmd/ytrack
+
+# The helper for the host platform (make build), or for every release platform.
+verifier-blob:
+	@$(MAKE) --no-print-directory verifier-blobs VERIFIER_PLATFORMS=$(HOST_PLATFORM)
+
+# gzip -n: no name or time in the header, so the same commit gives the same blob.
+verifier-blobs:
+	@set -e; for p in $(VERIFIER_PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; out=$(VERIFIER_DIR)/ytrack-verify_$${os}_$${arch}; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "-s -w" -o $$out ./cmd/ytrack-verify; \
+		gzip -n -9 -f $$out; echo "$$out.gz"; \
+	done
 
 test:
 	go test -race ./...
@@ -55,7 +75,7 @@ fmt:
 	$(GOTOOL) golangci-lint fmt ./...
 
 clean:
-	rm -rf bin dist completions
+	rm -rf bin dist completions $(VERIFIER_DIR)/*.gz
 
 # Cut a release: make release VERSION=v0.1.0
 # Tags the current origin/main and pushes the tag; .github/workflows/release.yml does the rest.
@@ -84,5 +104,5 @@ completions:
 	go run ./cmd/ytrack completion fish > completions/ytrack.fish
 
 # Local release dry run into dist/ (needs goreleaser v2).
-snapshot: completions
+snapshot: completions verifier-blobs
 	goreleaser release --snapshot --clean

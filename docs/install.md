@@ -52,8 +52,10 @@ completions for bash, zsh and fish; check the download as
 [below](#verifying-a-download). From a clone, `make build` writes
 `bin/ytrack`.
 
-A `go install …@latest` binary carries its release version and upgrades like
-any other install. A `make build` binary from a commit that is not a release
+A `go install …@latest` binary carries its release version, but it cannot
+verify release signatures (the verifier is embedded only in release builds,
+see [below](#upgrades)), so `ytrack upgrade` prints the `go install` command
+to rerun instead and the background upgrade stays off. A `make build` binary from a commit that is not a release
 tag (`0.7.0-3-gabc1234`, `-dirty`) is a development build: it never checks
 for or installs releases.
 
@@ -124,7 +126,10 @@ ytrack upgrade --version v0.3.0 # a given release (also older ones)
 
 `ytrack upgrade` downloads the checksums file and its bundle first and
 verifies the signature with [sigstore-go](https://github.com/sigstore/sigstore-go),
-without cosign installed: the certificate must chain to Sigstore's public
+without cosign installed. The verifier is a helper, `ytrack-verify`, that
+release builds of ytrack carry inside them and write next to the binary only
+for the check (then delete), so other commands do not load sigstore-go
+([design note](design/upgrade-verifier.md)). The checks: the certificate must chain to Sigstore's public
 Fulcio CA at a time attested by the public Rekor log (v1 or v2) or a signed
 timestamp, carry a certificate transparency SCT, match the log entry, sign
 the checksums file's SHA-256, and name the issuer and workflow identity above
@@ -165,6 +170,12 @@ that manager's command and changes nothing:
 | Homebrew | `Cellar/`, `Caskroom/`, `/opt/homebrew/`, `/home/linuxbrew/.linuxbrew/` | `brew upgrade brainervirus/tap/ytrack` |
 | Scoop | `scoop\apps\`, `scoop\shims\` | `scoop update ytrack` |
 | WinGet | `Microsoft\WinGet\Packages\`, `Microsoft\WinGet\Links\` | `winget upgrade ytrack` |
+
+A binary built from source (`go install`, or `go build` without
+`make build`) has no embedded verifier: `ytrack upgrade` prints
+`go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest` (or
+`@<tag>` with `--version`) and changes nothing, and no background upgrade
+starts.
 
 ### Background upgrade
 

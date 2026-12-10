@@ -381,6 +381,11 @@ func TestBackgroundUpgrade(t *testing.T) {
 			}
 		}},
 		"YTRACK_NO_AUTO_UPGRADE=1": {setup: func(t *testing.T, _ *cmdtest.Env, _ string) { t.Setenv("YTRACK_NO_AUTO_UPGRADE", "1") }},
+		"a build without the release verifier (go install)": {setup: func(t *testing.T, _ *cmdtest.Env, _ string) {
+			old := upgrade.HasVerifier
+			upgrade.HasVerifier = func() bool { return false }
+			t.Cleanup(func() { upgrade.HasVerifier = old })
+		}},
 		"an upgrade holding the lock": {setup: func(t *testing.T, _ *cmdtest.Env, _ string) {
 			release, err := upgrade.AcquireLock(lockPath())
 			if err != nil {

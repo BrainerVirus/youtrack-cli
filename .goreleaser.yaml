@@ -11,6 +11,12 @@ before:
     # completions/ is generated beforehand by `make completions` (a separate
     # workflow step), so no repo code runs in the step that holds the tap token.
     - test -s completions/ytrack.bash -a -s completions/_ytrack -a -s completions/ytrack.fish
+    # The ytrack-verify helper each ytrack embeds (`make verifier-blobs`, a
+    # separate workflow step for the same reason). `-tags verifierblob` below
+    # fails the build without them, so no release can ship unable to verify.
+    - test -s internal/upgrade/verifierblob/ytrack-verify_linux_amd64.gz -a -s internal/upgrade/verifierblob/ytrack-verify_linux_arm64.gz
+    - test -s internal/upgrade/verifierblob/ytrack-verify_darwin_amd64.gz -a -s internal/upgrade/verifierblob/ytrack-verify_darwin_arm64.gz
+    - test -s internal/upgrade/verifierblob/ytrack-verify_windows_amd64.gz -a -s internal/upgrade/verifierblob/ytrack-verify_windows_arm64.gz
 
 builds:
   - id: ytrack
@@ -22,6 +28,10 @@ builds:
     goarch: [amd64, arm64]
     flags:
       - -trimpath
+    # Embeds the ytrack-verify helper, which verifies release signatures for
+    # `ytrack upgrade`; ytrack itself does not link sigstore-go.
+    tags:
+      - verifierblob
     # Same variables as the Makefile; `ytrack version` prints them. The date is the
     # commit date (not the build time) so rebuilding a tag gives identical binaries.
     ldflags:
@@ -54,7 +64,8 @@ checksum:
 # installs cosign). `ytrack upgrade` refuses a release without a valid one;
 # install.sh and install.ps1 check it when cosign is installed. cosign follows
 # Sigstore's public signing config (Rekor v1 or v2, timestamp authority);
-# internal/upgrade verifies with sigstore-go, which accepts either.
+# the ytrack-verify helper (cmd/ytrack-verify, embedded in ytrack) verifies
+# with sigstore-go, which accepts either.
 signs:
   - id: cosign-keyless
     cmd: cosign

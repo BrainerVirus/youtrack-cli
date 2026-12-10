@@ -1,6 +1,6 @@
 # Golden files are compared byte for byte; a CRLF checkout on Windows would break them.
 **/testdata/*.golden text eol=lf
 # Signed release fixtures are verified byte for byte (digest and signature).
-internal/upgrade/testdata/** -text
+internal/sigverify/testdata/** -text
 # The embedded agent skill ships byte-identical on every platform.
 skills/** text eol=lf

@@ -15,6 +15,10 @@ cd youtrack-cli
 make build        # bin/ytrack
 ```
 
+`make build` first builds the `ytrack-verify` helper (`make verifier-blob`)
+and embeds it; a plain `go build ./cmd/ytrack` works too, but that binary
+cannot upgrade itself (see [docs/design/upgrade-verifier.md](docs/design/upgrade-verifier.md)).
+
 Development tools (golangci-lint, deadcode, govulncheck) are pinned in
 `tools/go.mod` and run with `go tool -modfile=tools/go.mod <name>`; no
 separate install needed (the first `make lint` builds them).
