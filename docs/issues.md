@@ -352,8 +352,8 @@ ytrack issue link --list-types                        # name and both phrases of
 ytrack issue link APP-1 APP-2 --type 'depends on'     # APP-1 depends on APP-2
 ytrack issue link APP-1 APP-5 APP-6 --type 'parent for'
 ytrack issue link APP-1 APP-9 --type relates
-ytrack issue link APP-1 --list                        # phrase<TAB>issue per linked issue
-ytrack issue link APP-1 --list --json phrase,direction,issues
+ytrack issue link APP-1                               # its links of every type: phrase<TAB>issue
+ytrack issue link APP-1 --json phrase,direction,issues  # the same as --list
 ytrack issue unlink APP-1 APP-2 --type 'depends on'
 ```
 
