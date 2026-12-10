@@ -246,6 +246,22 @@ func (f *Factory) DebugEnabled() bool {
 	return v != "" && v != "0"
 }
 
+// requestTimeout is $YTRACK_TIMEOUT, a Go duration such as 30s or 2m, or
+// zero (the transport's default) when it is unset. An invalid or non-positive
+// value is ignored with a warning.
+func (f *Factory) requestTimeout() time.Duration {
+	v := os.Getenv("YTRACK_TIMEOUT")
+	if v == "" {
+		return 0
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		f.Warnf("ignoring YTRACK_TIMEOUT=%q: want a positive duration such as 30s or 2m; using %s", v, transport.DefaultTimeout)
+		return 0
+	}
+	return d
+}
+
 // NewClient returns an API client for host using token. It warns when the
 // host is reached over plain http and is not loopback.
 func (f *Factory) NewClient(host hosts.Host, token string) *transport.Client {
@@ -283,6 +299,7 @@ func (f *Factory) newClient(host hosts.Host, token string, o *transport.Origin) 
 		UserAgent:    "ytrack/" + f.AppVersion,
 		RoundTripper: f.RoundTripper,
 		Origin:       o,
+		Timeout:      f.requestTimeout(),
 	}
 	if f.DebugEnabled() {
 		opts.DebugLog = f.IOStreams.ErrOut

@@ -2,10 +2,14 @@
 package root
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/pflag"
 
@@ -32,6 +36,7 @@ Environment:
   YTRACK_HOST         YouTrack service URL or host to use instead of the default host
   YTRACK_TOKEN        token to use instead of stored credentials (applies to the active host)
   YTRACK_DEBUG        set to 1 to log HTTP requests to stderr (credentials redacted)
+  YTRACK_TIMEOUT      time limit for each HTTP request, e.g. 30s or 2m (default 60s)
   YTRACK_CONFIG_DIR   configuration directory (default ~/.config/ytrack)
   YTRACK_CACHE_DIR    cache directory (default ~/.cache/ytrack)
   YTRACK_BROWSER      command used to open URLs (then the browser config key, BROWSER)
@@ -96,8 +101,22 @@ func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
 }
 
 // Execute runs the command tree with args, prints any error to stderr and
-// returns the exit code.
+// returns the exit code. Ctrl-C (SIGINT) or SIGTERM cancels the command's
+// context, so requests in flight stop and the command exits 2; a second
+// signal ends the process at once, as without ytrack's handling.
 func Execute(f *cmdutil.Factory, args []string) clierr.ExitCode {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		stop() // restore the default: the next signal kills the process
+	}()
+	return ExecuteContext(ctx, f, args)
+}
+
+// ExecuteContext is Execute under ctx, without signal handling: a command
+// that fails after ctx is cancelled reports "cancelled" and exits 2.
+func ExecuteContext(ctx context.Context, f *cmdutil.Factory, args []string) clierr.ExitCode {
 	if colorOff(args) {
 		f.IOStreams.DisableColor()
 	}
@@ -113,10 +132,13 @@ func Execute(f *cmdutil.Factory, args []string) clierr.ExitCode {
 		refreshSkills(c)
 		notice.start(c)
 	}
-	ran, err := cmd.ExecuteC()
+	ran, err := cmd.ExecuteContextC(ctx)
 	defer notice.print()
 	if err == nil {
 		return clierr.ExitOK
+	}
+	if ctx.Err() != nil && !errors.Is(err, clierr.ErrCancel) {
+		err = fmt.Errorf("%w: %w", clierr.ErrCancel, err)
 	}
 	if u, ok := errors.AsType[*clierr.Usage](err); ok && ran != nil {
 		if u.Help == "" {

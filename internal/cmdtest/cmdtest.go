@@ -41,7 +41,7 @@ type Env struct {
 func New(t *testing.T) *Env {
 	t.Helper()
 	dir := t.TempDir()
-	for _, k := range []string{"YTRACK_HOST", "YTRACK_TOKEN", "YTRACK_DEBUG", "YTRACK_BROWSER", "YTRACK_EDITOR"} {
+	for _, k := range []string{"YTRACK_HOST", "YTRACK_TOKEN", "YTRACK_DEBUG", "YTRACK_BROWSER", "YTRACK_EDITOR", "YTRACK_TIMEOUT"} {
 		t.Setenv(k, "")
 	}
 	t.Setenv("YTRACK_CONFIG_DIR", dir)
@@ -65,7 +65,13 @@ func New(t *testing.T) *Env {
 // in Stdout and Stderr; call Reset between runs to inspect one run.
 func (e *Env) Run(args ...string) clierr.ExitCode {
 	e.t.Helper()
-	return root.Execute(e.Factory, args)
+	return root.ExecuteContext(e.t.Context(), e.Factory, args)
+}
+
+// RunContext is Run under ctx, for tests that cancel a command as Ctrl-C does.
+func (e *Env) RunContext(ctx context.Context, args ...string) clierr.ExitCode {
+	e.t.Helper()
+	return root.ExecuteContext(ctx, e.Factory, args)
 }
 
 // Reset clears captured output.
