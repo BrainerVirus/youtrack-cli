@@ -1,14 +1,18 @@
 package doctor_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -65,10 +69,15 @@ func doctorEnv(t *testing.T) (*cmdtest.Env, string) {
 type noGitHub struct{}
 
 func (noGitHub) RoundTrip(req *http.Request) (*http.Response, error) {
-	if h := req.URL.Hostname(); h == "github.com" || strings.HasSuffix(h, ".github.com") {
+	if gitHub(req) {
 		return nil, errors.New("no network in tests")
 	}
 	return http.DefaultTransport.RoundTrip(req)
+}
+
+func gitHub(req *http.Request) bool {
+	h := req.URL.Hostname()
+	return h == "github.com" || strings.HasSuffix(h, ".github.com")
 }
 
 // withVerifier makes the build embed the release verifier (a release
@@ -122,6 +131,14 @@ func runJSON(t *testing.T, env *cmdtest.Env, args ...string) (int, map[string]do
 	t.Helper()
 	env.Reset()
 	code := env.Run(append([]string{"doctor", "--json"}, args...)...)
+	checks, overall := parseJSON(t, env)
+	return int(code), checks, overall
+}
+
+// parseJSON returns the checks by id and the overall status ytrack doctor
+// --json printed.
+func parseJSON(t *testing.T, env *cmdtest.Env) (map[string]doctor.Check, string) {
+	t.Helper()
 	var r struct {
 		Checks  []doctor.Check `json:"checks"`
 		Overall string         `json:"overall"`
@@ -133,7 +150,7 @@ func runJSON(t *testing.T, env *cmdtest.Env, args ...string) (int, map[string]do
 	for _, c := range r.Checks {
 		byID[c.ID] = c
 	}
-	return int(code), byID, r.Overall
+	return byID, r.Overall
 }
 
 func want(t *testing.T, checks map[string]doctor.Check, id, status, summary string) doctor.Check {
@@ -461,10 +478,76 @@ func TestDoctorHosts(t *testing.T) {
 		env, _ := doctorEnv(t)
 		yt := cmdtest.NewFakeYouTrack(t, "")
 		env.Login(yt)
-		t.Setenv("YTRACK_TIMEOUT", "1ns")
-		_, checks, _ := runJSON(t, env)
-		want(t, checks, "reachable@"+yt.Key(), doctor.Fail, "cannot reach")
+		h := hangHost(t, env)
+		t.Setenv("YTRACK_TIMEOUT", "100ms")
+		env.Reset()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			env.Run("doctor", "--json")
+		}()
+		// Only a backstop against a doctor that waits for the host: the host
+		// answers after a minute at the earliest.
+		select {
+		case <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("doctor still waits for a host that does not answer, 10 s past YTRACK_TIMEOUT=100ms")
+		}
+		if h.answered.Load() {
+			t.Fatal("the hanging host answered: the doctor did not return within YTRACK_TIMEOUT")
+		}
+		checks, _ := parseJSON(t, env)
+		// The host's deadline and each request's are both YTRACK_TIMEOUT;
+		// whichever strikes first, the reason is the same.
+		want(t, checks, "reachable@"+yt.Key(), doctor.Fail, "cannot reach "+yt.URL()+": no answer within 100ms (YTRACK_TIMEOUT)")
+		if _, ok := checks["auth@"+yt.Key()]; ok {
+			t.Error("it checked the token on a host that never answered")
+		}
 	})
+}
+
+// hangingHost is a YouTrack that takes every connection and never answers
+// until the test ends (at most a minute).
+type hangingHost struct {
+	answered atomic.Bool
+}
+
+// hangHost sends env's YouTrack traffic to a hanging host from now on;
+// GitHub stays refused.
+func hangHost(t *testing.T, env *cmdtest.Env) *hangingHost {
+	t.Helper()
+	h := &hangingHost{}
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		select {
+		case <-release:
+		case <-time.After(time.Minute):
+		}
+		h.answered.Store(true)
+	}))
+	// Cleanups run last first: release the handlers, then close the server,
+	// which waits for them.
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	addr := srv.Listener.Addr().String()
+	hang := &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, network, addr)
+	}}
+	t.Cleanup(hang.CloseIdleConnections)
+	env.Factory.RoundTripper = hangTransport{hang}
+	return h
+}
+
+// hangTransport refuses requests to GitHub and sends the rest to a hanging
+// host.
+type hangTransport struct{ hang http.RoundTripper }
+
+func (t hangTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if gitHub(req) {
+		return nil, errors.New("no network in tests")
+	}
+	return t.hang.RoundTrip(req)
 }
 
 func TestDoctorRestrictedHosts(t *testing.T) {
