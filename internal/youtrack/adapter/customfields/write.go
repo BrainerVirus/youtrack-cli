@@ -406,8 +406,10 @@ func (d Definition) loginsToo(run string, pieces []string) error {
 		}
 		cands = append(cands, d.Users[i].Login)
 	}
-	return &ValueError{Field: d.Name, Value: run, Ambiguous: true, Suggest: cands,
-		Hint: fmt.Sprintf(`%q is a full name and also a list of logins; write logins, or the comma in the name as \,`, run)}
+	return &ValueError{
+		Field: d.Name, Value: run, Ambiguous: true, Suggest: cands,
+		Hint: fmt.Sprintf(`%q is a full name and also a list of logins; write logins, or the comma in the name as \,`, run),
+	}
 }
 
 // note tells opts.Note that typed was written as used.
@@ -504,11 +506,11 @@ func (d Definition) bundleValue(v string, opts EncodeOptions) (string, error) {
 	case name != "" && archived(name):
 		return "", &ValueError{Field: d.Name, Value: v, Hint: "it is archived", Valid: d.Values}
 	case ambiguous:
-		err := d.pickError(v, "value", cands, true, "", d.Values).(*ValueError)
+		hint := fmt.Sprintf("%q matches more than one value", v)
 		if old := slices.DeleteFunc(slices.Clone(cands), func(n string) bool { return !archived(n) }); len(old) > 0 {
-			err.Hint += fmt.Sprintf(" (%s archived)", quotedList(old))
+			hint += fmt.Sprintf(" (%s archived)", quotedList(old))
 		}
-		return "", err
+		return "", &ValueError{Field: d.Name, Value: v, Hint: hint, Valid: d.Values, Suggest: cands, Ambiguous: true}
 	case name == "":
 		return "", d.pickError(v, "value", slices.DeleteFunc(cands, archived), false, "", d.Values)
 	}
