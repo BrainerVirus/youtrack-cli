@@ -21,17 +21,18 @@ var skillSyncOff = testing.Testing()
 // every command and is silent and best-effort: it never prints, and nothing
 // it fails to read or write changes the command's outcome.
 //
-// While the registry file does not exist yet, it adopts the copies already
-// installed in the home-level skills directories. When this binary is a
-// release newer than the version the copies were last synced to, and no
-// managed copy is newer than it, it takes the registry lock without waiting
-// (skipping when another ytrack holds it) and rewrites every managed copy
-// (skill.Registry.SyncNoWait): a copy another install is updating is skipped,
-// not waited for, a copy the user deleted is forgotten, never re-created,
-// and a copy in a repository is left for `ytrack skill install --dir`. The synced version advances only when
-// every copy was rewritten. Development builds, and a release equal to or
-// older than the synced one, write no copy, so two ytrack binaries on PATH
-// never undo each other.
+// It records the copies found unrecorded in the home-level skills
+// directories (skill.OpenRegistry). When this binary is a release, no
+// managed copy is newer than it, and it is newer than the version the copies
+// were last synced to or equal to it with a managed copy older (one adopted
+// after that sync), it rewrites every managed copy
+// (skill.Registry.SyncNoWait): a copy another install is updating is
+// skipped, not waited for, a copy the user deleted is forgotten, never
+// re-created, and a copy in a repository is left for `ytrack skill install
+// --dir`. The synced version advances only when every copy was rewritten.
+// Both take the registry lock without waiting, skipping when another ytrack
+// holds it. Development builds, and a release older than the synced one,
+// write no copy, so two ytrack binaries on PATH never undo each other.
 func refreshSkills(cmd *cobra.Command) {
 	if skillSyncOff {
 		return
@@ -43,13 +44,7 @@ func refreshSkills(cmd *cobra.Command) {
 		}
 	}
 	reg, err := skill.OpenRegistry()
-	if err != nil {
-		return
-	}
-	if reg.Dirty() {
-		_ = reg.Save()
-	}
-	if !syncDue(reg) {
+	if err != nil || (!reg.Dirty() && !syncDue(reg)) {
 		return
 	}
 	unlock, ok := skill.TryLock()
@@ -57,8 +52,15 @@ func refreshSkills(cmd *cobra.Command) {
 		return
 	}
 	defer unlock()
-	// Another ytrack may have synced between the first read and the lock.
-	if reg, err = skill.OpenRegistry(); err != nil || !syncDue(reg) {
+	// Another ytrack may have changed the registry between the first read
+	// and the lock.
+	if reg, err = skill.OpenRegistry(); err != nil {
+		return
+	}
+	if reg.Dirty() {
+		_ = reg.Save()
+	}
+	if !syncDue(reg) {
 		return
 	}
 	before := reg.Clone()
@@ -69,14 +71,16 @@ func refreshSkills(cmd *cobra.Command) {
 }
 
 // syncDue reports whether this binary should rewrite the recorded copies: it
-// is a release, newer than the version they were last synced to (with no
-// stamp, newer than some copy), and no managed copy is newer than it.
+// is a release, no managed copy is newer than it, and it is newer than the
+// version they were last synced to (with no stamp, newer than some copy), or
+// equal to it with a managed copy older than it.
 func syncDue(reg *skill.Registry) bool {
 	v := build.Version
 	if len(reg.Dirs) == 0 || !isReleaseBuild(v) {
 		return false
 	}
-	if update.IsRelease(reg.Synced) && !update.Newer(v, reg.Synced) {
+	stamped := update.IsRelease(reg.Synced)
+	if stamped && update.Newer(reg.Synced, v) {
 		return false
 	}
 	older := 0
@@ -89,7 +93,7 @@ func syncDue(reg *skill.Registry) bool {
 			older++
 		}
 	}
-	return older > 0 || update.IsRelease(reg.Synced)
+	return older > 0 || (stamped && update.Newer(v, reg.Synced))
 }
 
 // devBuild matches the versions of builds made between releases, which
