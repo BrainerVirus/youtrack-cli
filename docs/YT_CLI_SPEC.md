@@ -117,6 +117,22 @@ disagrees, these win.
     4. `issue create|edit|command`.
     5. goreleaser binaries and a Homebrew tap.
 
+11. **Instance language (2026-12).** ytrack works the same on an instance in
+    any language, and nothing it sends depends on one. The REST API returns
+    canonical `name`s; ytrack sends and reads those, and writes through REST
+    attributes instead of command words (`voters.hasVote`,
+    `watchers.hasStar`, custom fields). The compatibility layer translates
+    only at the edge, for text a user or agent types: the keywords YouTrack
+    translates (`for` in searches and commands, `in` in commands) are sent as
+    the fields they stand for (`Assignee`, `Project`), and the `localizedName`
+    of fields, enum and state values and link types is accepted as an alias
+    of the canonical name. Every rewrite or alias prints a `note:` line; an
+    alias that collides with another canonical name is refused, never
+    guessed. ytrack never parses YouTrack's message text (it follows the
+    user's profile language); errors are classified by HTTP status and the
+    `error` code. Details: [issues.md, Keywords and
+    languages](issues.md#keywords-and-languages).
+
 ---
 
 ## 1. Purpose
@@ -352,7 +368,10 @@ Responsibilities:
 - normalize custom-field representations;
 - select endpoint implementations based on server capabilities;
 - provide compatibility fallbacks when supporting older YouTrack releases;
-- map raw API errors to stable CLI errors.
+- map raw API errors to stable CLI errors;
+- keep the CLI independent of the instance's language: canonical names on
+  the wire, translated keywords and localized names accepted at the edge
+  (Decision 11).
 
 Example:
 
@@ -1122,7 +1141,8 @@ Convenience flags may compile to YouTrack query syntax:
 yt issue list --project APP --assignee me
 ```
 
-but raw query support must remain first-class.
+but raw query support must remain first-class. The one change ytrack makes
+to a raw query is the keyword `for:`, sent as `Assignee:` (Decision 11).
 
 Reference:
 
@@ -1245,15 +1265,17 @@ ytrack issue unlink APP-1 APP-2... --type <phrase>
 
 A link reads "APP-1 *phrase* APP-2". `--type` matches, ignoring case, a link
 type's `sourceToTarget` or `targetToSource` phrase from
-`GET /issueLinkTypes?fields=id,name,sourceToTarget,targetToSource,directed`,
+`GET /issueLinkTypes?fields=id,name,sourceToTarget,targetToSource,directed,localized*`,
 or the name of an undirected type. The phrase picks the issue's link
 collection: `sourceToTarget` is `<typeId>s` (OUTWARD), `targetToSource` is
 `<typeId>t` (INWARD) and an undirected type is `<typeId>` (BOTH). A directed
 type's name, an unknown phrase or one that matches two types is a usage
 error that lists the valid values, before any write. These phrases are the
-type's own and do not change with the UI language, whereas link keywords in
-`issue command` are localized, which is why links have their own command.
-The `localized*` phrases are not matched.
+type's own and do not change with the UI language. The `localizedName`,
+`localizedSourceToTarget` and `localizedTargetToSource` (read in the same
+request) are accepted as aliases of the type's name and phrases, with a
+note; a phrase that is one end's localized phrase and another end's own is
+refused naming both (Decision 11).
 
 `link` sends `POST /issues/{id}/links/{linkId}/issues` with
 `{"idReadable": "<target>"}` per target (linking an existing link again is a
