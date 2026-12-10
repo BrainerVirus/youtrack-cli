@@ -69,6 +69,13 @@ func TestEncodeResolvesValues(t *testing.T) {
 		{"given an exact value, it adds no note", "Backlog", `[{"name":"Backlog"}]`, ""},
 		{"given a list mixing a hyphenated value and another, it splits between them", "Nov 30 - Dec 13, 2026,backlog", `[{"name":"Nov 30 – Dec 13, 2026"},{"name":"Backlog"}]`, `using "Nov 30 – Dec 13, 2026" for "Nov 30 - Dec 13, 2026" in field "nw-sx-iteration"`},
 	}
+	sprints := definition(t, `{"canBeEmpty":true,"field":{"name":"Sprint","fieldType":{"id":"version[*]"}},"bundle":{"values":[
+		{"name":"Sprint 1, 2026"},{"name":"Sprint 1, 2025","archived":true}]}}`)
+	t.Run("given an active value exactly, it wins over an archived one silently", func(t *testing.T) {
+		if got, notes, err := encode(sprints, "Sprint 1, 2026"); err != nil || got != `[{"name":"Sprint 1, 2026"}]` || len(notes) != 0 {
+			t.Errorf("got %s, notes %q, %v", got, notes, err)
+		}
+	})
 	t.Run("given a prefix the value continues with a space or a comma, it writes the one value", func(t *testing.T) {
 		for raw, want := range map[string]string{"In": `[{"name":"In Progress"}]`, "Sprint 1": `[{"name":"Sprint 1, 2026"}]`} {
 			if got, notes, err := encode(releases, raw); err != nil || got != want || len(notes) != 1 {
@@ -99,6 +106,8 @@ func TestEncodeResolvesValues(t *testing.T) {
 		{"given a partial word, it only suggests", prio, "crit", `invalid value "crit" for field "Priority"; did you mean "Critical"? valid values:`},
 		{"given a value one edit away, it only suggests", prio, "Majr", `did you mean "Major"?`},
 		{"given an archived value, it says so instead of matching a prefix", sprint, "old sprint", `invalid value "old sprint" for field "nw-sx-iteration": it is archived`},
+		{"given an archived value with a comma, it keeps it whole and says it is archived", sprints, "Sprint 1, 2025", `invalid value "Sprint 1, 2025" for field "Sprint": it is archived`},
+		{"given a prefix of an active and an archived value, it never picks the active one", sprints, "Sprint 1", `"Sprint 1" matches more than one value ("Sprint 1, 2025" is archived); did you mean "Sprint 1, 2026" or "Sprint 1, 2025"?`},
 		{"given a version the bundle lacks, it never writes a longer one past a dot", releases, "2.1", `invalid value "2.1" for field "Fix versions"; did you mean "2.1.5"?`},
 		{"given a release the bundle lacks, it never writes one past a slash", releases, "Release 1", `invalid value "Release 1" for field "Fix versions"; did you mean "Release 1/hotfix"?`},
 		{"given a value the bundle lacks, it never writes one with a bracketed qualifier", releases, "Fixed", `invalid value "Fixed" for field "Fix versions"; did you mean "Fixed (QA)"?`},

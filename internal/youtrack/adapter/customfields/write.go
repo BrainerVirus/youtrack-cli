@@ -367,12 +367,13 @@ func (d Definition) splitList(s string) []string {
 	return out
 }
 
-// names reports whether v names one of the field's bundle values or groups,
+// names reports whether v names one of the field's bundle values, archived
+// ones included (so they are refused whole, as archived), or groups,
 // ignoring case, dash variants and repeated spaces.
 func (d Definition) names(v string) bool {
 	key := valueKeyOf(v)
 	match := func(name string) bool { return valueKeyOf(name) == key }
-	return slices.ContainsFunc(d.Values, match) || slices.ContainsFunc(d.Groups, match)
+	return slices.ContainsFunc(d.Values, match) || slices.ContainsFunc(d.Archived, match) || slices.ContainsFunc(d.Groups, match)
 }
 
 // note tells opts.Note that typed was written as used.
@@ -457,14 +458,25 @@ func (d Definition) bundleValue(v string, opts EncodeOptions) (string, error) {
 		}
 		return "", &ValueError{Field: d.Name, Value: v, Hint: "the field has no values yet; add " + v + " to its bundle in the project settings first"}
 	}
-	// An archived value named whole wins over a prefix of an active one.
-	same := func(n string) bool { return valueKeyOf(n) == valueKeyOf(v) }
-	if !slices.ContainsFunc(d.Values, same) && slices.ContainsFunc(d.Archived, same) {
-		return "", &ValueError{Field: d.Name, Value: v, Hint: "it is archived", Valid: d.Values}
+	if slices.Contains(d.Values, v) {
+		return v, nil
 	}
-	name, noted, cands, ambiguous := pickValue(d.Values, v)
-	if name == "" {
-		return "", d.pickError(v, "value", cands, ambiguous, "", d.Values)
+	// Archived values take part in the match, so one named whole is refused
+	// as archived rather than matched as a prefix of an active one, and a
+	// prefix of both an active and an archived value is ambiguous.
+	archived := func(n string) bool { return slices.Contains(d.Archived, n) && !slices.Contains(d.Values, n) }
+	name, noted, cands, ambiguous := pickValue(append(slices.Clone(d.Values), d.Archived...), v)
+	switch {
+	case name != "" && archived(name):
+		return "", &ValueError{Field: d.Name, Value: v, Hint: "it is archived", Valid: d.Values}
+	case ambiguous:
+		err := d.pickError(v, "value", cands, true, "", d.Values).(*ValueError)
+		if old := slices.DeleteFunc(slices.Clone(cands), func(n string) bool { return !archived(n) }); len(old) > 0 {
+			err.Hint += fmt.Sprintf(" (%s archived)", quotedList(old))
+		}
+		return "", err
+	case name == "":
+		return "", d.pickError(v, "value", slices.DeleteFunc(cands, archived), false, "", d.Values)
 	}
 	if noted {
 		d.note(opts, name, v)
@@ -479,6 +491,18 @@ func (d Definition) pickError(v, what string, cands []string, ambiguous bool, hi
 		hint = fmt.Sprintf("%q matches more than one %s", v, what)
 	}
 	return &ValueError{Field: d.Name, Value: v, Hint: hint, Valid: valid, Suggest: cands, Ambiguous: ambiguous}
+}
+
+// quotedList renders names as `"a" is` or `"a", "b" and "c" are`.
+func quotedList(names []string) string {
+	q := make([]string, len(names))
+	for i, n := range names {
+		q[i] = fmt.Sprintf("%q", n)
+	}
+	if len(q) == 1 {
+		return q[0] + " is"
+	}
+	return strings.Join(q[:len(q)-1], ", ") + " and " + q[len(q)-1] + " are"
 }
 
 // userValue resolves "me", and checks v against the field's users: a login

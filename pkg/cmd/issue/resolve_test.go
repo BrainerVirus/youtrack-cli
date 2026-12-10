@@ -118,6 +118,24 @@ func TestFieldValueResolution(t *testing.T) {
 		}
 	})
 
+	t.Run("given an archived sprint with a comma, it says it is archived instead of splitting it", func(t *testing.T) {
+		env, yt := writable(t)
+		addNSRField(t, yt, `{"$type": "VersionProjectCustomField", "id": "93-42", "canBeEmpty": true, "issueType": "MultiVersionIssueCustomField",
+			"field": {"$type": "CustomField", "id": "58-42", "name": "Sprint", "fieldType": {"$type": "FieldType", "id": "version[*]"}},
+			"bundle": {"$type": "VersionBundle", "id": "68-42", "values": [
+				{"$type": "VersionBundleElement", "id": "71-42", "name": "Sprint 1, 2026", "archived": false},
+				{"$type": "VersionBundleElement", "id": "71-43", "name": "Sprint 1, 2025", "archived": true}]}}`)
+		if code := env.Run("issue", "create", "-p", "NSR", "-s", "x", "--field", "Sprint=Sprint 1, 2025"); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		if want := `invalid value "Sprint 1, 2025" for field "Sprint": it is archived`; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+		if len(requests(yt, "POST", "/api/issues")) != 0 {
+			t.Error("it created an issue")
+		}
+	})
+
 	t.Run("given a value that is only part of a word, it suggests the value instead of writing it", func(t *testing.T) {
 		env, yt := writable(t)
 		if code := env.Run("issue", "create", "-p", "NSR", "-s", "x", "--field", "Priority=Crit"); code != 1 {

@@ -147,7 +147,9 @@ full name. A loose match is used only when it is the only one, and a line on
 stderr says so (`note: using field "Assignees" for "Assignee"`); `--json`
 output is unchanged. When a step matches more than one, nothing is sent and
 the error lists them (`did you mean "akim" or "akim2"?`): ytrack never
-guesses between two. A name or value that is only close (a misspelling, a
+guesses between two. Archived values count too: one is refused as archived,
+commas and all, and a value that loosely matches an active and an archived
+one is refused naming both. A name or value that is only close (a misspelling, a
 partial word such as `Crit`) is suggested, never written. Two `--field`
 names that resolve to one field are refused.
 `Name=` clears a field unless the project requires one. A version, build,
