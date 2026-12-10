@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A request that runs out of `YTRACK_TIMEOUT` always fails with `<METHOD> <url>: request timed out after <limit> (YTRACK_TIMEOUT)` and exits 1, wherever the limit struck (waiting for headers or reading the body); it used to show whichever of Go's texts won the race, sometimes a bare `context deadline exceeded`.
 - `YTRACK_TIMEOUT` (a Go duration such as `30s` or `2m`, default `60s`) sets the time limit for each HTTP request, including the wait for response headers; a paginated walk stops after 10 times that ([docs/scripting.md](docs/scripting.md#timeouts-and-retries)).
 
+### Security
+
+- Built with Go 1.27.5 (security fixes to encoding/json, mime and net/http) and golang.org/x/net 0.64.0 (HTTP/2 trailer CVE-2026-97047); grpc 1.85.1. Dependencies updated: go-gh 2.17.1, sigstore-go 1.4.1, sigstore 1.11.4, rekor 1.6.5, go-tuf/v2 2.6.0, x/crypto 0.60.0; release tooling goreleaser 2.20.6, cosign 3.1.6 and cosign-installer 4.1.4 (security fixes).
+
 ## [0.8.0] - 2026-11-25
 
 ### Added
