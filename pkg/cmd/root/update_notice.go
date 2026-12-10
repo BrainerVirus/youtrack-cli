@@ -26,6 +26,9 @@ const noticeTimeout = 3 * time.Second
 // tests can widen it.
 var noticeGrace = 5 * time.Millisecond
 
+// noticeAfter starts the grace timer; a var so tests can observe the wait.
+var noticeAfter = time.After
+
 // updateNotice keeps ytrack current after a command.
 //
 // The release check: the latest release is cached in state.yml and refreshed
@@ -133,7 +136,7 @@ func (n *updateNotice) print() {
 	if n.done != nil {
 		select {
 		case <-n.done:
-		case <-time.After(noticeGrace):
+		case <-noticeAfter(noticeGrace):
 			// Never wait for the goroutine, whatever the transport does
 			// with the cancel.
 			n.cancel()

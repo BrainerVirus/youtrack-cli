@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -62,51 +64,106 @@ func spawnEnv(t *testing.T, exeRel string) (*cmdtest.Env, *upgradetest.Server, *
 
 const noticeText = "A new release of ytrack is available: 1.0.0 → 1.1.0"
 
-// slowServer answers after delay, or gives up when the request is cancelled.
-type slowServer struct {
-	delay time.Duration
-	calls chan struct{}
+// hangingServer is a release server that hangs until the test ends (at most
+// a minute), ignoring cancellation like a misbehaving transport.
+type hangingServer struct {
+	calls    atomic.Int32
+	inFlight chan struct{}
+	release  chan struct{}
+	finished atomic.Bool
 }
 
-func (s slowServer) RoundTrip(req *http.Request) (*http.Response, error) {
-	s.calls <- struct{}{}
+func newHangingServer(t *testing.T) *hangingServer {
+	t.Helper()
+	h := &hangingServer{inFlight: make(chan struct{}, 4), release: make(chan struct{})}
+	t.Cleanup(func() { close(h.release) })
+	return h
+}
+
+func (h *hangingServer) RoundTrip(*http.Request) (*http.Response, error) {
+	h.calls.Add(1)
+	h.inFlight <- struct{}{}
 	select {
-	case <-time.After(s.delay):
-		return nil, http.ErrServerClosed
-	case <-req.Context().Done():
-		return nil, req.Context().Err()
+	case <-h.release:
+	case <-time.After(time.Minute):
+	}
+	h.finished.Store(true)
+	return nil, http.ErrServerClosed
+}
+
+// maxGrace is the most a finished command may wait for a hanging release
+// check: a few ms, never a perceptible delay.
+const maxGrace = 10 * time.Millisecond
+
+// graceWaits replaces the notice's grace timer with one that fires as soon as
+// the release check is in flight, so the test never depends on the
+// scheduler, and records each grace the command asked to wait.
+func graceWaits(t *testing.T, h *hangingServer) func() []time.Duration {
+	t.Helper()
+	var mu sync.Mutex
+	var waits []time.Duration
+	t.Cleanup(root.SetNoticeTimer(func(d time.Duration) <-chan time.Time {
+		mu.Lock()
+		waits = append(waits, d)
+		mu.Unlock()
+		select {
+		case <-h.inFlight:
+		case <-time.After(10 * time.Second):
+		}
+		fired := make(chan time.Time, 1)
+		fired <- time.Now()
+		return fired
+	}))
+	return func() []time.Duration {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]time.Duration(nil), waits...)
+	}
+}
+
+// runAgainstHang runs `ytrack version` against h and checks that it returned
+// while the release check still hung, having waited at most maxGrace for it.
+// The 10 s bound is only a backstop against a command that waits for the
+// one-minute hang; a loaded runner under -race needs well over a second.
+func runAgainstHang(t *testing.T, env *cmdtest.Env, h *hangingServer, waits func() []time.Duration) {
+	t.Helper()
+	exit := make(chan int, 1)
+	go func() { exit <- int(env.Run("version")) }()
+	select {
+	case code := <-exit:
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, env.Stderr)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("version still running 10 s into a release-server hang; want it to return at once")
+	}
+	if got := h.calls.Load(); got != 1 {
+		t.Fatalf("release checks = %d, want 1 in flight", got)
+	}
+	if h.finished.Load() {
+		t.Error("version returned after the release check finished; want it to return while the check hangs")
+	}
+	if w := waits(); len(w) != 1 || w[0] > maxGrace {
+		t.Errorf("grace waits = %v, want one of at most %v", w, maxGrace)
 	}
 }
 
 func statePath() string { return filepath.Join(os.Getenv("XDG_STATE_HOME"), "ytrack", "state.yml") }
 
-// timeVersion runs `ytrack version` in env and returns how long it took.
-func timeVersion(t *testing.T, env *cmdtest.Env) time.Duration {
+// runVersion runs `ytrack version` in env and fails unless it exits 0.
+func runVersion(t *testing.T, env *cmdtest.Env) {
 	t.Helper()
-	began := time.Now()
 	if code := env.Run("version"); code != 0 {
 		t.Fatalf("exit %d: %s", code, env.Stderr)
 	}
-	return time.Since(began)
 }
 
 func TestUpdateNoticeNeverDelaysExit(t *testing.T) {
-	const grace = 5 * time.Millisecond
-	// Slack for a loaded machine under -race; well below the 300 ms an
-	// abandoned check used to cost and the server's 5 s.
-	const slack = 150 * time.Millisecond
-
-	t.Run("given a release server that hangs and a stale cache, the command adds no wait beyond a few ms", func(t *testing.T) {
+	t.Run("given a release server that hangs and a stale cache, the command returns while the check hangs", func(t *testing.T) {
 		env, _, _ := spawnEnv(t, "bin/ytrack")
-		env.Factory.RoundTripper = slowServer{delay: time.Hour, calls: make(chan struct{}, 4)}
-		// The same command with the check off is the baseline.
-		t.Setenv("YTRACK_NO_UPDATE_NOTIFIER", "1")
-		base := timeVersion(t, env)
-		t.Setenv("YTRACK_NO_UPDATE_NOTIFIER", "")
-		env.Reset()
-		if took := timeVersion(t, env); took > base+grace+slack {
-			t.Fatalf("version took %v with a hanging release server, %v without the check; want at most %v more", took, base, grace)
-		}
+		hang := newHangingServer(t)
+		env.Factory.RoundTripper = hang
+		runAgainstHang(t, env, hang, graceWaits(t, hang))
 		if strings.Contains(env.Stderr.String(), "new release") {
 			t.Errorf("stderr = %q, want no notice without a cached release", env.Stderr)
 		}
@@ -114,12 +171,9 @@ func TestUpdateNoticeNeverDelaysExit(t *testing.T) {
 
 	t.Run("given a release server that hangs, the unfinished check is recorded, handed to a detached refresh and not retried next run", func(t *testing.T) {
 		env, _, spawner := spawnEnv(t, "bin/ytrack")
-		slow := slowServer{delay: time.Hour, calls: make(chan struct{}, 4)}
-		env.Factory.RoundTripper = slow
-		timeVersion(t, env)
-		if len(slow.calls) != 1 {
-			t.Fatalf("release checks = %d, want 1 (in the background)", len(slow.calls))
-		}
+		hang := newHangingServer(t)
+		env.Factory.RoundTripper = hang
+		runAgainstHang(t, env, hang, graceWaits(t, hang))
 		if s := update.ReadState(statePath()); s.CheckedAt.IsZero() || update.Due(statePath(), time.Now()) {
 			t.Errorf("state = %+v, want the attempt recorded as the day's check", s)
 		}
@@ -130,9 +184,9 @@ func TestUpdateNoticeNeverDelaysExit(t *testing.T) {
 		}
 
 		env.Reset()
-		timeVersion(t, env)
-		if len(slow.calls) != 1 {
-			t.Errorf("release checks = %d after a second run, want still 1", len(slow.calls))
+		runVersion(t, env)
+		if got := hang.calls.Load(); got != 1 {
+			t.Errorf("release checks = %d after a second run, want still 1", got)
 		}
 		if got := len(spawner.Calls()); got != 1 {
 			t.Errorf("detached starts = %d after a second run, want still 1", got)
@@ -143,7 +197,7 @@ func TestUpdateNoticeNeverDelaysExit(t *testing.T) {
 		t.Cleanup(root.SetNoticeGrace(10 * time.Second))
 		env, srv, spawner := spawnEnv(t, "bin/ytrack")
 		env.IO.SetStderrTTY(false)
-		timeVersion(t, env)
+		runVersion(t, env)
 		if len(srv.Requests()) != 1 {
 			t.Errorf("requests = %v, want the release check", srv.Requests())
 		}
@@ -154,16 +208,15 @@ func TestUpdateNoticeNeverDelaysExit(t *testing.T) {
 		}
 	})
 
-	t.Run("given a cached newer release and a 5 s server, the notice prints and the exit is not delayed", func(t *testing.T) {
+	t.Run("given a cached newer release and a hanging server, the notice prints and the command returns while the check hangs", func(t *testing.T) {
 		env, _ := noticeEnv(t)
-		env.Factory.RoundTripper = slowServer{delay: 5 * time.Second, calls: make(chan struct{}, 4)}
+		hang := newHangingServer(t)
+		env.Factory.RoundTripper = hang
 		stale := env.Factory.Clock().Add(-48 * time.Hour)
 		if err := update.WriteState(statePath(), update.State{CheckedAt: stale, LatestVersion: "1.1.0", LatestURL: "https://example.test/v1.1.0"}); err != nil {
 			t.Fatal(err)
 		}
-		if took := timeVersion(t, env); took > grace+slack {
-			t.Fatalf("version took %v, want at most ~%v", took, grace)
-		}
+		runAgainstHang(t, env, hang, graceWaits(t, hang))
 		if got := strings.Count(env.Stderr.String(), noticeText); got != 1 {
 			t.Fatalf("stderr = %q, want the cached notice once", env.Stderr)
 		}
