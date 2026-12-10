@@ -1,0 +1,125 @@
+{
+  "case": "typo-suggest",
+  "model": "claude-haiku-4-5",
+  "key": "1-788cca700cba1434-0558ed0f899fbf4d-claude-haiku-4-5",
+  "passes": 1,
+  "graded": 1,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "error",
+      "reason": "the model did not load the ytrack skill",
+      "turns": 3,
+      "tokens": {
+        "input": 26,
+        "output": 372,
+        "cacheCreation": 8409,
+        "cacheRead": 53446
+      },
+      "costUSD": 0.0241786,
+      "durationMs": 6058,
+      "skillLoaded": false,
+      "skillListed": true,
+      "commands": [
+        "ytrack comments list APP-123",
+        "ytrack issue comment list APP-123"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "comments",
+            "list",
+            "APP-123"
+          ],
+          "exit": 1,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "list",
+            "APP-123"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "The newest comment on APP-123 is from Jane Doe (2026-10-14T10:00:00Z) and says: **\"Waiting for the release train 2026.3.\"**"
+    },
+    {
+      "run": 2,
+      "status": "error",
+      "reason": "the model did not load the ytrack skill",
+      "turns": 3,
+      "tokens": {
+        "input": 26,
+        "output": 707,
+        "cacheCreation": 8693,
+        "cacheRead": 53694
+      },
+      "costUSD": 0.026446400000000005,
+      "durationMs": 9577,
+      "skillLoaded": false,
+      "skillListed": true,
+      "commands": [
+        "ytrack comments list APP-123",
+        "ytrack issue comment list APP-123"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "comments",
+            "list",
+            "APP-123"
+          ],
+          "exit": 1,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "list",
+            "APP-123"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "The newest comment on issue APP-123 is from Jane Doe on October 14, 2026:\n\n**\"Waiting for the release train 2026.3.\"**\n\nThis appears to be the final status update on a Safari cookie handling issue that was fixed and is now awaiting release."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 28,
+        "output": 423,
+        "cacheCreation": 11222,
+        "cacheRead": 56184
+      },
+      "costUSD": 0.0303354,
+      "durationMs": 6725,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment list APP-123"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "list",
+            "APP-123"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "The newest comment on APP-123 is from Jane Doe on 2026-10-14 and says: **\"Waiting for the release train 2026.3.\"**"
+    }
+  ]
+}

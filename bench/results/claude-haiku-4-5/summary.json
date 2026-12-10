@@ -69,6 +69,19 @@
       "costUSD": 0.0927
     },
     {
+      "case": "comments-curl",
+      "pass": true,
+      "passes": 3,
+      "graded": 3,
+      "skillLoaded": 3,
+      "meanTurns": 5,
+      "meanTotalInput": 92722,
+      "sdTotalInput": 24806.4,
+      "meanOutput": 1103,
+      "meanDurationMs": 14177,
+      "costUSD": 0.1856
+    },
+    {
       "case": "count-open",
       "pass": true,
       "passes": 2,
@@ -136,14 +149,14 @@
       "graded": 3,
       "skillLoaded": 3,
       "failed": [
-        "require: 12 comments in a text view"
+        "require: issue view --help before a guessed flag"
       ],
-      "meanTurns": 5,
-      "meanTotalInput": 93626,
-      "sdTotalInput": 26278.5,
-      "meanOutput": 1262,
-      "meanDurationMs": 16510.3,
-      "costUSD": 0.1173
+      "meanTurns": 4.7,
+      "meanTotalInput": 84196,
+      "sdTotalInput": 14271,
+      "meanOutput": 1175.3,
+      "meanDurationMs": 14001.7,
+      "costUSD": 0.1107
     },
     {
       "case": "link-es",
@@ -250,6 +263,21 @@
       "costUSD": 0.1062
     },
     {
+      "case": "typo-suggest",
+      "pass": true,
+      "passes": 1,
+      "graded": 1,
+      "errors": 2,
+      "notLoaded": 2,
+      "skillLoaded": 1,
+      "meanTurns": 4,
+      "meanTotalInput": 67434,
+      "sdTotalInput": 0,
+      "meanOutput": 423,
+      "meanDurationMs": 6725,
+      "costUSD": 0.0303
+    },
+    {
       "case": "view-json",
       "pass": true,
       "passes": 3,
@@ -264,20 +292,20 @@
     }
   ],
   "totals": {
-    "cases": 19,
-    "casesPassed": 19,
-    "runs": 57,
-    "graded": 57,
-    "passes": 53,
-    "passRate": 0.9298,
+    "cases": 21,
+    "casesPassed": 21,
+    "runs": 63,
+    "graded": 61,
+    "passes": 57,
+    "passRate": 0.9344,
     "tokens": {
-      "input": 1964,
-      "output": 49185,
-      "cacheCreation": 654253,
-      "cacheRead": 4306328
+      "input": 2092,
+      "output": 52657,
+      "cacheCreation": 738190,
+      "cacheRead": 4539573
     },
-    "totalInput": 4962545,
-    "meanTotalInputPerRun": 87062.2,
-    "costUSD": 1.9966
+    "totalInput": 5279855,
+    "meanTotalInputPerRun": 86555,
+    "costUSD": 2.2059
   }
 }
