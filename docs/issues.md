@@ -13,7 +13,7 @@ ytrack issue list --project APP --assignee me --state Open --sort 'updated desc'
 ytrack issue list --project APP --all --limit 0                  # resolved too, every match
 ytrack issue list -q '#Unresolved' --json idReadable,summary,state,url
 ytrack issue view APP-123 --comments                             # with the latest 10 comments
-ytrack issue view APP-123 --comments --comments-limit 25
+ytrack issue view APP-123 --comments 25                          # the latest 25 (0 for none)
 ytrack issue view https://acme.youtrack.cloud/issue/APP-123 --web
 ```
 
@@ -44,7 +44,8 @@ APP-118  Export to CSV          Open         Normal              about 3 days ag
   (`ytrack issue list -q 'State: ' --query-assist`). End the query with a
   space to ask what may follow it. With `--json` (fields `query`, `option`,
   `description`, `completionStart`, `completionEnd`) or `--jq`, it prints
-  the completions as JSON instead.
+  the completions as JSON instead. When YouTrack cannot parse a query,
+  `issue list` and `issue count` end the error with this command for it.
 
 ## Count, history, watchers and votes
 
@@ -325,8 +326,10 @@ them change in one request. Issue URLs in one call must share a host.
   (`ytrack issue command APP-123 'State Fi' --assist`); with `--json` they
   are in `suggestions`.
 - `--comment` adds a comment with the change; `--silent` skips notifications
-  and needs the *Apply Commands Silently* permission (on a 403, retry
-  without it).
+  and needs the *Apply Commands Silently* permission. Without it YouTrack
+  answers 403 and changes nothing; the error prints the same command without
+  `--silent` to run (watchers are then notified), or ask a project admin for
+  the permission.
 - When YouTrack rejects the command (HTTP 400), the error says nothing was
   changed and prints the `--dry-run` line that shows how each part parses.
   When the command starts with a near miss of one of the issue's fields
@@ -352,8 +355,8 @@ ytrack issue link --list-types                        # name and both phrases of
 ytrack issue link APP-1 APP-2 --type 'depends on'     # APP-1 depends on APP-2
 ytrack issue link APP-1 APP-5 APP-6 --type 'parent for'
 ytrack issue link APP-1 APP-9 --type relates
-ytrack issue link APP-1 --list                        # phrase<TAB>issue per linked issue
-ytrack issue link APP-1 --list --json phrase,direction,issues
+ytrack issue link APP-1                               # its links of every type: phrase<TAB>issue
+ytrack issue link APP-1 --json phrase,direction,issues  # the same as --list
 ytrack issue unlink APP-1 APP-2 --type 'depends on'
 ```
 

@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -499,8 +500,33 @@ func TestAPIPaginate(t *testing.T) {
 		if code := env.Run("api", "/users/me", "--paginate"); code != 1 {
 			t.Fatalf("exit %d, want 1", code)
 		}
-		if !strings.Contains(env.Stderr.String(), "JSON array") {
-			t.Errorf("stderr = %q", env.Stderr)
+		for _, want := range []string{"JSON array", "/api/users/me", "drop --paginate"} {
+			if !strings.Contains(env.Stderr.String(), want) {
+				t.Errorf("stderr = %q, want it to contain %q", env.Stderr, want)
+			}
+		}
+	})
+
+	// A retro case (bf28aa15) blamed a 400 on `api /users --fields ... --paginate`;
+	// it came from the next command in the same shell line. This keeps the
+	// query and fields on every page of a searched collection.
+	t.Run("given -f query and --fields, every page keeps both", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		yt.SeedIssues(5)
+		if code := env.Run("api", "/issues", "-X", "GET", "-f", "query=project: APP", "--fields", "idReadable", "--paginate", "--jq", "length"); code != 0 {
+			t.Fatalf("exit %d: %s", code, env.Stderr)
+		}
+		if env.Stdout.String() != "5\n" {
+			t.Errorf("stdout = %q", env.Stdout)
+		}
+		for _, r := range yt.Requests() {
+			if r.Path != "/api/issues" {
+				continue
+			}
+			q, err := url.ParseQuery(r.RawQuery)
+			if err != nil || q.Get("query") != "project: APP" || q.Get("fields") != "idReadable" || q.Get("$top") == "" {
+				t.Errorf("page query = %q", r.RawQuery)
+			}
 		}
 	})
 

@@ -763,8 +763,27 @@ func TestIssueCommandSilentForbidden(t *testing.T) {
 			t.Fatalf("exit %d", code)
 		}
 		errText := env.Stderr.String()
-		if !strings.Contains(errText, "HTTP 403") || !strings.Contains(errText, "Apply Commands Silently") || !strings.Contains(errText, "retry without --silent") {
-			t.Errorf("stderr = %q", errText)
+		for _, want := range []string{
+			"HTTP 403",
+			"nothing was changed",
+			"--silent needs the Apply Commands Silently permission in project NSR",
+			"to apply it and notify watchers, run: ytrack issue command NSR-40 'Type Task'\n",
+			"to apply changes silently, ask a NSR project admin for Apply Commands Silently",
+		} {
+			if !strings.Contains(errText, want) {
+				t.Errorf("stderr = %q, want it to contain %q", errText, want)
+			}
+		}
+	})
+
+	t.Run("given --silent with --comment answered 403, the retry keeps the comment and the issues", func(t *testing.T) {
+		env, yt := writable(t)
+		yt.ForbidSilentCommands = true
+		if code := env.Run("issue", "command", "NSR-40", "NSR-41", "Type Task", "--silent", "--comment", "it's done"); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		if want := "run: ytrack issue command NSR-40 NSR-41 'Type Task' --comment 'it'\\''s done'\n"; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr = %q, want it to contain %q", env.Stderr, want)
 		}
 	})
 }

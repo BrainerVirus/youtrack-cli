@@ -121,6 +121,13 @@ func (f *Factory) suggestable(cfg *config.Config, keys []string) []string {
 	return out
 }
 
+// FencedHere reports whether host key has `auth paths` that tie it to other
+// folders than the working directory: such a host is only used here when
+// --host or $YTRACK_HOST names it.
+func (f *Factory) FencedHere(cfg *config.Config, key string) bool {
+	return len(f.suggestable(cfg, []string{key})) == 0
+}
+
 // withTryHosts appends "; try --host <a> or --host <b>" to err's message,
 // keeping err underneath; err is unchanged when hosts is empty.
 func withTryHosts(err error, hosts []string) error {

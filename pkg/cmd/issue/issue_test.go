@@ -191,6 +191,17 @@ func TestIssueList(t *testing.T) {
 		}
 	})
 
+	t.Run("given a query YouTrack cannot parse, the 400 points at --query-assist with the whole query", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		yt.KnownUsers = []string{}
+		if code := env.Run("issue", "list", "-q", "Assignee: nosuch", "--all"); code != 1 {
+			t.Fatalf("exit %d: %s", code, env.Stderr)
+		}
+		if got, want := env.Stderr.String(), "`ytrack issue list -q 'Assignee: nosuch' --query-assist` shows YouTrack's completions for the query"; !strings.Contains(got, want) {
+			t.Errorf("stderr = %q, want it to contain %q", got, want)
+		}
+	})
+
 	t.Run("given --assignee with another login, it sends the Assignee field, not the localized for keyword", func(t *testing.T) {
 		env, yt := loggedIn(t, "")
 		before := len(requests(yt, "GET", "/api/users/me"))
@@ -526,6 +537,69 @@ John Doe (jdoe) • 2026-10-07T08:00:00Z
 			t.Errorf("stdout:\n%s", out)
 		}
 	})
+
+	for _, args := range [][]string{
+		{"issue", "view", "NSR-40", "--comments", "2"},
+		{"issue", "view", "--comments", "2", "NSR-40"},
+		{"issue", "view", "NSR-40", "--comments=2"},
+		{"issue", "view", "NSR-40", "-c", "2"},
+	} {
+		t.Run("given "+strings.Join(args[2:], " ")+", it shows the latest 2 comments", func(t *testing.T) {
+			env, yt := loggedIn(t, "")
+			mustRun(t, env, args...)
+			reqs := requests(yt, "GET", "/api/issues/NSR-40/comments")
+			if len(reqs) != 1 {
+				t.Fatalf("requests = %v", reqs)
+			}
+			if q := query(t, reqs[0]); q.Get("$skip") != "1" || q.Get("$top") != "2" {
+				t.Errorf("comments query = %s", reqs[0].RawQuery)
+			}
+			if out := env.Stdout.String(); !strings.Contains(out, "Comments (latest 2 of 3):") {
+				t.Errorf("stdout:\n%s", out)
+			}
+		})
+	}
+
+	t.Run("given --comments 0, it shows and fetches no comments", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		mustRun(t, env, "issue", "view", "NSR-40", "--comments", "0")
+		if reqs := requests(yt, "GET", "/comments"); len(reqs) != 0 {
+			t.Errorf("requests = %v", reqs)
+		}
+		if out := env.Stdout.String(); strings.Contains(out, "Comments (") || strings.Contains(out, "No comments.") {
+			t.Errorf("stdout:\n%s", out)
+		}
+	})
+
+	t.Run("given --json comments with --comments 1, it returns only the latest", func(t *testing.T) {
+		env, _ := loggedIn(t, "")
+		mustRun(t, env, "issue", "view", "NSR-40", "--json", "comments", "--comments", "1", "--jq", "[.comments[].id]")
+		if env.Stdout.String() != `["4-3"]`+"\n" {
+			t.Errorf("stdout = %q", env.Stdout)
+		}
+	})
+
+	t.Run("given --json comments with --comments 0, comments is empty and not fetched", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		mustRun(t, env, "issue", "view", "NSR-40", "--json", "comments", "--comments=0", "--jq", ".comments")
+		if env.Stdout.String() != "[]\n" || len(requests(yt, "GET", "/comments")) != 0 {
+			t.Errorf("stdout = %q", env.Stdout)
+		}
+	})
+
+	for _, args := range [][]string{
+		{"issue", "view", "NSR-40", "--comments", "2", "--comments-limit", "3"},
+		{"issue", "view", "NSR-40", "--comments=-1"},
+		{"issue", "view", "NSR-40", "--comments=x"},
+		{"issue", "view", "NSR-40", "7"},
+	} {
+		t.Run("given "+strings.Join(args[2:], " ")+", it is a usage error", func(t *testing.T) {
+			env, _ := loggedIn(t, "")
+			if code := env.Run(args...); !env.IsUsageError(code) {
+				t.Errorf("exit %d: %s", code, env.Stderr)
+			}
+		})
+	}
 
 	t.Run("given an issue without comments or description, it says so", func(t *testing.T) {
 		env, _ := loggedIn(t, "")

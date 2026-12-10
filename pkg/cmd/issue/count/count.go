@@ -2,9 +2,7 @@
 package count
 
 import (
-	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"time"
 
@@ -12,7 +10,6 @@ import (
 
 	"github.com/BrainerVirus/youtrack-cli/internal/output"
 	"github.com/BrainerVirus/youtrack-cli/internal/youtrack/adapter"
-	"github.com/BrainerVirus/youtrack-cli/internal/youtrack/transport"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/shared"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmdutil"
 )
@@ -72,10 +69,7 @@ JSON fields:
 			}
 			n, err := adapter.CountIssues(cmd.Context(), client, query, poll)
 			if err != nil {
-				if apiErr, ok := errors.AsType[*transport.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
-					return fmt.Errorf("%w\n`ytrack issue list -q %s --query-assist` shows YouTrack's completions for the query", err, shared.ShellArg(query))
-				}
-				return err
+				return shared.QueryAssistHint(err, query)
 			}
 			if exporter != nil {
 				return exporter.Write(f.IOStreams, result{Query: query, Count: n})

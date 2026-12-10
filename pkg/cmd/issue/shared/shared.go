@@ -114,14 +114,15 @@ func UseRefHost(f *cmdutil.Factory, ref Ref, sendsToken bool) error {
 		}
 		return nil // named explicitly: the normal host and token rules apply
 	}
-	if sendsToken && os.Getenv("YTRACK_TOKEN") != "" {
-		cfg, err := f.Config()
-		if err != nil {
-			return err
-		}
-		if cfg.Host(want.Key) == nil {
-			return fmt.Errorf("refusing to send YTRACK_TOKEN to %s, which is not a logged-in host; pass --host %s to allow it", want.Key, want.Key)
-		}
+	cfg, err := f.Config()
+	if err != nil {
+		return err
+	}
+	if sendsToken && os.Getenv("YTRACK_TOKEN") != "" && cfg.Host(want.Key) == nil {
+		return fmt.Errorf("refusing to send YTRACK_TOKEN to %s, which is not a logged-in host; pass --host %s to allow it", want.Key, want.Key)
+	}
+	if cfg.Host(want.Key) != nil && f.FencedHere(cfg, want.Key) {
+		return clierr.FlagErrorf("the issue URL is on %[1]s, which `auth paths` ties to other folders; pass --host %[1]s to use it here, or tie this folder to it with `ytrack auth paths add '<dir>/**' --host %[1]s`", want.Key)
 	}
 	f.UseURLHost(ref.ServiceURL)
 	return nil

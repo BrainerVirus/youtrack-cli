@@ -33,7 +33,9 @@ ytrack api /commands --input command.json
   `-H` sets another.
 - `--paginate` (GET only) pages with `$skip`/`$top` and prints one JSON
   array; `--jq` and `--template` apply to the merged array. `--slurp` is
-  accepted for `gh` compatibility and is the default.
+  accepted for `gh` compatibility and is the default. Query parameters
+  (`fields`, `query`, ...) are sent on every page. An endpoint that does not
+  return an array (`/users/me`) fails and says to drop `--paginate`.
 - `--jq` and `--template` need no `--json` here. `--include` prints the
   status line and headers before the body, also when the request fails;
   `--silent` prints no body.

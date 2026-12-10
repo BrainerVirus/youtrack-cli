@@ -71,7 +71,9 @@ and picks neither. A narrower path that also matches still wins.
 
 1. `--host`;
 2. the host of an issue URL argument (an issue URL on another host than
-   `--host` or `YTRACK_HOST` is an error);
+   `--host` or `YTRACK_HOST` is an error, and so is one on a logged-in host
+   whose `auth paths` tie it to other folders: that host is not contacted
+   until `--host` names it or a path rule ties this folder to it);
 3. `YTRACK_HOST`;
 4. the host whose `auth paths` match the current folder;
 5. in a linked git worktree, the host whose `auth paths` match the same

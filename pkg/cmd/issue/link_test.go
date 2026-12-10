@@ -141,6 +141,38 @@ func TestIssueLinkList(t *testing.T) {
 		}
 	})
 
+	t.Run("given one issue and no --type or --list, it lists the links of every type", func(t *testing.T) {
+		env, _ := seeded(t)
+		mustRun(t, env, "issue", "link", "NSR-41")
+		if want := "relates to\tNSR-40\nis required for\tNSR-40\n"; env.Stdout.String() != want {
+			t.Errorf("stdout = %q, want %q", env.Stdout, want)
+		}
+		if env.Stderr.Len() != 0 {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+	})
+
+	t.Run("given `issue link list <id>`, it lists the links of every type and names the real command", func(t *testing.T) {
+		env, yt := seeded(t)
+		mustRun(t, env, "issue", "link", "list", "NSR-41", "--json", "phrase")
+		if want := `[{"phrase":"relates to"},{"phrase":"is required for"}]` + "\n"; env.Stdout.String() != want {
+			t.Errorf("stdout = %q, want %q", env.Stdout, want)
+		}
+		if want := "note: the command is `ytrack issue link NSR-41`\n"; env.Stderr.String() != want {
+			t.Errorf("stderr = %q, want %q", env.Stderr, want)
+		}
+		if w := linkWrites(yt); len(w) != 0 {
+			t.Errorf("writes = %+v", w)
+		}
+	})
+
+	t.Run("given `issue link list` with --type, it is a usage error", func(t *testing.T) {
+		env, _ := seeded(t)
+		if code := env.Run("issue", "link", "list", "NSR-41", "--type", "relates"); !env.IsUsageError(code) {
+			t.Errorf("exit %d: %s", code, env.Stderr)
+		}
+	})
+
 	t.Run("given an issue with no links, it says so on stderr", func(t *testing.T) {
 		env, _ := loggedIn(t, "")
 		mustRun(t, env, "issue", "link", "NSR-40", "--list")
