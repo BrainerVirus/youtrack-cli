@@ -2,10 +2,16 @@
   <title id="t">ytrack</title>
   <desc id="d">ytrack, YouTrack from your terminal for people and coding agents. A departure board lists commands, the YouTrack host each one goes to and its status.</desc>
   <style>
-    .bg { fill: #E6E9EE; stroke: #1B1D2A; }
-    .ink { fill: #1B1D2A; }
-    .muted { fill: #4A4E60; }
-    .ring { fill: #E6E9EE; stroke: #1B1D2A; }
+    /* palette: the -dark.svg twin differs from this file only between these two comments */
+    svg { --bg: #E6E9EE; --frame: #1B1D2A; --ink: #1B1D2A; --muted: #4A4E60; --red: #C8102E; --board-edge: #16171D; }
+    /* end palette */
+    .bg { fill: var(--bg); stroke: var(--frame); }
+    .ink { fill: var(--ink); }
+    .muted { fill: var(--muted); }
+    .ring { fill: var(--bg); stroke: var(--ink); }
+    .red { stroke: var(--red); }
+    .board { stroke: var(--board-edge); stroke-width: 2; }
+    /* placed for the widest common fallback (DejaVu Sans Bold, no condensed face) */
     .sign { font-family: Bahnschrift, "DIN Condensed", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif; font-stretch: condensed; }
     .body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
     .flap { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: 16px; fill: #F1EFE6; }
@@ -14,21 +20,17 @@
     .r2 { animation-delay: .18s; } .r3 { animation-delay: .36s; } .r4 { animation-delay: .54s; }
     @keyframes flip { 0% { transform: scaleY(0); } 30% { transform: scaleY(1); } 45% { transform: scaleY(.08); } 70%, 100% { transform: scaleY(1); } }
     .train { animation: run 7s cubic-bezier(.55,0,.25,1) 1s infinite; }
-    @keyframes run { 0%, 6% { transform: translateX(0); } 24%, 40% { transform: translateX(202px); } 58%, 100% { transform: translateX(404px); } }
-    @media (prefers-color-scheme: dark) {
-      .bg { fill: #121318; stroke: #3A3D4C; } .ink { fill: #E7E8EE; } .muted { fill: #A3A7B7; }
-      .ring { fill: #121318; stroke: #E7E8EE; } .board { stroke: #3A3D4C; stroke-width: 2; }
-    }
+    @keyframes run { 0%, 6% { transform: translateX(0); } 24%, 40% { transform: translateX(202px); } 58%, 92% { transform: translateX(404px); opacity: 1; } 97% { transform: translateX(404px); opacity: 0; } 98% { transform: translateX(0); opacity: 0; } 100% { transform: translateX(0); opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .row, .train { animation: none; } }
   </style>
   <rect class="bg" x="1.5" y="1.5" width="1197" height="317" rx="20" stroke-width="3"/>
 
   <text class="sign ink" x="52" y="128" font-size="112" font-weight="700" letter-spacing="-2">ytrack</text>
-  <text class="body muted" x="56" y="172" font-size="23">YouTrack from your terminal,</text>
-  <text class="body muted" x="56" y="202" font-size="23">for people and coding agents</text>
+  <text class="body muted" x="56" y="186" font-size="23">YouTrack from your terminal,</text>
+  <text class="body muted" x="56" y="216" font-size="23">for people and coding agents</text>
 
   <!-- the line: your folder, the host its rule picks, the issue -->
-  <path d="M64 258 H 468" stroke="#C8102E" stroke-width="10" stroke-linecap="round"/>
+  <path class="red" d="M64 258 H 468" stroke-width="10" stroke-linecap="round"/>
   <circle class="ring" cx="64" cy="258" r="11" stroke-width="4"/>
   <circle class="ring" cx="266" cy="258" r="11" stroke-width="4"/>
   <circle class="ring" cx="468" cy="258" r="11" stroke-width="4"/>

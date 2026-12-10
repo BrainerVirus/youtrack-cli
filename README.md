@@ -6,7 +6,7 @@
 [![Go](https://img.shields.io/github/go-mod/go-version/BrainerVirus/youtrack-cli)](go.mod)
 [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-<p align="center"><img src="docs/img/banner.svg" alt="ytrack, YouTrack from your terminal for people and coding agents: a departure board of commands, the host each goes to and its status" width="100%"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/banner-dark.svg"><img src="docs/img/banner.svg" alt="ytrack, YouTrack from your terminal for people and coding agents: a departure board of commands, the host each goes to and its status" width="100%"></picture></p>
 
 An unofficial command-line interface for JetBrains YouTrack (Cloud and
 Server), in the style of `gh` and `glab`. Not affiliated with or endorsed by
@@ -59,7 +59,7 @@ a command line. Scripted:
 Several instances? Tie each to your folders with `ytrack auth paths`; see
 [docs/auth.md](docs/auth.md).
 
-<p align="center"><img src="docs/img/hosts.svg" alt="A command run in ~/oss/acme/app goes to acme.youtrack.cloud, whose auth paths match that folder; work.youtrack.cloud is the default host; sandbox.youtrack.cloud, tied to other folders, is never contacted" width="100%"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/hosts-dark.svg"><img src="docs/img/hosts.svg" alt="A command run in ~/oss/acme/app goes to acme.youtrack.cloud, whose auth paths match that folder; work.youtrack.cloud is the default host; sandbox.youtrack.cloud, tied to other folders, is never contacted" width="720"></picture></p>
 
 ## Five-minute tour
 

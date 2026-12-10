@@ -1,54 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 340" width="900" height="340" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" width="720" height="380" role="img" aria-labelledby="t d">
   <title id="t">How --field resolves</title>
   <desc id="d">ytrack matches a --field name or value in steps, and the first step with a match decides: exactly, then ignoring case, then loosely. "Nov 30 – Dec 13" matches no value exactly or ignoring case, and loosely matches only "Nov 30 – Dec 13, 2026", so ytrack writes that and prints a note. A text that matches several values, or is only close to one, is refused and nothing is sent.</desc>
   <style>
-    .bg { fill: #E6E9EE; stroke: #1B1D2A; }
-    .ink { fill: #1B1D2A; } .muted { fill: #4A4E60; }
-    .ring { fill: #E6E9EE; stroke: #1B1D2A; }
-    .chip { fill: #D3D7DF; } .stop { fill: #C8102E; } .term { fill: #16171D; }
+    /* palette: the -dark.svg twin differs from this file only between these two comments */
+    svg { --bg: #E6E9EE; --frame: #1B1D2A; --ink: #1B1D2A; --muted: #4A4E60; --chip: #D3D7DF; --go: #1C7C44; --red: #C8102E; --violet: #6A3FC4; --term: #16171D; }
+    /* end palette */
+    .bg { fill: var(--bg); stroke: var(--frame); }
+    .ink { fill: var(--ink); } .muted { fill: var(--muted); }
+    .ring { fill: var(--bg); stroke: var(--ink); }
+    .chip { fill: var(--chip); } .go { fill: var(--go); } .stop { fill: var(--red); } .term { fill: var(--term); }
+    .red { stroke: var(--red); } .violet { stroke: var(--violet); }
+    /* labels are placed for the widest common fallback (DejaVu Sans Bold, no condensed face) */
     text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
     .sign { font-family: Bahnschrift, "DIN Condensed", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif; font-stretch: condensed; font-weight: 700; }
     .mono, .mono text { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
-    .train { animation: run 8s cubic-bezier(.5,0,.3,1) infinite; }
-    @keyframes run { 0%, 8% { transform: translateX(0); } 18%, 26% { transform: translateX(180px); } 36%, 44% { transform: translateX(360px); } 54%, 100% { transform: translateX(540px); } }
+    /* the train stops just before each step; a step's verdict shows once the train reaches it */
+    .train { transform: translateX(371px); animation: run 8s cubic-bezier(.5,0,.3,1) infinite; }
+    @keyframes run { 0% { transform: translateX(0); opacity: 0; } 3%, 8% { transform: translateX(0); opacity: 1; } 18%, 26% { transform: translateX(51px); } 36%, 44% { transform: translateX(211px); } 54%, 92% { transform: translateX(371px); opacity: 1; } 100% { transform: translateX(371px); opacity: 0; } }
     .a1, .a2, .a3 { animation: show 8s linear infinite; }
     .a2 { animation-name: show2; } .a3 { animation-name: show3; }
     @keyframes show { 0%, 17% { opacity: 0; } 19%, 96% { opacity: 1; } 100% { opacity: 0; } }
     @keyframes show2 { 0%, 35% { opacity: 0; } 37%, 96% { opacity: 1; } 100% { opacity: 0; } }
     @keyframes show3 { 0%, 53% { opacity: 0; } 56%, 96% { opacity: 1; } 100% { opacity: 0; } }
-    @media (prefers-color-scheme: dark) {
-      .bg { fill: #121318; stroke: #3A3D4C; } .ink { fill: #E7E8EE; } .muted { fill: #A3A7B7; }
-      .ring { fill: #121318; stroke: #E7E8EE; } .chip { fill: #2A2C37; } .stop { fill: #FF5D72; } .term { fill: #1C1E27; }
-    }
-    @media (prefers-reduced-motion: reduce) { .train { animation: none; transform: translateX(540px); } .a1, .a2, .a3 { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .train, .a1, .a2, .a3 { animation: none; } }
   </style>
-  <rect class="bg" x="1.5" y="1.5" width="897" height="337" rx="18" stroke-width="3"/>
+  <rect class="bg" x="1.5" y="1.5" width="717" height="377" rx="18" stroke-width="3"/>
 
-  <text class="mono ink" x="40" y="48" font-size="16">--field "Sprint=Nov 30 – Dec 13"</text>
+  <text class="mono ink" x="32" y="46" font-size="17">--field "Sprint=Nov 30 – Dec 13"</text>
 
-  <path d="M50 120 H 770" stroke="#6A3FC4" stroke-width="10" stroke-linecap="round"/>
-  <path d="M770 120 H 806" stroke="#C8102E" stroke-width="10" stroke-dasharray="8 8"/>
-  <path d="M818 100 V 140 M818 120 H 834" stroke="#C8102E" stroke-width="6" stroke-linecap="round"/>
+  <path class="violet" d="M40 130 H 580" stroke-width="10" stroke-linecap="round"/>
+  <path class="red" d="M580 130 H 620" stroke-width="10" stroke-dasharray="8 8"/>
+  <path class="red" d="M630 110 V 150 M630 130 H 646" stroke-width="6" stroke-linecap="round"/>
 
   <g text-anchor="middle">
-    <circle class="ring" cx="230" cy="120" r="13" stroke-width="5"/><text class="sign ink" x="230" y="90" font-size="21">exactly</text>
-    <circle class="ring" cx="410" cy="120" r="13" stroke-width="5"/><text class="sign ink" x="410" y="90" font-size="21">ignoring case</text>
-    <circle class="ring" cx="590" cy="120" r="13" stroke-width="5"/><text class="sign ink" x="590" y="90" font-size="21">loosely</text>
-    <text class="sign stop" x="770" y="90" font-size="21">refused</text>
+    <circle class="ring" cx="160" cy="130" r="13" stroke-width="5"/><text class="sign ink" x="160" y="100" font-size="21">exactly</text>
+    <circle class="ring" cx="320" cy="130" r="13" stroke-width="5"/><text class="sign ink" x="320" y="100" font-size="21">ignoring case</text>
+    <circle class="ring" cx="480" cy="130" r="13" stroke-width="5"/><text class="sign ink" x="480" y="100" font-size="21">loosely</text>
+    <text class="sign stop" x="630" y="100" font-size="21">refused</text>
 
-    <g class="a1"><rect class="chip" x="180" y="146" width="100" height="28" rx="14"/><text class="muted" x="230" y="165" font-size="14">no match</text></g>
-    <g class="a2"><rect class="chip" x="360" y="146" width="100" height="28" rx="14"/><text class="muted" x="410" y="165" font-size="14">no match</text></g>
-    <g class="a3"><rect x="535" y="146" width="110" height="28" rx="14" fill="#1C7C44"/><text x="590" y="165" font-size="14" fill="#fff" font-weight="700">one: written</text></g>
-    <text class="muted" x="770" y="160" font-size="14">several: listed</text>
-    <text class="muted" x="770" y="180" font-size="14">only close:</text>
-    <text class="muted" x="770" y="198" font-size="14">did you mean?</text>
+    <g class="a1"><rect class="chip" x="106" y="156" width="108" height="30" rx="15"/><text class="muted" x="160" y="177" font-size="15">no match</text></g>
+    <g class="a2"><rect class="chip" x="266" y="156" width="108" height="30" rx="15"/><text class="muted" x="320" y="177" font-size="15">no match</text></g>
+    <g class="a3"><rect class="go" x="416" y="156" width="128" height="30" rx="15"/><text x="480" y="177" font-size="15" fill="#FFFFFF" font-weight="700">one: written</text></g>
+    <text class="muted" x="630" y="176" font-size="15">several: listed</text>
+    <text class="muted" x="630" y="196" font-size="15">only close:</text>
+    <text class="muted" x="630" y="216" font-size="15">did you mean?</text>
   </g>
 
-  <g class="train"><rect x="20" y="109" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="51" y="109" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
+  <g class="train"><rect x="34" y="119" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="65" y="119" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
 
-  <rect class="term" x="40" y="226" width="820" height="82" rx="10"/>
-  <g class="mono" font-size="14" fill="#F1EFE6">
-    <text x="60" y="258">$ ytrack issue edit APP-123 --field "Sprint=Nov 30 – Dec 13"</text>
-    <text class="a3" x="60" y="284" fill="#F5BD45">note: using "Nov 30 – Dec 13, 2026" for "Nov 30 – Dec 13" in field "Sprint"</text>
+  <rect class="term" x="32" y="244" width="656" height="112" rx="10"/>
+  <g class="mono" font-size="15" fill="#F1EFE6">
+    <text x="50" y="276">$ ytrack issue edit APP-123 --field "Sprint=Nov 30 – Dec 13"</text>
+    <g class="a3" fill="#F5BD45"><text x="50" y="304">note: using "Nov 30 – Dec 13, 2026" for "Nov 30 – Dec 13"</text>
+    <text x="50" y="328">in field "Sprint"</text></g>
   </g>
 </svg>
