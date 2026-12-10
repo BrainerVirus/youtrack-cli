@@ -63,6 +63,10 @@ const LockFile = "upgrade.lock"
 // writes its output.
 const LogFile = "auto-upgrade.log"
 
+// RefreshLogFile is the file in the state directory where the background
+// release check (`ytrack upgrade --refresh`) writes its output.
+const RefreshLogFile = "release-check.log"
+
 // lockStale is the age after which a lock is taken to be left by a crashed
 // upgrade.
 const lockStale = 30 * time.Minute

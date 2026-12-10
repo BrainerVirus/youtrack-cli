@@ -21,16 +21,20 @@ import (
 const noticeTimeout = 3 * time.Second
 
 // noticeGrace is how long a finished command waits for a release check still
-// in flight before abandoning it, so a slow or unreachable server never
-// delays the exit by more than this. A var so tests can widen it.
-var noticeGrace = 300 * time.Millisecond
+// in flight before handing it off to a detached process, so a slow or
+// unreachable server never delays the exit by more than this. A var so
+// tests can widen it.
+var noticeGrace = 5 * time.Millisecond
 
 // updateNotice keeps ytrack current after a command.
 //
 // The release check: the latest release is cached in state.yml and refreshed
 // from GitHub at most once per 24 hours (update.CheckDaily) in a background
-// goroutine; a refresh that has not finished noticeGrace after the command is
-// abandoned and retried next run. It runs for every command, with or without
+// goroutine. A refresh that has not finished noticeGrace after the command
+// is cancelled, recorded as the day's check (update.RecordAttempt, so the
+// next runs do not ask again) and finished by a detached
+// `ytrack upgrade --refresh`, which caches the result for the next run. It
+// runs for every command, with or without
 // a terminal or --json (agents run ytrack that way), except `ytrack skill`
 // (which works offline), `upgrade` and `completion`, in CI, for development
 // builds, and when turned off with YTRACK_NO_UPDATE_NOTIFIER or
@@ -130,9 +134,11 @@ func (n *updateNotice) print() {
 		select {
 		case <-n.done:
 		case <-time.After(noticeGrace):
+			// Never wait for the goroutine, whatever the transport does
+			// with the cancel.
+			n.cancel()
+			n.handOff(now)
 		}
-		// Abandoned checks record nothing (update.CheckDaily); never wait
-		// for the goroutine, whatever the transport does with the cancel.
 		n.cancel()
 	}
 	if n.notify {
@@ -144,6 +150,23 @@ func (n *updateNotice) print() {
 	if n.auto {
 		n.startAutoUpgrade(now)
 	}
+}
+
+// handOff records the unfinished release check as the day's attempt and
+// starts a detached `ytrack upgrade --refresh` to finish it. It never waits
+// for the child; when the child cannot start, the next check is a day away
+// all the same.
+func (n *updateNotice) handOff(now time.Time) {
+	update.RecordAttempt(n.statePath, now)
+	exe, err := upgrade.Executable()
+	if err != nil {
+		return
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	logPath := filepath.Join(filepath.Dir(n.statePath), upgrade.RefreshLogFile)
+	_ = upgrade.Spawn(exe, []string{"upgrade", "--refresh"}, logPath)
 }
 
 // printPending prints the cached newer release, if one is due a notice, with

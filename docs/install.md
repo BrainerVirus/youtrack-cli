@@ -218,10 +218,13 @@ directory (`$XDG_STATE_HOME/ytrack`, else `%LOCALAPPDATA%\ytrack` on Windows,
 else `~/.local/state/ytrack`), so printing it costs nothing. ytrack refreshes
 that cache from GitHub at most once every 24 hours, in the background while
 the command runs, with or without a terminal or `--json`, so agents that run
-ytrack keep it current. A refresh still in flight 300 ms after the command
-finishes is abandoned (and retried next run), so a slow or unreachable server
-never delays the exit by more than that. A failed check also counts, so an
-offline machine asks once a day; it keeps the release cached before it. The
+ytrack keep it current. A refresh still in flight a few milliseconds after
+the command finishes is handed to a detached `ytrack upgrade --refresh`,
+which caches the answer for the next run (its output goes to
+`release-check.log` in the state directory), so a slow or unreachable server
+never delays the exit. A failed or handed-off check also counts, so an
+offline machine or a hanging server is asked once a day; the release cached
+before it stays. The
 check makes no request, and nothing is printed or upgraded:
 
 - in CI (`CI`, `BUILD_NUMBER` or `RUN_ID` set);

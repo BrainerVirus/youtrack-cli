@@ -80,30 +80,77 @@ func (s slowServer) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func statePath() string { return filepath.Join(os.Getenv("XDG_STATE_HOME"), "ytrack", "state.yml") }
 
-func TestUpdateNoticeNeverDelaysExit(t *testing.T) {
-	const grace = 300 * time.Millisecond
-	// Slack for a loaded machine under -race; far below the server's 5 s.
-	const slack = 1200 * time.Millisecond
+// timeVersion runs `ytrack version` in env and returns how long it took.
+func timeVersion(t *testing.T, env *cmdtest.Env) time.Duration {
+	t.Helper()
+	began := time.Now()
+	if code := env.Run("version"); code != 0 {
+		t.Fatalf("exit %d: %s", code, env.Stderr)
+	}
+	return time.Since(began)
+}
 
-	t.Run("given a release server that answers after 5 s and a stale cache, the command exits within the grace", func(t *testing.T) {
-		env, _ := noticeEnv(t)
-		slow := slowServer{delay: 5 * time.Second, calls: make(chan struct{}, 4)}
-		env.Factory.RoundTripper = slow
-		began := time.Now()
-		if code := env.Run("version"); code != 0 {
-			t.Fatalf("exit %d: %s", code, env.Stderr)
-		}
-		if took := time.Since(began); took > grace+slack {
-			t.Fatalf("version took %v with a 5 s release server, want at most ~%v", took, grace)
-		}
-		if len(slow.calls) != 1 {
-			t.Errorf("release checks = %d, want 1 (in the background)", len(slow.calls))
+func TestUpdateNoticeNeverDelaysExit(t *testing.T) {
+	const grace = 5 * time.Millisecond
+	// Slack for a loaded machine under -race; well below the 300 ms an
+	// abandoned check used to cost and the server's 5 s.
+	const slack = 150 * time.Millisecond
+
+	t.Run("given a release server that hangs and a stale cache, the command adds no wait beyond a few ms", func(t *testing.T) {
+		env, _, _ := spawnEnv(t, "bin/ytrack")
+		env.Factory.RoundTripper = slowServer{delay: time.Hour, calls: make(chan struct{}, 4)}
+		// The same command with the check off is the baseline.
+		t.Setenv("YTRACK_NO_UPDATE_NOTIFIER", "1")
+		base := timeVersion(t, env)
+		t.Setenv("YTRACK_NO_UPDATE_NOTIFIER", "")
+		env.Reset()
+		if took := timeVersion(t, env); took > base+grace+slack {
+			t.Fatalf("version took %v with a hanging release server, %v without the check; want at most %v more", took, base, grace)
 		}
 		if strings.Contains(env.Stderr.String(), "new release") {
 			t.Errorf("stderr = %q, want no notice without a cached release", env.Stderr)
 		}
-		if s := update.ReadState(statePath()); !s.CheckedAt.IsZero() {
-			t.Errorf("an abandoned check was recorded: %+v", s)
+	})
+
+	t.Run("given a release server that hangs, the unfinished check is recorded, handed to a detached refresh and not retried next run", func(t *testing.T) {
+		env, _, spawner := spawnEnv(t, "bin/ytrack")
+		slow := slowServer{delay: time.Hour, calls: make(chan struct{}, 4)}
+		env.Factory.RoundTripper = slow
+		timeVersion(t, env)
+		if len(slow.calls) != 1 {
+			t.Fatalf("release checks = %d, want 1 (in the background)", len(slow.calls))
+		}
+		if s := update.ReadState(statePath()); s.CheckedAt.IsZero() || update.Due(statePath(), time.Now()) {
+			t.Errorf("state = %+v, want the attempt recorded as the day's check", s)
+		}
+		calls := spawner.Calls()
+		if len(calls) != 1 || strings.Join(calls[0].Args, " ") != "upgrade --refresh" ||
+			calls[0].LogPath != filepath.Join(filepath.Dir(statePath()), upgrade.RefreshLogFile) {
+			t.Fatalf("detached starts = %+v, want one `upgrade --refresh` logging to %s", calls, upgrade.RefreshLogFile)
+		}
+
+		env.Reset()
+		timeVersion(t, env)
+		if len(slow.calls) != 1 {
+			t.Errorf("release checks = %d after a second run, want still 1", len(slow.calls))
+		}
+		if got := len(spawner.Calls()); got != 1 {
+			t.Errorf("detached starts = %d after a second run, want still 1", got)
+		}
+	})
+
+	t.Run("given a check that finishes within the grace, nothing is handed off", func(t *testing.T) {
+		t.Cleanup(root.SetNoticeGrace(10 * time.Second))
+		env, srv, spawner := spawnEnv(t, "bin/ytrack")
+		env.IO.SetStderrTTY(false)
+		timeVersion(t, env)
+		if len(srv.Requests()) != 1 {
+			t.Errorf("requests = %v, want the release check", srv.Requests())
+		}
+		for _, c := range spawner.Calls() {
+			if strings.Join(c.Args, " ") == "upgrade --refresh" {
+				t.Errorf("handed off a check that finished: %+v", c)
+			}
 		}
 	})
 
@@ -114,9 +161,7 @@ func TestUpdateNoticeNeverDelaysExit(t *testing.T) {
 		if err := update.WriteState(statePath(), update.State{CheckedAt: stale, LatestVersion: "1.1.0", LatestURL: "https://example.test/v1.1.0"}); err != nil {
 			t.Fatal(err)
 		}
-		began := time.Now()
-		env.Run("version")
-		if took := time.Since(began); took > grace+slack {
+		if took := timeVersion(t, env); took > grace+slack {
 			t.Fatalf("version took %v, want at most ~%v", took, grace)
 		}
 		if got := strings.Count(env.Stderr.String(), noticeText); got != 1 {
