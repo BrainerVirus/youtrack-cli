@@ -3,6 +3,7 @@ package contract
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
 	"testing"
@@ -55,15 +56,38 @@ func TestSnapshotFileIsCanonical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var s Snapshot
-	if err := json.Unmarshal(b, &s); err != nil {
-		t.Fatal(err)
+	if err := checkCanonical(b); err != nil {
+		t.Errorf("%s %v; refresh it", snapshotFile, err)
 	}
-	again, err := s.JSON()
+}
+
+// A Windows checkout with core.autocrlf has CRLF line endings; the file is
+// still canonical.
+func TestSnapshotFileIsCanonicalWithCRLF(t *testing.T) {
+	b, err := os.ReadFile(snapshotFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(b, again) {
-		t.Errorf("%s is not in the form Snapshot.JSON writes; refresh it", snapshotFile)
+	crlf := bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n"))
+	if err := checkCanonical(crlf); err != nil {
+		t.Error(err)
 	}
+}
+
+// checkCanonical reports whether b, read with any line endings, is what
+// Snapshot.JSON writes.
+func checkCanonical(b []byte) error {
+	b = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
+	var s Snapshot
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+	again, err := s.JSON()
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(b, again) {
+		return errors.New("is not in the form Snapshot.JSON writes")
+	}
+	return nil
 }

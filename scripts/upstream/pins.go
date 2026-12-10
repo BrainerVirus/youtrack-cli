@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // Files the tool reads, relative to the repository root.
@@ -52,9 +53,11 @@ var (
 )
 
 func readPins(root string) (Pins, error) {
+	// A Windows checkout may have CRLF line endings; read every file as LF so
+	// the patterns match and the snapshot compares equal to its regeneration.
 	read := func(name string) (string, error) {
 		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name))) //nolint:gosec // G703: fixed repository files under --root
-		return string(b), err
+		return strings.ReplaceAll(string(b), "\r\n", "\n"), err
 	}
 	var p Pins
 	var err error

@@ -4,3 +4,10 @@
 internal/sigverify/testdata/** -text
 # The embedded agent skill ships byte-identical on every platform.
 skills/** text eol=lf
+# scripts/upstream parses and rewrites these, and the contract tests compare the
+# snapshot byte for byte with its regeneration: keep them LF everywhere.
+go.mod text eol=lf
+go.sum text eol=lf
+tools/go.mod text eol=lf
+tools/go.sum text eol=lf
+api/contract/*.json text eol=lf

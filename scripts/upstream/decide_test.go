@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -237,6 +241,37 @@ func TestReadPinsReadsTheRepository(t *testing.T) {
 	}
 	if len(p.Snapshot) == 0 || len(p.Contract) == 0 {
 		t.Error("the contract files were not read")
+	}
+}
+
+// A Windows checkout with core.autocrlf turns every LF into CRLF; the pins
+// must read the same as from an LF checkout.
+func TestReadPinsToleratesCRLF(t *testing.T) {
+	want, err := readPins("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for _, name := range []string{fileGoMod, fileToolsGoMod, fileRelease, fileContract, fileSnapshot} {
+		b, err := os.ReadFile(filepath.Join("../..", filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = bytes.ReplaceAll(bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n"))
+		dst := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := readPins(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("CRLF pins differ:\n got %+v\nwant %+v", got, want)
 	}
 }
 
