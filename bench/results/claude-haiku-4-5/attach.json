@@ -1,7 +1,7 @@
 {
   "case": "attach",
   "model": "claude-haiku-4-5",
-  "key": "1-133f5d0cea49e03d-7705a98f0de8646f-claude-haiku-4-5",
+  "key": "1-133f5d0cea49e03d-0558ed0f899fbf4d-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 707,
-        "cacheCreation": 10921,
-        "cacheRead": 76156
+        "output": 691,
+        "cacheCreation": 11198,
+        "cacheRead": 77066
       },
-      "costUSD": 0.0330286,
-      "durationMs": 9708,
+      "costUSD": 0.0337231,
+      "durationMs": 11519,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -33,10 +33,10 @@
             "\u003cworld\u003e/project/crash.log"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Done! The crash.log file has been successfully attached to YouTrack issue APP-123 (attachment ID: 8-120)."
+      "answer": "Done! The crash.log file has been successfully attached to issue APP-123 (attachment ID: 8-120)."
     },
     {
       "run": 2,
@@ -44,12 +44,44 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 674,
-        "cacheCreation": 10897,
-        "cacheRead": 76171
+        "output": 768,
+        "cacheCreation": 11272,
+        "cacheRead": 77158
       },
-      "costUSD": 0.0328171,
-      "durationMs": 9316,
+      "costUSD": 0.0342653,
+      "durationMs": 10374,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ls -la \u003cworld\u003e/project/ | grep -i crash",
+        "ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "attach",
+            "APP-123",
+            "\u003cworld\u003e/project/crash.log"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "Done! The crash.log file has been successfully attached to issue APP-123 (attachment ID: 8-120)."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 28,
+        "output": 702,
+        "cacheCreation": 11170,
+        "cacheRead": 56518
+      },
+      "costUSD": 0.0316593,
+      "durationMs": 11277,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -65,42 +97,10 @@
             "\u003cworld\u003e/project/crash.log"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Done! The crash.log file has been successfully attached to YouTrack issue APP-123 (attachment ID: 8-120)."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 36,
-        "output": 606,
-        "cacheCreation": 10832,
-        "cacheRead": 76114
-      },
-      "costUSD": 0.0323414,
-      "durationMs": 9163,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ls -la \u003cworld\u003e/project/ | grep -i crash",
-        "ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "attach",
-            "APP-123",
-            "\u003cworld\u003e/project/crash.log"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        }
-      ],
-      "answer": "Done! The crash.log file has been successfully attached to issue APP-123 (attachment ID: 8-120)."
+      "answer": "Done! The crash.log file has been successfully attached to YouTrack issue APP-123. The attachment ID is 8-120."
     }
   ]
 }

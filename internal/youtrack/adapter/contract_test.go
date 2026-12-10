@@ -48,6 +48,10 @@ type contract struct {
 	Files []endpoint `json:"files"`
 	// Types maps an entity to its attributes and the entities each may hold.
 	Types map[string]map[string][]string `json:"types"`
+	// UndocumentedTypes are Types of undocumented endpoints' entities,
+	// which /api/openapi.json does not describe, so the openapi check
+	// skips them.
+	UndocumentedTypes map[string]map[string][]string `json:"undocumentedTypes"`
 	// Subtypes lists, by entity, the $type values ytrack writes for it.
 	Subtypes map[string][]string `json:"subtypes"`
 	// Writes lists, by entity, the attributes ytrack sets at the top level
@@ -110,6 +114,9 @@ func (c *contract) checkProjection(types []string, p cmdtest.Projection, path st
 		found := false
 		for _, ty := range types {
 			holds, ok := c.Types[ty][attr]
+			if !ok {
+				holds, ok = c.UndocumentedTypes[ty][attr]
+			}
 			if !ok {
 				continue
 			}
@@ -246,6 +253,15 @@ func TestRequestsMatchTheContract(t *testing.T) {
 	c := loadContract(t)
 
 	env := cmdtest.New(t)
+	// ytrack doctor looks at the home, state and data folders.
+	home := t.TempDir()
+	for k, v := range map[string]string{
+		"HOME": home, "USERPROFILE": home, "XDG_STATE_HOME": filepath.Join(home, "state"),
+		"XDG_DATA_HOME": filepath.Join(home, "data"), "XDG_CONFIG_HOME": filepath.Join(home, "config"),
+		"LocalAppData": filepath.Join(home, "local"),
+	} {
+		t.Setenv(k, v)
+	}
 	yt := cmdtest.NewFakeYouTrack(t, "")
 	yt.SeedSampleIssues()
 	yt.SeedSampleWorkItems()
@@ -306,6 +322,7 @@ func TestRequestsMatchTheContract(t *testing.T) {
 		{"issue", "count", "project: NSR #Unresolved", "--json", "query,count"},
 		{"issue", "list", "-q", "State: ", "--query-assist"},
 		{"issue", "command", "NSR-40", "Priority Critical", "--assist", "--json", "commands,suggestions"},
+		{"doctor", "--json"},
 	}
 	for _, args := range runs {
 		if code := env.Run(args...); code != 0 {

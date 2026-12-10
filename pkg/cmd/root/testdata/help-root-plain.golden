@@ -33,6 +33,8 @@ Available Commands:
   api         Make an authenticated YouTrack REST API request
   auth        Authenticate ytrack with YouTrack hosts
   completion  Generate the autocompletion script for the specified shell
+  doctor      Check the install, configuration, hosts and agent skill
+  feedback    Report a ytrack bug, question or idea on GitHub
   help        Help about any command
   issue       Work with YouTrack issues
   project     Look up YouTrack projects

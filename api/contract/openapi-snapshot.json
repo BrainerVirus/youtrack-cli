@@ -361,6 +361,13 @@
       "name",
       "presentation"
     ],
+    "GeneralUserProfile": [
+      "$type",
+      "dateFieldFormat",
+      "id",
+      "locale",
+      "timezone"
+    ],
     "Issue": [
       "$type",
       "attachments",
@@ -499,6 +506,14 @@
       "textPreview",
       "type",
       "updated"
+    ],
+    "LocaleDescriptor": [
+      "$type",
+      "community",
+      "id",
+      "language",
+      "locale",
+      "name"
     ],
     "ParsedCommand": [
       "$type",

@@ -145,6 +145,22 @@ func TestSkillRefresh(t *testing.T) {
 		}
 	})
 
+	t.Run("given copies synced to an older release, doctor reports them and rewrites nothing", func(t *testing.T) {
+		e, home := syncEnv(t, "0.5.4")
+		agents := filepath.Join(home, ".agents", "skills")
+		installAt(t, agents, "0.4.0")
+		saveRegistry(t, "0.4.0", agents)
+		before := registryBytes(t)
+
+		e.Run("doctor")
+		if v := copyVersion(t, filepath.Join(agents, "ytrack")); v != "0.4.0" {
+			t.Errorf("copy rewritten to %s", v)
+		}
+		if after := registryBytes(t); string(after) != string(before) {
+			t.Errorf("registry changed:\n%s\n->\n%s", before, after)
+		}
+	})
+
 	for name, c := range map[string]struct{ build, synced string }{
 		"a newer stamp":                          {"0.5.4", "0.6.0"},
 		"a development build":                    {"dev", "0.4.0"},
