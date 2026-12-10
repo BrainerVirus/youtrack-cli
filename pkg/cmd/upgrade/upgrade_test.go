@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -13,8 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sigstore/sigstore-go/pkg/root"
-
 	"github.com/BrainerVirus/youtrack-cli/internal/cmdtest"
 	"github.com/BrainerVirus/youtrack-cli/internal/update"
 	"github.com/BrainerVirus/youtrack-cli/internal/upgrade"
@@ -23,10 +22,13 @@ import (
 )
 
 type fixture struct {
-	env *cmdtest.Env
-	srv *upgradetest.Server
-	exe string
-	sig *upgradetest.Sigstore
+	// noVerifier runs the command as a build without the embedded
+	// ytrack-verify helper (a go install binary) would.
+	noVerifier bool
+	env        *cmdtest.Env
+	srv        *upgradetest.Server
+	exe        string
+	sig        *upgradetest.Sigstore
 	// runs lists the binaries run ("<content>: <args>"); version makes a
 	// binary's `version` fail when it returns an error.
 	runs    []string
@@ -56,15 +58,17 @@ func newFixture(t *testing.T, exeRel string, releases ...*upgradetest.Release) *
 func (fx *fixture) run(t *testing.T, args ...string) error {
 	t.Helper()
 	opts := &cmdupgrade.Options{
-		HTTP:        fx.srv.Client(),
-		APIURL:      fx.srv.URL,
-		TrustedRoot: func() (root.TrustedMaterial, error) { return fx.sig.VS, nil },
-		NoSCT:       true, // the virtual Sigstore issues certificates without SCTs
-		Executable:  func() (string, error) { return fx.exe, nil },
-		GOOS:        "linux",
-		GOARCH:      "amd64",
-		Sleep:       func(context.Context, time.Duration) error { return nil },
-		Run:         fx.runBinary,
+		HTTP:       fx.srv.Client(),
+		APIURL:     fx.srv.URL,
+		Verifier:   fx.sig.Verifier(), // the helper's check, in process, against the virtual Sigstore
+		Executable: func() (string, error) { return fx.exe, nil },
+		GOOS:       "linux",
+		GOARCH:     "amd64",
+		Sleep:      func(context.Context, time.Duration) error { return nil },
+		Run:        fx.runBinary,
+	}
+	if fx.noVerifier {
+		opts.Verifier = nil // what a source build has; tests are built without the helper
 	}
 	cmd := cmdupgrade.NewCmdUpgrade(fx.env.Factory, opts)
 	cmd.SetArgs(args)
@@ -165,6 +169,34 @@ func TestUpgrade(t *testing.T) {
 			}
 			if r := fx.srv.Requests(); len(r) != 0 {
 				t.Errorf("made requests %v", r)
+			}
+		})
+	}
+
+	for _, args := range [][]string{nil, {"--version", "v1.1.0"}} {
+		t.Run(fmt.Sprintf("given a build without the release verifier and %q, it prints go install and changes nothing", args), func(t *testing.T) {
+			if upgrade.HasVerifier() {
+				t.Skip("this test binary embeds the verifier")
+			}
+			fx := newFixture(t, "bin/ytrack", &upgradetest.Release{Version: "1.1.0"})
+			fx.noVerifier = true
+			if err := fx.run(t, args...); err != nil {
+				t.Fatal(err)
+			}
+			want := "go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest\n"
+			if args != nil {
+				want = "go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@v1.1.0\n"
+			}
+			if fx.env.Stdout.String() != want || !strings.Contains(fx.env.Stderr.String(), "cannot verify release signatures") {
+				t.Errorf("stdout = %q, stderr = %q", fx.env.Stdout, fx.env.Stderr)
+			}
+			if fx.binary(t) != oldBinary {
+				t.Error("binary changed")
+			}
+			for _, p := range fx.srv.Requests() {
+				if strings.HasPrefix(p, "/download/") {
+					t.Errorf("downloaded %s", p)
+				}
 			}
 		})
 	}
@@ -421,6 +453,20 @@ func TestUpgradeAuto(t *testing.T) {
 
 	t.Run("given a package manager owns the binary, it changes nothing and makes no request", func(t *testing.T) {
 		fx := newFixture(t, "opt/homebrew/Caskroom/ytrack/1.0.0/ytrack", &upgradetest.Release{Version: "1.1.0"})
+		if err := fx.run(t, "--auto"); err != nil {
+			t.Fatal(err)
+		}
+		if fx.binary(t) != oldBinary || len(fx.srv.Requests()) != 0 {
+			t.Errorf("binary = %q, requests = %v", fx.binary(t), fx.srv.Requests())
+		}
+	})
+
+	t.Run("given a build without the release verifier, it changes nothing and makes no request", func(t *testing.T) {
+		if upgrade.HasVerifier() {
+			t.Skip("this test binary embeds the verifier")
+		}
+		fx := newFixture(t, "bin/ytrack", &upgradetest.Release{Version: "1.1.0"})
+		fx.noVerifier = true
 		if err := fx.run(t, "--auto"); err != nil {
 			t.Fatal(err)
 		}

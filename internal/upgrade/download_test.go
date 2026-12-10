@@ -40,7 +40,7 @@ func newDownloadFixture(t *testing.T) *downloadFixture {
 	fx := &downloadFixture{rel: &upgradetest.Release{Version: "1.1.0"}}
 	fx.srv = upgradetest.NewServer(t, s, fx.rel)
 	fx.d = &upgrade.Downloader{
-		HTTP: fx.srv.Client(), Trust: s.Trust(), GOOS: "linux", GOARCH: "amd64",
+		HTTP: fx.srv.Client(), Verifier: s.Verifier(), GOOS: "linux", GOARCH: "amd64",
 		APIURL: fx.srv.URL,
 		Sleep: func(_ context.Context, d time.Duration) error {
 			fx.sleeps = append(fx.sleeps, d)
