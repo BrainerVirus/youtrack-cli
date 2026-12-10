@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -47,9 +48,10 @@ answers to its name, e.g. "Relates"; a directed type's name, e.g. "Depend",
 does not say which way the link goes and is refused. ` + "`ytrack issue link --list-types`" + `
 lists the link types with both phrases.
 
-The phrases are the link types' own, the same in every UI language, unlike
-the localized command language: ` + "`ytrack issue command A 'depends on B'`" + ` works
-only where YouTrack's command language is English.`
+The phrases are the link types' own, the same in every UI language. The
+phrase or type name YouTrack shows in the instance's language ("depende de"
+on a Spanish instance) is accepted too: ytrack links with the type's own
+phrase and says so on stderr, and refuses a phrase that names two links.`
 
 type options struct {
 	list      bool
@@ -201,13 +203,23 @@ func HostRef(refs []shared.Ref) shared.Ref {
 // ResolveType reads the instance's link types and returns the end --type
 // names; an unknown phrase or a directed type's name is a usage error that
 // lists the valid values.
-func ResolveType(ctx context.Context, c *transport.Client, phrase string) (adapter.LinkEnd, error) {
+// A phrase in the instance's language (localized) resolves to the end's own
+// phrase, which is noted on notes.
+func ResolveType(ctx context.Context, c *transport.Client, phrase string, notes io.Writer) (adapter.LinkEnd, error) {
 	types, err := adapter.ListLinkTypes(ctx, c)
 	if err != nil {
 		return adapter.LinkEnd{}, err
 	}
-	if end, ok := adapter.FindLinkEnd(types, phrase); ok {
-		return end, nil
+	m, ok := adapter.FindLinkEnd(types, phrase)
+	if ok {
+		if m.Alias {
+			fmt.Fprintf(notes, "note: using link phrase %q for %q (its name in the instance's language)\n", m.End.Phrase, strings.TrimSpace(phrase))
+		}
+		return m.End, nil
+	}
+	if len(m.Ambiguous) > 0 {
+		return adapter.LinkEnd{}, clierr.FlagErrorf("--type %q names more than one link: %s; ytrack does not guess, so give the phrase as `ytrack issue link --list-types` lists it",
+			phrase, strings.Join(m.Ambiguous, " and "))
 	}
 	var valid []string
 	for _, t := range types {
@@ -222,7 +234,7 @@ func ResolveType(ctx context.Context, c *transport.Client, phrase string) (adapt
 	}
 	list := "\nValid --type values: " + strings.Join(valid, ", ")
 	for _, t := range types {
-		if t.Directed && strings.EqualFold(t.Name, strings.TrimSpace(phrase)) {
+		if t.Directed && (strings.EqualFold(t.Name, strings.TrimSpace(phrase)) || (t.LocalizedName != "" && strings.EqualFold(t.LocalizedName, strings.TrimSpace(phrase)))) {
 			return adapter.LinkEnd{}, clierr.FlagErrorf("%q is a directed link type; --type needs the phrase that says which way the link goes, %q or %q%s",
 				phrase, t.TargetToSource, t.SourceToTarget, list)
 		}
@@ -283,7 +295,7 @@ func add(ctx context.Context, f *cmdutil.Factory, opts *options, refs []shared.R
 	if err != nil {
 		return err
 	}
-	end, err := ResolveType(ctx, client, opts.phrase)
+	end, err := ResolveType(ctx, client, opts.phrase, f.IOStreams.ErrOut)
 	if err != nil {
 		return err
 	}

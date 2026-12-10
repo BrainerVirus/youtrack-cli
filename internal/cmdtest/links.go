@@ -122,10 +122,15 @@ func (yt *FakeYouTrack) linkRoutes(mux *http.ServeMux) {
 func (yt *FakeYouTrack) linkTypes() []map[string]any {
 	yt.mu.Lock()
 	defer yt.mu.Unlock()
-	if yt.LinkTypes == nil {
-		return defaultLinkTypes
+	types := yt.LinkTypes
+	if types == nil {
+		types = defaultLinkTypes
 	}
-	return slices.Clone(yt.LinkTypes)
+	out := make([]map[string]any, len(types))
+	for i, t := range types {
+		out[i] = yt.localizeLinkType(t)
+	}
+	return out
 }
 
 type fakeLinkEnd struct {

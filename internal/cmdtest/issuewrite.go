@@ -140,7 +140,7 @@ func (yt *FakeYouTrack) issueWriteRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/projects/{id}/customFields", func(w http.ResponseWriter, r *http.Request) {
 		yt.mu.Lock()
 		fs, ok := yt.ProjectFields[r.PathValue("id")]
-		fs = slices.Clone(fs)
+		fs = yt.localizeDefs(slices.Clone(fs))
 		yt.mu.Unlock()
 		if yt.HideFieldSettings {
 			writeProjected(w, r, 200, []any{})
@@ -154,7 +154,7 @@ func (yt *FakeYouTrack) issueWriteRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/admin/projects/{id}/customFields/{field}", func(w http.ResponseWriter, r *http.Request) {
 		yt.mu.Lock()
-		fs := slices.Clone(yt.ProjectFields[r.PathValue("id")])
+		fs := yt.localizeDefs(slices.Clone(yt.ProjectFields[r.PathValue("id")]))
 		hidden := yt.HideFieldSettings
 		yt.mu.Unlock()
 		if hidden {
@@ -533,7 +533,7 @@ func (yt *FakeYouTrack) command(w http.ResponseWriter, r *http.Request, preview 
 		badRequest(w, "No issues")
 		return
 	}
-	parts := yt.parseCommand(query, yt.fieldDefs(issues[0]))
+	parts := yt.parseCommand(query, yt.localizeDefs(yt.fieldDefs(issues[0])))
 	commands := make([]any, len(parts))
 	failed := false
 	for i, p := range parts {
@@ -845,7 +845,7 @@ func (yt *FakeYouTrack) withFieldSettings(r *http.Request, is map[string]any) ma
 	}
 	yt.mu.Lock()
 	defer yt.mu.Unlock()
-	defs := yt.fieldDefs(is)
+	defs := yt.localizeDefs(yt.fieldDefs(is))
 	if len(defs) == 0 {
 		return is
 	}

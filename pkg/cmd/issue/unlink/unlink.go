@@ -64,7 +64,7 @@ func run(ctx context.Context, f *cmdutil.Factory, opts *options, refs []shared.R
 	if err != nil {
 		return err
 	}
-	end, err := link.ResolveType(ctx, client, opts.phrase)
+	end, err := link.ResolveType(ctx, client, opts.phrase, f.IOStreams.ErrOut)
 	if err != nil {
 		return err
 	}

@@ -125,7 +125,7 @@
       "issue": ["Issue"]
     },
     "IssueLink": {"id": [], "direction": [], "linkType": ["IssueLinkType"], "issues": ["Issue"]},
-    "IssueLinkType": {"id": [], "name": [], "sourceToTarget": [], "targetToSource": [], "directed": []},
+    "IssueLinkType": {"id": [], "name": [], "sourceToTarget": [], "targetToSource": [], "directed": [], "localizedName": [], "localizedSourceToTarget": [], "localizedTargetToSource": []},
     "DurationValue": {"minutes": [], "presentation": []},
     "WorkItemType": {"id": [], "name": []},
     "ProjectTimeTrackingSettings": {"enabled": [], "workItemTypes": ["WorkItemType"]},
@@ -141,10 +141,11 @@
       "value": ["BundleElement", "User", "UserGroup", "PeriodValue", "TextFieldValue"]
     },
     "ProjectCustomField": {"id": [], "field": ["CustomField"], "canBeEmpty": [], "bundle": ["Bundle"], "defaultValues": ["BundleElement", "User"]},
-    "CustomField": {"name": [], "fieldType": ["FieldType"]},
+    "CustomField": {"name": [], "localizedName": [], "fieldType": ["FieldType"]},
     "FieldType": {"id": []},
     "BundleElement": {"name": [], "archived": []},
-    "Bundle": {"values": ["BundleElement"], "aggregatedUsers": ["User"], "groups": ["UserGroup"]},
+    "LocalizableBundleElement": {"localizedName": []},
+    "Bundle": {"values": ["BundleElement", "LocalizableBundleElement"], "aggregatedUsers": ["User"], "groups": ["UserGroup"]},
     "CommandList": {"query": [], "caret": [], "comment": [], "silent": [], "issues": ["Issue"], "commands": ["ParsedCommand"], "suggestions": ["Suggestion"]},
     "ParsedCommand": {"description": [], "error": [], "delete": []},
     "UserGroup": {"name": []},
