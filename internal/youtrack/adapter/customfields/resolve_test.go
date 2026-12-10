@@ -51,7 +51,7 @@ func TestResolveField(t *testing.T) {
 }
 
 func TestEncodeResolvesValues(t *testing.T) {
-	sprint := definition(t, `{"canBeEmpty":true,"field":{"name":"nw-sx-iteration","fieldType":{"id":"version[*]"}},"bundle":{"values":[
+	sprint := definition(t, `{"canBeEmpty":true,"field":{"name":"Iteration","fieldType":{"id":"version[*]"}},"bundle":{"values":[
 		{"name":"Nov 16 – 29, 2026"},{"name":"Nov 30 – Dec 13, 2026"},{"name":"Backlog"},{"name":"Old sprint","archived":true}]}}`)
 	prio := definition(t, `{"field":{"name":"Priority","fieldType":{"id":"enum[1]"}},"bundle":{"values":[{"name":"Major"},{"name":"Critical"},{"name":"Minor"}]}}`)
 	releases := definition(t, `{"canBeEmpty":true,"field":{"name":"Fix versions","fieldType":{"id":"version[*]"}},"bundle":{"values":[
@@ -64,10 +64,10 @@ func TestEncodeResolvesValues(t *testing.T) {
 	}
 
 	accepted := []struct{ name, raw, want, note string }{
-		{"given the cited sprint without its year, it writes the one sprint it begins", "Nov 30 – Dec 13", `[{"name":"Nov 30 – Dec 13, 2026"}]`, `using "Nov 30 – Dec 13, 2026" for "Nov 30 – Dec 13" in field "nw-sx-iteration"`},
-		{"given a hyphen for the dash and a doubled space, it writes the sprint", "Nov 30 -  Dec 13, 2026", `[{"name":"Nov 30 – Dec 13, 2026"}]`, `using "Nov 30 – Dec 13, 2026" for "Nov 30 -  Dec 13, 2026" in field "nw-sx-iteration"`},
+		{"given the cited sprint without its year, it writes the one sprint it begins", "Nov 30 – Dec 13", `[{"name":"Nov 30 – Dec 13, 2026"}]`, `using "Nov 30 – Dec 13, 2026" for "Nov 30 – Dec 13" in field "Iteration"`},
+		{"given a hyphen for the dash and a doubled space, it writes the sprint", "Nov 30 -  Dec 13, 2026", `[{"name":"Nov 30 – Dec 13, 2026"}]`, `using "Nov 30 – Dec 13, 2026" for "Nov 30 -  Dec 13, 2026" in field "Iteration"`},
 		{"given an exact value, it adds no note", "Backlog", `[{"name":"Backlog"}]`, ""},
-		{"given a list mixing a hyphenated value and another, it splits between them", "Nov 30 - Dec 13, 2026,backlog", `[{"name":"Nov 30 – Dec 13, 2026"},{"name":"Backlog"}]`, `using "Nov 30 – Dec 13, 2026" for "Nov 30 - Dec 13, 2026" in field "nw-sx-iteration"`},
+		{"given a list mixing a hyphenated value and another, it splits between them", "Nov 30 - Dec 13, 2026,backlog", `[{"name":"Nov 30 – Dec 13, 2026"},{"name":"Backlog"}]`, `using "Nov 30 – Dec 13, 2026" for "Nov 30 - Dec 13, 2026" in field "Iteration"`},
 	}
 	sprints := definition(t, `{"canBeEmpty":true,"field":{"name":"Sprint","fieldType":{"id":"version[*]"}},"bundle":{"values":[
 		{"name":"Sprint 1, 2026"},{"name":"Sprint 1, 2025","archived":true}]}}`)
@@ -102,10 +102,10 @@ func TestEncodeResolvesValues(t *testing.T) {
 		want string
 	}{
 		{"given a prefix two sprints share, it never guesses", sprint, "Nov", `"Nov" matches more than one value; did you mean "Nov 16 – 29, 2026" or "Nov 30 – Dec 13, 2026"?`},
-		{"given a prefix that stops inside a word, it only suggests", sprint, "Nov 3", `invalid value "Nov 3" for field "nw-sx-iteration"; did you mean "Nov 30 – Dec 13, 2026"? valid values:`},
+		{"given a prefix that stops inside a word, it only suggests", sprint, "Nov 3", `invalid value "Nov 3" for field "Iteration"; did you mean "Nov 30 – Dec 13, 2026"? valid values:`},
 		{"given a partial word, it only suggests", prio, "crit", `invalid value "crit" for field "Priority"; did you mean "Critical"? valid values:`},
 		{"given a value one edit away, it only suggests", prio, "Majr", `did you mean "Major"?`},
-		{"given an archived value, it says so instead of matching a prefix", sprint, "old sprint", `invalid value "old sprint" for field "nw-sx-iteration": it is archived`},
+		{"given an archived value, it says so instead of matching a prefix", sprint, "old sprint", `invalid value "old sprint" for field "Iteration": it is archived`},
 		{"given an archived value with a comma, it keeps it whole and says it is archived", sprints, "Sprint 1, 2025", `invalid value "Sprint 1, 2025" for field "Sprint": it is archived`},
 		{"given a prefix of an active and an archived value, it never picks the active one", sprints, "Sprint 1", `"Sprint 1" matches more than one value ("Sprint 1, 2025" is archived); did you mean "Sprint 1, 2026" or "Sprint 1, 2025"?`},
 		{"given a version the bundle lacks, it never writes a longer one past a dot", releases, "2.1", `invalid value "2.1" for field "Fix versions"; did you mean "2.1.5"?`},

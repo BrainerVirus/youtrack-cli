@@ -12,7 +12,7 @@ import (
 // sprintField is a multi-value version field named like the cited sessions'
 // iteration field, with two sprints that share the prefix "Nov".
 const sprintField = `{"$type": "VersionProjectCustomField", "id": "93-30", "canBeEmpty": true, "issueType": "MultiVersionIssueCustomField",
- "field": {"$type": "CustomField", "id": "58-30", "name": "nw-sx-iteration", "fieldType": {"$type": "FieldType", "id": "version[*]"}},
+ "field": {"$type": "CustomField", "id": "58-30", "name": "Iteration", "fieldType": {"$type": "FieldType", "id": "version[*]"}},
  "bundle": {"$type": "VersionBundle", "id": "68-30", "values": [
    {"$type": "VersionBundleElement", "id": "71-31", "name": "Nov 16 – 29, 2026", "archived": false},
    {"$type": "VersionBundleElement", "id": "71-32", "name": "Nov 30 – Dec 13, 2026", "archived": false},
@@ -68,12 +68,12 @@ func TestFieldValueResolution(t *testing.T) {
 	t.Run("given a sprint without its year, it writes the one sprint that starts so and notes it", func(t *testing.T) {
 		env, yt := writable(t)
 		addNSRField(t, yt, sprintField)
-		mustRun(t, env, "issue", "create", "-p", "NSR", "-s", "x", "--field", "nw-sx-iteration=Nov 30 – Dec 13")
+		mustRun(t, env, "issue", "create", "-p", "NSR", "-s", "x", "--field", "Iteration=Nov 30 – Dec 13")
 		want := []any{map[string]any{"name": "Nov 30 – Dec 13, 2026"}}
-		if got := sentField(t, yt, "nw-sx-iteration")["value"]; !reflect.DeepEqual(got, want) {
+		if got := sentField(t, yt, "Iteration")["value"]; !reflect.DeepEqual(got, want) {
 			t.Errorf("value = %v", got)
 		}
-		if !strings.Contains(env.Stderr.String(), `using "Nov 30 – Dec 13, 2026" for "Nov 30 – Dec 13" in field "nw-sx-iteration"`) {
+		if !strings.Contains(env.Stderr.String(), `using "Nov 30 – Dec 13, 2026" for "Nov 30 – Dec 13" in field "Iteration"`) {
 			t.Errorf("stderr = %q", env.Stderr)
 		}
 	})
@@ -81,9 +81,9 @@ func TestFieldValueResolution(t *testing.T) {
 	t.Run("given a sprint typed with a hyphen for the dash, it writes the sprint", func(t *testing.T) {
 		env, yt := writable(t)
 		addNSRField(t, yt, sprintField)
-		mustRun(t, env, "issue", "create", "-p", "NSR", "-s", "x", "--field", "nw-sx-iteration=nov 30 - dec 13, 2026")
+		mustRun(t, env, "issue", "create", "-p", "NSR", "-s", "x", "--field", "Iteration=nov 30 - dec 13, 2026")
 		want := []any{map[string]any{"name": "Nov 30 – Dec 13, 2026"}}
-		if got := sentField(t, yt, "nw-sx-iteration")["value"]; !reflect.DeepEqual(got, want) {
+		if got := sentField(t, yt, "Iteration")["value"]; !reflect.DeepEqual(got, want) {
 			t.Errorf("value = %v", got)
 		}
 	})
@@ -91,7 +91,7 @@ func TestFieldValueResolution(t *testing.T) {
 	t.Run("given a prefix two sprints share, it never guesses: it lists both and creates nothing", func(t *testing.T) {
 		env, yt := writable(t)
 		addNSRField(t, yt, sprintField)
-		if code := env.Run("issue", "create", "-p", "NSR", "-s", "x", "--field", "nw-sx-iteration=Nov"); code != 1 {
+		if code := env.Run("issue", "create", "-p", "NSR", "-s", "x", "--field", "Iteration=Nov"); code != 1 {
 			t.Fatalf("exit %d", code)
 		}
 		if want := `"Nov" matches more than one value; did you mean "Nov 16 – 29, 2026" or "Nov 30 – Dec 13, 2026"?`; !strings.Contains(env.Stderr.String(), want) {
