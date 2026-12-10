@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lint:
+  lint-workflows:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

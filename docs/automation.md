@@ -131,7 +131,10 @@ Issues and labels use the workflow's own token where it is enough.
    `test (ubuntu-latest)`, `test (macos-latest)` and `test (windows-latest)`
    required, no force pushes or deletion, and Repository admin as the only
    bypass. Without required checks auto-merge would merge at once instead of
-   waiting for CI.
+   waiting for CI. The `Workflows` job `lint-workflows` (actionlint and
+   zizmor) stays optional: it runs only when `.github/` changes, so requiring
+   it would block every other PR. Job names are unique across workflows, so
+   each required context names one job.
 
 `CI` skips changes only to `docs/YT_CLI_SPEC.md`, `AGENTS.md`, `LICENSE` or
 `NOTICE`, so a PR that touches only those never gets the required checks: an
