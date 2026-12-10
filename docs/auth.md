@@ -94,7 +94,14 @@ key, and recheck the picked host before acting on a cached "it lacks the
 project". When two or more other hosts have the project, the not-found error
 ends with `try --host <a> or --host <b>`; no other error suggests a host. A
 host whose `auth paths` tie it to other folders is never probed, switched to
-or named. `--host`, `YTRACK_HOST`, an issue URL and `YTRACK_TOKEN` turn the
+or named. When such a host exists and no host in play has the project, the
+not-found says how to pick one without naming it:
+
+```text
+ytrack: issue APP-1 not found on sandbox.youtrack.cloud (or you cannot see it); sandbox.youtrack.cloud chosen as the default host; to use another logged-in host, pass --host <host>, or tie this folder to it with `ytrack auth paths add '<dir>/**' --host <host>`
+```
+
+`--host`, `YTRACK_HOST`, an issue URL and `YTRACK_TOKEN` turn the
 switch off. With more than one logged-in host, HTTP errors name the host that
 answered and why it was chosen.
 

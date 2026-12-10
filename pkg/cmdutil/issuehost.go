@@ -39,8 +39,10 @@ func IssueProject(id string) string {
 // config.ProjectCacheTTL) and a single rerun. When the picked host lacks the
 // project and two or more other hosts have it, the 404 ends with
 // "; try --host <a> or --host <b>". Hosts whose `auth paths` fence them to
-// other folders take no part: they are never probed, switched to or named.
-// No other error ever suggests a host.
+// other folders take no part: they are never probed, switched to or named;
+// when one exists and no host in play has the project, the 404 ends with
+// pickHint, which says how to pick a host without naming one. No other error
+// ever suggests a host.
 func (f *Factory) WithIssueHost(ctx context.Context, id string, run func() error) error {
 	return f.withIssueHost(ctx, id, false, run)
 }
@@ -68,11 +70,19 @@ func (f *Factory) withIssueHost(ctx context.Context, id string, write bool, run 
 	}
 	// A host fenced to other folders by `auth paths` is never probed,
 	// switched to or named.
-	others := f.suggestable(cfg, otherHosts(cfg, host.Key))
-	if len(others) == 0 {
-		return run()
-	}
+	all := otherHosts(cfg, host.Key)
+	others := f.suggestable(cfg, all)
+	fenced := len(others) < len(all)
 	probe := projectProbe{f: f, cfg: cfg, project: project, cache: f.projectCache()}
+	if len(others) == 0 {
+		err := run()
+		if fenced && isNotFound(err) {
+			if has, known, _ := probe.has(ctx, host.Key, true, false); known && !has {
+				return withPickHint(err)
+			}
+		}
+		return err
+	}
 	if owner, ok := probe.owner(ctx, host, others, write, write); ok {
 		f.useKeyHost(owner, project, host, res)
 		return run()
@@ -82,6 +92,9 @@ func (f *Factory) withIssueHost(ctx context.Context, id string, write bool, run 
 		return err
 	}
 	owners, ok := probe.owners(ctx, host, others, true)
+	if ok && len(owners) == 0 && fenced {
+		return withPickHint(err)
+	}
 	if !ok || len(owners) == 0 {
 		return err
 	}
@@ -119,6 +132,16 @@ func withTryHosts(err error, hosts []string) error {
 		tries[i] = "--host " + h
 	}
 	return &tryHostsError{err: err, suffix: "; try " + strings.Join(tries, " or ")}
+}
+
+// pickHint ends a not-found when the picked host lacks the key's project and
+// a logged-in host that might own it is fenced to other folders by `auth
+// paths`: it says how to pick another host without naming the fenced one.
+const pickHint = "; to use another logged-in host, pass --host <host>, or tie this folder to it with `ytrack auth paths add '<dir>/**' --host <host>`"
+
+// withPickHint appends pickHint to err's message, keeping err underneath.
+func withPickHint(err error) error {
+	return &tryHostsError{err: err, suffix: pickHint}
 }
 
 type tryHostsError struct {
