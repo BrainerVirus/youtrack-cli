@@ -6,6 +6,8 @@
 [![Go](https://img.shields.io/github/go-mod/go-version/BrainerVirus/youtrack-cli)](go.mod)
 [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
+<p align="center"><img src="docs/img/banner.svg" alt="ytrack, YouTrack from your terminal for people and coding agents: a departure board of commands, the host each goes to and its status" width="100%"></p>
+
 An unofficial command-line interface for JetBrains YouTrack (Cloud and
 Server), in the style of `gh` and `glab`. Not affiliated with or endorsed by
 JetBrains.
@@ -14,6 +16,10 @@ It reads, searches, creates and edits issues, comments with attachments,
 links issues, applies YouTrack commands, tracks time, calls the raw REST API,
 and ships an [agent skill](#agent-skill) that teaches coding agents to do the
 same. It keeps itself up to date with signed releases.
+
+[How it works](https://brainervirus.github.io/youtrack-cli/): an animated,
+illustrated tour of which host answers, how `--field` resolves, retries,
+signed upgrades and the agent skill ([source](docs/how-it-works.html)).
 
 ## Install
 
@@ -52,6 +58,8 @@ a command line. Scripted:
 
 Several instances? Tie each to your folders with `ytrack auth paths`; see
 [docs/auth.md](docs/auth.md).
+
+<p align="center"><img src="docs/img/hosts.svg" alt="A command run in ~/oss/acme/app goes to acme.youtrack.cloud, whose auth paths match that folder; work.youtrack.cloud is the default host; sandbox.youtrack.cloud, tied to other folders, is never contacted" width="100%"></p>
 
 ## Five-minute tour
 
@@ -149,6 +157,7 @@ See [docs/troubleshooting.md](docs/troubleshooting.md).
 | Install, verify, upgrade, background upgrade | [docs/install.md](docs/install.md) |
 | Agent skill | [docs/agent-skill.md](docs/agent-skill.md) |
 | Troubleshooting (`ytrack doctor`, `ytrack feedback`) | [docs/troubleshooting.md](docs/troubleshooting.md) |
+| How it works, an illustrated tour | [brainervirus.github.io/youtrack-cli](https://brainervirus.github.io/youtrack-cli/) ([source](docs/how-it-works.html)) |
 
 Exit codes: 0 success, 1 failure (including usage errors), 2 cancelled,
 4 authentication required.

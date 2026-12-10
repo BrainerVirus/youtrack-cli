@@ -69,6 +69,8 @@ and picks neither. A narrower path that also matches still wins.
 
 ## Which host a command uses
 
+<p align="center"><img src="img/hosts.svg" alt="A command run in ~/oss/acme/app goes to acme.youtrack.cloud, whose auth paths match that folder; work.youtrack.cloud is the default host; sandbox.youtrack.cloud, tied to other folders, is never contacted" width="100%"></p>
+
 1. `--host`;
 2. the host of an issue URL argument (an issue URL on another host than
    `--host` or `YTRACK_HOST` is an error, and so is one on a logged-in host
