@@ -188,6 +188,29 @@ func TestFieldValueResolution(t *testing.T) {
 		}
 	})
 
+	t.Run("given a full name with a comma whose pieces are also logins, it refuses instead of writing two users", func(t *testing.T) {
+		env, yt := writable(t)
+		pluralAssignees(t, yt)
+		for _, d := range yt.ProjectFields["0-12"] {
+			if d["field"].(map[string]any)["name"] == "Assignees" {
+				b := d["bundle"].(map[string]any)
+				b["aggregatedUsers"] = append(b["aggregatedUsers"].([]any),
+					map[string]any{"$type": "User", "id": "1-10", "login": "dzed", "fullName": "Doe, Zed"},
+					map[string]any{"$type": "User", "id": "1-11", "login": "doe", "fullName": "Dana Doe"},
+					map[string]any{"$type": "User", "id": "1-12", "login": "zed", "fullName": "Zed Zee"})
+			}
+		}
+		if code := env.Run("issue", "create", "-p", "NSR", "-s", "x", "--field", "Assignees=Doe, Zed"); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		if want := `"Doe, Zed" is a full name and also a list of logins`; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+		if len(requests(yt, "POST", "/api/issues")) != 0 {
+			t.Error("it created an issue")
+		}
+	})
+
 	t.Run("given a full name two users share, it lists their logins and creates nothing", func(t *testing.T) {
 		env, yt := writable(t)
 		pluralAssignees(t, yt)

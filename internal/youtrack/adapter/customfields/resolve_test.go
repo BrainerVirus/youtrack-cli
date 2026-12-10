@@ -160,6 +160,26 @@ func TestEncodeResolvesUsers(t *testing.T) {
 			t.Errorf("err = %v", err)
 		}
 	})
+	t.Run("given a full name with a comma, it keeps it one user", func(t *testing.T) {
+		d := definition(t, `{"canBeEmpty":true,"field":{"name":"Assignees","fieldType":{"id":"user[*]"}}}`)
+		d.SetUsers([]User{{Login: "dzed", FullName: "Doe, Zed"}, {Login: "akim", FullName: "Alex Kim"}})
+		w, err := d.Encode("Doe, Zed, akim", EncodeOptions{})
+		if b, _ := json.Marshal(w.Field["value"]); err != nil || string(b) != `[{"login":"dzed"},{"login":"akim"}]` {
+			t.Errorf("got %s, %v", b, err)
+		}
+	})
+	t.Run("given a full name with a comma whose pieces are also logins, it never guesses", func(t *testing.T) {
+		d := definition(t, `{"canBeEmpty":true,"field":{"name":"Assignees","fieldType":{"id":"user[*]"}}}`)
+		d.SetUsers([]User{{Login: "dzed", FullName: "Doe, Zed"}, {Login: "doe"}, {Login: "zed"}})
+		_, err := d.Encode("Doe, Zed", EncodeOptions{})
+		if want := `invalid value "Doe, Zed" for field "Assignees": "Doe, Zed" is a full name and also a list of logins; write logins, or the comma in the name as \,; did you mean "dzed", "doe" or "zed"?`; err == nil || err.Error() != want {
+			t.Errorf("err = %v", err)
+		}
+		w, err := d.Encode(`Doe\, Zed`, EncodeOptions{})
+		if b, _ := json.Marshal(w.Field["value"]); err != nil || string(b) != `[{"login":"dzed"}]` {
+			t.Errorf("escaped: got %s, %v", b, err)
+		}
+	})
 	t.Run("given part of a name, it suggests logins only", func(t *testing.T) {
 		if _, _, err := encode("Jane"); err != nil {
 			t.Fatalf("jane is a login: %v", err)

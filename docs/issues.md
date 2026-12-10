@@ -129,7 +129,9 @@ to add or remove one value, use `issue command` with `add` or `remove`.
 Commas that are part of an element name need nothing special: adjacent
 pieces that together name one of the field's values stay one value, so
 `--field 'Iteration=Nov 16 – 29, 2026,Nov 30 – Dec 13, 2026'` sets two
-sprints. Where ytrack cannot read the field's values, write a comma inside a
+sprints. A user's full name or e-mail with a comma (`Doe, Zed`) stays one
+user too, unless each piece is also a login (`doe` and `zed`): then nothing
+is sent, and `Doe\, Zed` names the user. Where ytrack cannot read the field's values, write a comma inside a
 value as `\,`: `--field 'Iteration=Nov 30 – Dec 13\, 2026'`.
 Names and values are matched in steps, and the first step with a match
 decides: exactly, then ignoring case, then loosely. Loosely means, for a

@@ -309,7 +309,10 @@ func (d Definition) Encode(raw string, opts EncodeOptions) (Write, error) {
 	}
 	parts := []string{raw}
 	if d.Multi {
-		parts = d.splitList(raw)
+		var err error
+		if parts, err = d.splitList(raw); err != nil {
+			return Write{}, err
+		}
 	}
 	values := make([]any, 0, len(parts))
 	for _, p := range parts {
@@ -332,9 +335,9 @@ func (d Definition) Encode(raw string, opts EncodeOptions) (Write, error) {
 
 // splitList splits a multi-value list on commas. `\,` is a comma inside a
 // value, and adjacent pieces that together name one of the field's values
-// (a version such as "Nov 30 – Dec 13, 2026") stay one value, the longest
-// such run first.
-func (d Definition) splitList(s string) []string {
+// (a version such as "Nov 30 – Dec 13, 2026", or a user's full name such as
+// "Doe, Zed") stay one value, the longest such run first.
+func (d Definition) splitList(s string) ([]string, error) {
 	var segs []string
 	var cur strings.Builder
 	for i := 0; i < len(s); i++ {
@@ -359,21 +362,52 @@ func (d Definition) splitList(s string) []string {
 				break
 			}
 		}
-		if p := strings.TrimSpace(strings.Join(segs[i:i+n], ",")); p != "" {
+		p := strings.TrimSpace(strings.Join(segs[i:i+n], ","))
+		if n > 1 {
+			if err := d.loginsToo(p, segs[i:i+n]); err != nil {
+				return nil, err
+			}
+		}
+		if p != "" {
 			out = append(out, p)
 		}
 		i += n
 	}
-	return out
+	return out, nil
 }
 
 // names reports whether v names one of the field's bundle values, archived
-// ones included (so they are refused whole, as archived), or groups,
-// ignoring case, dash variants and repeated spaces.
+// ones included (so they are refused whole, as archived), groups, or users'
+// full names or e-mail addresses, ignoring case, dash variants and repeated
+// spaces.
 func (d Definition) names(v string) bool {
 	key := valueKeyOf(v)
-	match := func(name string) bool { return valueKeyOf(name) == key }
-	return slices.ContainsFunc(d.Values, match) || slices.ContainsFunc(d.Archived, match) || slices.ContainsFunc(d.Groups, match)
+	match := func(name string) bool { return name != "" && valueKeyOf(name) == key }
+	return slices.ContainsFunc(d.Values, match) || slices.ContainsFunc(d.Archived, match) || slices.ContainsFunc(d.Groups, match) ||
+		slices.ContainsFunc(d.Users, func(u User) bool { return match(u.FullName) || match(u.Email) })
+}
+
+// loginsToo refuses run, pieces of a user list rejoined as one full name or
+// e-mail, when every piece is also a login: the list could mean either.
+func (d Definition) loginsToo(run string, pieces []string) error {
+	if d.Kind != KindUser {
+		return nil
+	}
+	var cands []string
+	for _, u := range d.Users {
+		if valueKeyOf(u.FullName) == valueKeyOf(run) || (u.Email != "" && strings.EqualFold(u.Email, run)) {
+			cands = append(cands, u.Login)
+		}
+	}
+	for _, p := range pieces {
+		i := slices.IndexFunc(d.Users, func(u User) bool { return strings.EqualFold(u.Login, strings.TrimSpace(p)) })
+		if i < 0 {
+			return nil
+		}
+		cands = append(cands, d.Users[i].Login)
+	}
+	return &ValueError{Field: d.Name, Value: run, Ambiguous: true, Suggest: cands,
+		Hint: fmt.Sprintf(`%q is a full name and also a list of logins; write logins, or the comma in the name as \,`, run)}
 }
 
 // note tells opts.Note that typed was written as used.
