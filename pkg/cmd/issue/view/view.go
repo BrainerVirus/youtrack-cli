@@ -207,7 +207,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 			return shared.NotFound(err, id, host)
 		}
 		out := shared.Issue{Issue: issue, Host: host}
-		if wantComments && !(opts.limitGiven && opts.commentsLimit == 0) {
+		if wantComments && (!opts.limitGiven || opts.commentsLimit > 0) {
 			skip, limit := 0, 0
 			if opts.limitGiven {
 				skip, limit = max(0, issue.CommentsCount-opts.commentsLimit), opts.commentsLimit
