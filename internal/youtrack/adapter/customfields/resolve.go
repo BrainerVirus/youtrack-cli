@@ -17,7 +17,8 @@ import (
 //  3. for field names, ignoring separators (space, -, _, .) and a plural
 //     "s", "es" or "ies" ending; for values, ignoring dash variants (– — -)
 //     and repeated spaces, then as a whole-word prefix ("Nov 30 – Dec 13"
-//     of "Nov 30 – Dec 13, 2026", never "Nov 1" of "Nov 16"); for users,
+//     of "Nov 30 – Dec 13, 2026", never "Nov 1" of "Nov 16" nor "2.1" of
+//     "2.1.5"; see wordPrefix); for users,
 //     an e-mail address, then a full name.
 //
 // A step with one match resolves the text; steps 1 and 2 silently, step 3
@@ -137,17 +138,23 @@ func valueKeyOf(s string) string {
 }
 
 // wordPrefix reports whether p is a prefix of s that ends at a word
-// boundary of s.
+// boundary of s: s continues with a space, a comma or a dash, and past any
+// spaces with a letter, a digit, a comma or a dash. So "In" is a prefix of
+// "In Progress" and "Sprint 1" of "Sprint 1, 2026", but "2.1" is not one of
+// "2.1.5", "Release 1" of "Release 1/hotfix", nor "Fixed" of "Fixed (QA)":
+// those name a different value, not a longer name of the same one.
 func wordPrefix(s, p string) bool {
 	if p == "" || len(p) >= len(s) || !strings.HasPrefix(s, p) {
 		return false
 	}
-	last, _ := utf8.DecodeLastRuneInString(p)
-	next, _ := utf8.DecodeRuneInString(s[len(p):])
-	return !isWordRune(last) || !isWordRune(next)
+	rest := s[len(p):]
+	next, _ := utf8.DecodeRuneInString(rest)
+	if !unicode.IsSpace(next) && next != ',' && !isDash(next) {
+		return false
+	}
+	next, _ = utf8.DecodeRuneInString(strings.TrimLeftFunc(rest, unicode.IsSpace))
+	return unicode.IsLetter(next) || unicode.IsDigit(next) || next == ',' || isDash(next)
 }
-
-func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // pickValue finds v among names by the value rules. It returns the name,
 // whether a note is due, and, when nothing or several match, the candidates

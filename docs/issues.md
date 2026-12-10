@@ -136,8 +136,13 @@ decides: exactly, then ignoring case, then loosely. Loosely means, for a
 field name, ignoring separators and a plural ending (`Assignee` for the
 field `Assignees`, `due_date` for `Due Date`); for a value, ignoring dash
 variants and repeated spaces (`Nov 30 - Dec 13, 2026`), then a prefix that
-ends at a word boundary (`Nov 30 – Dec 13` for `Nov 30 – Dec 13, 2026`, but
-never `Nov 1` for `Nov 16 – 29, 2026`); for a user, an e-mail address, then a
+ends at a word boundary: the value must go on with a space, a comma or a
+dash, and past any spaces with a letter, a digit, a comma or a dash
+(`Nov 30 – Dec 13` for `Nov 30 – Dec 13, 2026`, `In` for `In Progress`). A
+dot, a slash, a bracket or any other character is no boundary, so `Nov 1` is
+never `Nov 16 – 29, 2026`, `2.1` never `2.1.5`, `Release 1` never
+`Release 1/hotfix` and `Fixed` never `Fixed (QA)`: those are only suggested.
+For a user, loosely means an e-mail address, then a
 full name. A loose match is used only when it is the only one, and a line on
 stderr says so (`note: using field "Assignees" for "Assignee"`); `--json`
 output is unchanged. When a step matches more than one, nothing is sent and

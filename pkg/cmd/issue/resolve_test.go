@@ -102,6 +102,22 @@ func TestFieldValueResolution(t *testing.T) {
 		}
 	})
 
+	t.Run("given a version the bundle lacks, it suggests a longer one past a dot instead of writing it", func(t *testing.T) {
+		env, yt := writable(t)
+		addNSRField(t, yt, `{"$type": "VersionProjectCustomField", "id": "93-41", "canBeEmpty": true, "issueType": "SingleVersionIssueCustomField",
+			"field": {"$type": "CustomField", "id": "58-41", "name": "Release", "fieldType": {"$type": "FieldType", "id": "version[1]"}},
+			"bundle": {"$type": "VersionBundle", "id": "68-41", "values": [{"$type": "VersionBundleElement", "id": "71-41", "name": "2.1.5", "archived": false}]}}`)
+		if code := env.Run("issue", "create", "-p", "NSR", "-s", "x", "--field", "Release=2.1"); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		if want := `invalid value "2.1" for field "Release"; did you mean "2.1.5"?`; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+		if len(requests(yt, "POST", "/api/issues")) != 0 {
+			t.Error("it created an issue")
+		}
+	})
+
 	t.Run("given a value that is only part of a word, it suggests the value instead of writing it", func(t *testing.T) {
 		env, yt := writable(t)
 		if code := env.Run("issue", "create", "-p", "NSR", "-s", "x", "--field", "Priority=Crit"); code != 1 {

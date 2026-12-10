@@ -54,6 +54,8 @@ func TestEncodeResolvesValues(t *testing.T) {
 	sprint := definition(t, `{"canBeEmpty":true,"field":{"name":"nw-sx-iteration","fieldType":{"id":"version[*]"}},"bundle":{"values":[
 		{"name":"Nov 16 – 29, 2026"},{"name":"Nov 30 – Dec 13, 2026"},{"name":"Backlog"},{"name":"Old sprint","archived":true}]}}`)
 	prio := definition(t, `{"field":{"name":"Priority","fieldType":{"id":"enum[1]"}},"bundle":{"values":[{"name":"Major"},{"name":"Critical"},{"name":"Minor"}]}}`)
+	releases := definition(t, `{"canBeEmpty":true,"field":{"name":"Fix versions","fieldType":{"id":"version[*]"}},"bundle":{"values":[
+		{"name":"2.1.5"},{"name":"Fixed (QA)"},{"name":"Release 1/hotfix"},{"name":"In Progress"},{"name":"Sprint 1, 2026"}]}}`)
 	encode := func(d Definition, raw string) (string, []string, error) {
 		var notes []string
 		w, err := d.Encode(raw, EncodeOptions{Note: func(s string) { notes = append(notes, s) }})
@@ -67,6 +69,13 @@ func TestEncodeResolvesValues(t *testing.T) {
 		{"given an exact value, it adds no note", "Backlog", `[{"name":"Backlog"}]`, ""},
 		{"given a list mixing a hyphenated value and another, it splits between them", "Nov 30 - Dec 13, 2026,backlog", `[{"name":"Nov 30 – Dec 13, 2026"},{"name":"Backlog"}]`, `using "Nov 30 – Dec 13, 2026" for "Nov 30 - Dec 13, 2026" in field "nw-sx-iteration"`},
 	}
+	t.Run("given a prefix the value continues with a space or a comma, it writes the one value", func(t *testing.T) {
+		for raw, want := range map[string]string{"In": `[{"name":"In Progress"}]`, "Sprint 1": `[{"name":"Sprint 1, 2026"}]`} {
+			if got, notes, err := encode(releases, raw); err != nil || got != want || len(notes) != 1 {
+				t.Errorf("%s: got %s, notes %q, %v", raw, got, notes, err)
+			}
+		}
+	})
 	for _, tt := range accepted {
 		t.Run(tt.name, func(t *testing.T) {
 			got, notes, err := encode(sprint, tt.raw)
@@ -90,6 +99,9 @@ func TestEncodeResolvesValues(t *testing.T) {
 		{"given a partial word, it only suggests", prio, "crit", `invalid value "crit" for field "Priority"; did you mean "Critical"? valid values:`},
 		{"given a value one edit away, it only suggests", prio, "Majr", `did you mean "Major"?`},
 		{"given an archived value, it says so instead of matching a prefix", sprint, "old sprint", `invalid value "old sprint" for field "nw-sx-iteration": it is archived`},
+		{"given a version the bundle lacks, it never writes a longer one past a dot", releases, "2.1", `invalid value "2.1" for field "Fix versions"; did you mean "2.1.5"?`},
+		{"given a release the bundle lacks, it never writes one past a slash", releases, "Release 1", `invalid value "Release 1" for field "Fix versions"; did you mean "Release 1/hotfix"?`},
+		{"given a value the bundle lacks, it never writes one with a bracketed qualifier", releases, "Fixed", `invalid value "Fixed" for field "Fix versions"; did you mean "Fixed (QA)"?`},
 	}
 	for _, tt := range refused {
 		t.Run(tt.name, func(t *testing.T) {
