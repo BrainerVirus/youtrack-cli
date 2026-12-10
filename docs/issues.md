@@ -129,27 +129,36 @@ to add or remove one value, use `issue command` with `add` or `remove`.
 Commas that are part of an element name need nothing special: adjacent
 pieces that together name one of the field's values stay one value, so
 `--field 'Iteration=Nov 16 – 29, 2026,Nov 30 – Dec 13, 2026'` sets two
-sprints. A user's full name or e-mail with a comma (`Doe, Zed`) stays one
-user too, unless each piece is also a login (`doe` and `zed`): then nothing
-is sent, and `Doe\, Zed` names the user. Where ytrack cannot read the field's values, write a comma inside a
+sprints. A user's full name or e-mail with a comma (`Doe, Zed`, or `Doe,Zed`
+without the space) stays one user too, unless each piece is also a login
+(`doe` and `zed`): then nothing is sent, and `Doe\, Zed` names the user.
+Where ytrack cannot read the field's values, write a comma inside a
 value as `\,`: `--field 'Iteration=Nov 30 – Dec 13\, 2026'`.
 Names and values are matched in steps, and the first step with a match
 decides: exactly, then ignoring case, then loosely. Loosely means, for a
 field name, ignoring separators and a plural ending (`Assignee` for the
 field `Assignees`, `due_date` for `Due Date`); for a value, ignoring dash
-variants and repeated spaces (`Nov 30 - Dec 13, 2026`), then a prefix that
-ends at a word boundary: the value must go on with a space, a comma or a
-dash, and past any spaces with a letter, a digit, a comma or a dash
-(`Nov 30 – Dec 13` for `Nov 30 – Dec 13, 2026`, `In` for `In Progress`). A
-dot, a slash, a bracket or any other character is no boundary, so `Nov 1` is
-never `Nov 16 – 29, 2026`, `2.1` never `2.1.5`, `Release 1` never
-`Release 1/hotfix` and `Fixed` never `Fixed (QA)`: those are only suggested.
+variants, repeated spaces and the spaces around a comma
+(`Nov 30 - Dec 13,2026`), then a prefix that ends at a word boundary: the
+value must go on with a space, a dash with a space on each side
+(` – `, ` - `, ` — `) or a comma and a space, and then a letter or a digit
+(`Nov 30 – Dec 13` for `Nov 30 – Dec 13, 2026`, `Sprint 1` for
+`Sprint 1, 2026`, `In` for `In Progress`). A typed value that reads as a
+version (digits and dots, optionally after a `v`: `2.1`, `v1`) only takes the
+comma (`3.0` for `3.0, 2026`), since `2.1 – 2.2` and `v1 beta` are other
+versions. Anything else is no boundary: a dot, a slash, a bracket, a dash or
+comma right after the text, or a separator followed by a symbol. So `Nov 1` is
+never `Nov 16 – 29, 2026`, `2.1` never `2.1.5`, `2.1 – 2.2` or `2.1—2.2`, `v1`
+never `v1-rc`, `Release 1` never `Release 1/hotfix` or `Release 1-/hotfix`, and
+`Fixed` never `Fixed (QA)`, `Fixed-(QA)` or `Fixed,(QA)`: those are only
+suggested.
 For a user, loosely means an e-mail address, then a
 full name. A loose match is used only when it is the only one, and a line on
 stderr says so (`note: using field "Assignees" for "Assignee"`); `--json`
 output is unchanged. When a step matches more than one, nothing is sent and
-the error lists them (`did you mean "akim" or "akim2"?`): ytrack never
-guesses between two. Archived values count too: one is refused as archived,
+the error lists them (`did you mean "akim" or "akim2"?`), each once and as
+YouTrack spells it (`"Done" or "done"` when two differ only by case): ytrack
+never guesses between two. Archived values count too: one is refused as archived,
 commas and all, and a value that loosely matches an active and an archived
 one is refused naming both. A name or value that is only close (a misspelling, a
 partial word such as `Crit`) is suggested, never written. Two `--field`
