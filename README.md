@@ -86,12 +86,16 @@ ytrack issue list -q '#Unresolved' --json idReadable,summary --jq '.[].idReadabl
 ```
 
 Every command's `--help` lists its flags and JSON fields, and a guessed flag
-fails with a hint:
+or command fails with a hint:
 
 ```text
 $ ytrack issue list --limt 5
 ytrack: unknown flag: --limt
 did you mean --limit?
+
+$ ytrack comments list APP-1
+ytrack: unknown command "comments" for "ytrack"
+did you mean 'ytrack issue comment list'?
 ```
 
 ## Agent skill

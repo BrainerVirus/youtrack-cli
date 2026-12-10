@@ -68,7 +68,7 @@ func styleLong(text string, cs *iostreams.ColorScheme) string {
 func usage(cmd *cobra.Command, cs *iostreams.ColorScheme) string {
 	var b strings.Builder
 	b.WriteString(cs.Bold("Usage:"))
-	if cmd.Runnable() {
+	if cmd.Runnable() && cmd.HasParent() { // the root runs only to reject unknown commands
 		b.WriteString("\n  " + styleUseLine(cmd.UseLine(), cmd.CommandPath(), cs))
 	}
 	if cmd.HasAvailableSubCommands() {
