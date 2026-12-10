@@ -98,10 +98,11 @@ installs releases.
 ## Timeouts and retries
 
 - **Each request** gets `YTRACK_TIMEOUT` (default `60s`) to finish, response
-  headers and body included; a request that times out is not retried. An
-  invalid or non-positive value is ignored with a warning. `issue download`
-  uses it as the longest pause in a transfer, not as a limit on the whole
-  file.
+  headers and body included; a request that times out is not retried and
+  exits 1 with `request timed out after 60s (YTRACK_TIMEOUT)`, naming the
+  request and the limit. An invalid or non-positive value is ignored with a
+  warning. `issue download` uses it as the longest pause in a transfer, not
+  as a limit on the whole file.
 - **A paginated walk** (`issue list`, `api --paginate` and other lists that
   fetch page by page) stops after 10 times `YTRACK_TIMEOUT` (10 minutes by
   default), however quick each page is, and exits 1. Raise `YTRACK_TIMEOUT`

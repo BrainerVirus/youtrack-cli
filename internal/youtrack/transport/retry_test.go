@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"math"
 	"net"
 	"net/http"
@@ -276,14 +277,56 @@ func TestTimeout(t *testing.T) {
 		if err == nil {
 			t.Fatal("want a timeout error")
 		}
-		if ne, ok := errors.AsType[net.Error](err); !ok || !ne.Timeout() {
-			t.Errorf("err = %v, want a timeout", err)
+		if te, ok := errors.AsType[*TimeoutError](err); !ok || te.After != 200*time.Millisecond {
+			t.Errorf("err = %v, want a *TimeoutError after 200ms", err)
+		}
+		if want := "request timed out after 200ms (YTRACK_TIMEOUT)"; !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to contain %q", err, want)
 		}
 		if el := time.Since(start); el > 2*time.Second {
 			t.Errorf("took %s, want about 200ms", el)
 		}
 		if got := n.Load(); got != 1 {
 			t.Errorf("requests = %d, want 1", got)
+		}
+	})
+
+	t.Run("given a server that never answers a POST, it fails with the same timeout error", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body) // the server notices the client leave only once the body is read
+			<-r.Context().Done()
+		}))
+		defer srv.Close()
+		c := New(Options{BaseURL: srv.URL, Timeout: 100 * time.Millisecond})
+		err := c.SendJSON(t.Context(), http.MethodPost, "/api/x", map[string]any{"a": 1}, nil)
+		if te, ok := errors.AsType[*TimeoutError](err); !ok || te.After != 100*time.Millisecond {
+			t.Errorf("err = %v, want a *TimeoutError after 100ms", err)
+		}
+	})
+
+	t.Run("given a response body that stops halfway, it fails with the same timeout error", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"a":`))
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		}))
+		defer srv.Close()
+		c := New(Options{BaseURL: srv.URL, Timeout: 100 * time.Millisecond})
+		err := c.GetJSON(t.Context(), "/api/x", &map[string]any{})
+		if te, ok := errors.AsType[*TimeoutError](err); !ok || te.After != 100*time.Millisecond {
+			t.Errorf("err = %v, want a *TimeoutError after 100ms", err)
+		}
+	})
+
+	t.Run("given the caller's own deadline ends the request first, it is not reported as YTRACK_TIMEOUT", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+		defer srv.Close()
+		c := New(Options{BaseURL: srv.URL, Timeout: time.Minute})
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		defer cancel()
+		err := c.GetJSON(ctx, "/api/x", &map[string]any{})
+		if _, ok := errors.AsType[*TimeoutError](err); ok || !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("err = %v, want the caller's context.DeadlineExceeded", err)
 		}
 	})
 

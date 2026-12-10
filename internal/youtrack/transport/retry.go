@@ -141,20 +141,22 @@ func (c *Client) retryWait(ctx context.Context, attempt int, resp *http.Response
 // A GET or HEAD is sent up to MaxAttempts times while it fails before a
 // response or YouTrack answers 429, 502, 503 or 504, waiting Retry-After
 // (up to MaxRetryAfter) or a jittered exponential backoff in between. The
-// last attempt's response or error is returned.
+// last attempt's response or error is returned; an error from the client's
+// own timeout is a *TimeoutError.
 func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	if !retryable(req) {
-		return c.http.Do(req)
+		resp, err := c.http.Do(req)
+		return resp, c.asTimeout(req, err)
 	}
 	ctx := req.Context()
 	for attempt := 1; ; attempt++ {
 		resp, err := c.http.Do(req)
 		if attempt == MaxAttempts {
-			return resp, err
+			return resp, c.asTimeout(req, err)
 		}
 		wait, why, ok := c.retryWait(ctx, attempt, resp, err)
 		if !ok {
-			return resp, err
+			return resp, c.asTimeout(req, err)
 		}
 		if resp != nil {
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
