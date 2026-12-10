@@ -14,9 +14,9 @@
     text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
     .sign { font-family: Bahnschrift, "DIN Condensed", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif; font-stretch: condensed; font-weight: 700; }
     .mono, .mono text { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
-    /* the train stops just before each step; a step's verdict shows once the train reaches it */
-    .train { transform: translateX(371px); animation: run 8s cubic-bezier(.5,0,.3,1) infinite; }
-    @keyframes run { 0% { transform: translateX(0); opacity: 0; } 3%, 8% { transform: translateX(0); opacity: 1; } 18%, 26% { transform: translateX(51px); } 36%, 44% { transform: translateX(211px); } 54%, 92% { transform: translateX(371px); opacity: 1; } 100% { transform: translateX(371px); opacity: 0; } }
+    /* the train stops just before each step, clear of its ring; a step's verdict shows once the train reaches it */
+    .train { transform: translateX(363px); animation: run 8s cubic-bezier(.5,0,.3,1) infinite; }
+    @keyframes run { 0% { transform: translateX(0); opacity: 0; } 3%, 8% { transform: translateX(0); opacity: 1; } 18%, 26% { transform: translateX(43px); } 36%, 44% { transform: translateX(203px); } 54%, 92% { transform: translateX(363px); opacity: 1; } 100% { transform: translateX(363px); opacity: 0; } }
     .a1, .a2, .a3 { animation: show 8s linear infinite; }
     .a2 { animation-name: show2; } .a3 { animation-name: show3; }
     @keyframes show { 0%, 17% { opacity: 0; } 19%, 96% { opacity: 1; } 100% { opacity: 0; } }

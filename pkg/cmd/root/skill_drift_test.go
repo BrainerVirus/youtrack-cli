@@ -96,7 +96,8 @@ func TestDocsDriftChecksOnlyLoneFlagsOutsideYtrack(t *testing.T) {
 }
 
 // The illustrated tour (docs/how-it-works.html) quotes ytrack commands in
-// <code> elements; they must exist like the ones in the markdown docs.
+// <code> elements, in its terminals and in the script that plays them; they
+// must exist like the ones in the markdown docs.
 func TestTourNamesOnlyRealCommandsAndFlags(t *testing.T) {
 	tree := commandTree(t)
 	pages, err := filepath.Glob(filepath.Join("..", "..", "..", "docs", "*.html"))
@@ -122,27 +123,69 @@ func TestHTMLCodeReachesTheDriftCheck(t *testing.T) {
 	tree := commandTree(t)
 	page := `<p>Run <code>ytrack issue view APP-1 <b>--bogus</b></code>, <code>--hostname</code> or
 <code>ytrack auth paths add '~/oss/**'
-  --host acme.youtrack.cloud</code>; write <code>&lt;Field&gt; &lt;value&gt;</code>.</p>`
+  --host acme.youtrack.cloud</code>; write <code>&lt;Field&gt; &lt;value&gt;</code>.</p>
+<pre class="term">$ ytrack issue list <span class="nw">--sincee</span> 2d
+<span class="dim"># ytrack issue list --all is fine in a comment</span>
+ytrack: invalid value</pre>
+<script>
+  const cases = [["", "$ ytrack issue edit APP-1 --feld \"Priority=Critical\""], ["note", "note: not a command"]];
+  const cmd = c => line("", ` + "`$ ytrack issue edit APP-123 --field \"${c.arg}\" --nope`" + `);
+</script>`
 	n, problems := docsDrift(tree, htmlCode(page))
-	if n != 2 || len(problems) != 2 || !strings.Contains(strings.Join(problems, "\n"), "--hostname") {
-		t.Errorf("invocations %d, problems %q; want 2 invocations, --bogus and --hostname reported", n, problems)
+	got := strings.Join(problems, "\n")
+	for _, want := range []string{"--bogus", "--hostname", "--sincee", "--feld", "--nope"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%s not reported; problems %q", want, problems)
+		}
+	}
+	if n != 5 || len(problems) != 5 {
+		t.Errorf("invocations %d, problems %q; want 5 and 5", n, problems)
 	}
 }
 
-// htmlCode turns the <code> elements of an HTML page into markdown code
-// spans, without inner tags and entities, one per line.
+// htmlCode turns the ytrack commands an HTML page shows into markdown code
+// spans, one per line: its <code> elements, the lines of its <pre> blocks
+// that start with "ytrack " or "$ ytrack ", and its script's string literals
+// that do, without inner tags, entities or escapes. A template literal's
+// ${...} reads as a value.
 func htmlCode(page string) string {
 	var b strings.Builder
+	span := func(s string) { b.WriteString("`" + strings.Join(strings.Fields(s), " ") + "`\n") }
 	for _, m := range htmlCodeSpan.FindAllStringSubmatch(page, -1) {
-		s := html.UnescapeString(htmlTag.ReplaceAllString(m[1], ""))
-		b.WriteString("`" + strings.Join(strings.Fields(s), " ") + "`\n")
+		span(html.UnescapeString(htmlTag.ReplaceAllString(m[1], "")))
+	}
+	for _, m := range htmlPre.FindAllStringSubmatch(page, -1) {
+		for _, l := range strings.Split(html.UnescapeString(htmlTag.ReplaceAllString(m[1], "")), "\n") {
+			if c, ok := shownCommand(l); ok && !strings.Contains(m[1], "<code") {
+				span(c)
+			}
+		}
+	}
+	for _, m := range htmlScript.FindAllStringSubmatch(page, -1) {
+		for _, lit := range jsString.FindAllString(m[1], -1) {
+			s := jsEscape.ReplaceAllString(lit[1:len(lit)-1], "$1")
+			if c, ok := shownCommand(jsPlaceholder.ReplaceAllString(s, "X")); ok {
+				span(c)
+			}
+		}
 	}
 	return b.String()
 }
 
+// shownCommand is the command a terminal line shows, without its prompt.
+func shownCommand(line string) (string, bool) {
+	line = strings.TrimPrefix(strings.TrimSpace(line), "$ ")
+	return line, strings.HasPrefix(line, "ytrack ")
+}
+
 var (
-	htmlCodeSpan = regexp.MustCompile(`(?s)<code[^>]*>(.*?)</code>`)
-	htmlTag      = regexp.MustCompile(`<[^>]*>`)
+	htmlCodeSpan  = regexp.MustCompile(`(?s)<code[^>]*>(.*?)</code>`)
+	htmlPre       = regexp.MustCompile(`(?s)<pre[^>]*>(.*?)</pre>`)
+	htmlScript    = regexp.MustCompile(`(?s)<script[^>]*>(.*?)</script>`)
+	htmlTag       = regexp.MustCompile(`<[^>]*>`)
+	jsString      = regexp.MustCompile(`"(?:[^"\\\n]|\\.)*"|` + "`[^`]*`")
+	jsEscape      = regexp.MustCompile(`\\(.)`)
+	jsPlaceholder = regexp.MustCompile(`\$\{[^}]*\}`)
 )
 
 // docsDrift is skillDrift for the user docs, which also quote other tools'

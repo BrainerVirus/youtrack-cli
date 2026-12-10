@@ -113,8 +113,10 @@
   .controls button code { font-size: .88em; }
   .term {
     margin: 0; padding: 14px 16px; background: var(--board); color: var(--flap-ink); font: .88rem/1.55 var(--mono);
-    white-space: pre-wrap; overflow-wrap: anywhere; min-height: 5.2em;
+    white-space: pre-wrap; overflow-wrap: break-word; min-height: 5.2em;
   }
+  /* a flag or a hyphenated word (--debug, Retry-After) never splits; only a word longer than the line would */
+  .term .nw { white-space: nowrap; }
   .term .note { color: var(--flap-wait); } .term .err { color: var(--flap-stop); } .term .ok { color: var(--flap-go); } .term .dim { color: #A3A7B7; }
 
   /* rule order lamps (which host answers); same weight on and off, so the row never reflows */
@@ -212,7 +214,7 @@
     <ol>
       <li><a href="#hosts"><span>issue view <span class="nw">APP-123</span></span><span class="to">Which host answers</span><span class="st-go">On time</span></a></li>
       <li><a href="#field"><span>issue edit <span class="nw">--field</span></span><span class="to">How --field resolves</span><span class="st-wait">Note</span></a></li>
-      <li><a href="#language"><span>issue list <span class="nw">--assignee me</span></span><span class="to">Any UI language</span><span class="st-go">On time</span></a></li>
+      <li><a href="#language"><span>issue list <span class="nw">-q 'for: me'</span></span><span class="to">Any UI language</span><span class="st-wait">Note</span></a></li>
       <li><a href="#signals"><span>issue list <span class="nw">--all</span></span><span class="to">Retries and time limits</span><span class="st-wait">Retry 2/3</span></a></li>
       <li><a href="#upgrade"><span>upgrade</span><span class="to">Signed upgrades</span><span class="st-go">Verified</span></a></li>
       <li><a href="#agents"><span>doctor</span><span class="to">Agents, doctor, feedback</span><span class="st-go">All clear</span></a></li>
@@ -321,19 +323,19 @@
         </g>
         <g class="train" transform="translate(56 90)"><rect x="-30" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="1" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
       </svg>
-      <svg class="dg dg-n" viewBox="0 0 320 356" width="320" height="356" role="img" aria-labelledby="field-tn">
+      <svg class="dg dg-n" viewBox="0 0 320 456" width="320" height="456" role="img" aria-labelledby="field-tn">
         <title id="field-tn">The match steps: exactly, ignoring case, loosely, and refused at the end of the line.</title>
-        <path d="M40 14 V 270" stroke="var(--violet)" stroke-width="10" stroke-linecap="round"/>
-        <path d="M40 270 V 314" stroke="var(--red)" stroke-width="10" stroke-dasharray="8 8"/>
-        <path d="M22 322 H 58 M40 322 V 334" stroke="var(--red)" stroke-width="6" stroke-linecap="round"/>
-        <circle class="ring" cx="40" cy="110" r="13" stroke-width="5"/><text class="sg" x="70" y="108" font-size="20">exactly</text>
-        <circle class="ring" cx="40" cy="170" r="13" stroke-width="5"/><text class="sg" x="70" y="168" font-size="20">ignoring case</text>
-        <circle class="ring" cx="40" cy="230" r="13" stroke-width="5"/><text class="sg" x="70" y="228" font-size="20">loosely</text>
-        <text class="sg stop-t" x="70" y="320" font-size="20">refused</text>
-        <text data-chip="0" class="mt" x="70" y="130" font-size="16"></text>
-        <text data-chip="1" class="mt" x="70" y="190" font-size="16"></text>
-        <text data-chip="2" class="mt" x="70" y="250" font-size="16"></text>
-        <text data-chip="3" class="mt" x="70" y="342" font-size="16"></text>
+        <path d="M40 14 V 372" stroke="var(--violet)" stroke-width="10" stroke-linecap="round"/>
+        <path d="M40 372 V 416" stroke="var(--red)" stroke-width="10" stroke-dasharray="8 8"/>
+        <path d="M22 424 H 58 M40 424 V 436" stroke="var(--red)" stroke-width="6" stroke-linecap="round"/>
+        <circle class="ring" cx="40" cy="116" r="13" stroke-width="5"/><text class="sg" x="70" y="114" font-size="20">exactly</text>
+        <circle class="ring" cx="40" cy="224" r="13" stroke-width="5"/><text class="sg" x="70" y="222" font-size="20">ignoring case</text>
+        <circle class="ring" cx="40" cy="332" r="13" stroke-width="5"/><text class="sg" x="70" y="330" font-size="20">loosely</text>
+        <text class="sg stop-t" x="70" y="422" font-size="20">refused</text>
+        <text data-chip="0" class="mt" x="70" y="136" font-size="16"></text>
+        <text data-chip="1" class="mt" x="70" y="244" font-size="16"></text>
+        <text data-chip="2" class="mt" x="70" y="352" font-size="16"></text>
+        <text data-chip="3" class="mt" x="70" y="444" font-size="16"></text>
         <g class="train" transform="translate(40 44) rotate(90)"><rect x="-30" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="1" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
       </svg>
       </div>
@@ -352,22 +354,24 @@
 
 <section id="language" aria-labelledby="h-language">
   <h2 id="h-language">Searches that work in any UI language</h2>
-  <p class="sub">YouTrack reads search and command keywords such as <code>for: me</code> in your UI language. Field names read the same everywhere, so ytrack writes those.</p>
+  <p class="sub">YouTrack reads the keywords <code>for</code> and <code>in</code> in the instance's UI language, so <code>for: me</code> finds nothing on a German one. Field names read the same everywhere, so ytrack sends those.</p>
   <div class="scene">
     <div class="copy">
-      <p><code>--project</code>, <code>--assignee</code>, <code>--state</code> and <code>--sort</code> add <code>project: APP</code>, <code>Assignee: &lt;login&gt;</code>, <code>State: {In Progress}</code> and <code>sort by: updated desc</code>. <code>--assignee me</code> sends your own login.</p>
-      <p>For <code>ytrack issue command</code>, write <code>&lt;Field&gt; &lt;value&gt;</code> such as <code>Assignee me</code> or <code>State Fixed</code>, which works everywhere. The agent skill teaches agents the same.</p>
-      <p><code>ytrack doctor</code> reads each host's UI language and warns when it is not English, because English keywords then fail.</p>
-      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/issues.md#list-and-view">Read about searches in docs/issues.md</a></p>
+      <p>In a search, <code>for: me</code> is always sent as <code>Assignee: me</code>, which YouTrack treats the same, with a <code>note:</code> line on stderr. Text inside braces or double quotes is never changed.</p>
+      <p><code>ytrack issue command</code> sends <code>for me</code> or <code>in APP</code> as typed. Only when YouTrack rejects it does ytrack try <code>Assignee me</code> or <code>Project APP</code>, and it applies the rewrite once, with a note, only if YouTrack parses every part.</p>
+      <p><code>--field</code> and <code>issue link --type</code> also take the names the UI shows in its language, such as <code>Zustand</code> for <code>State</code>; ytrack sends the field's own name and says so.</p>
+      <p><code>ytrack doctor</code> reads each host's UI language and warns when it is not English.</p>
+      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/issues.md#keywords-and-languages">Read keywords and languages in docs/issues.md</a></p>
     </div>
     <figure class="stage" id="lang-stage">
       <div class="signs">
-        <div class="sign-row"><span class="lbl">A keyword, read in the UI language</span><div class="flaps" id="sign-kw" role="img" data-text="for: me" aria-label="for: me"></div></div>
-        <div class="sign-row"><span class="lbl">A field name, what ytrack sends</span><div class="flaps" id="sign-field" role="img" data-text="Assignee: jdoe" aria-label="Assignee: jdoe"></div></div>
+        <div class="sign-row"><span class="lbl">What you type</span><div class="flaps" id="sign-kw" role="img" data-text="for: me" aria-label="for: me"></div></div>
+        <div class="sign-row"><span class="lbl">What ytrack sends</span><div class="flaps" id="sign-field" role="img" data-text="Assignee: me" aria-label="Assignee: me"></div></div>
       </div>
       <div class="controls"><button type="button" id="lang-switch" aria-pressed="false">Show a German UI</button></div>
-      <pre class="term" id="lang-term" aria-live="polite">$ ytrack issue list --project APP --assignee me
-<span class="dim"># sends: project: APP Assignee: jdoe #Unresolved</span></pre>
+      <pre class="term" id="lang-term" aria-live="polite">$ ytrack issue list -q 'for: me'
+<span class="note">note: searching "Assignee:" for "for:", which YouTrack understands in every language</span>
+<span class="dim"># English UI: the same issues either way</span></pre>
     </figure>
   </div>
 </section>
@@ -487,7 +491,8 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
     requestAnimationFrame(step);
   });
   const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-  const line = (cls, s) => cls ? `<span class="${cls}">${esc(s)}</span>` : esc(s);
+  const whole = s => esc(s).replace(/\S*-\S*/g, w => w.length > 24 ? w : `<span class="nw">${w}</span>`);
+  const line = (cls, s) => cls ? `<span class="${cls}">${whole(s)}</span>` : whole(s);
   const lines = ls => ls.map(([k, s]) => line(k, s)).join("\n");
   // One run per scene at a time: a new press cancels the old run.
   const runner = () => { let id = 0; return () => { const mine = ++id; return () => mine !== id; }; };
@@ -511,7 +516,7 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
   };
 
   /* which host answers: the train rides a path, from just past your folder to just before a host */
-  const hostStage = $("#host-stage"), HOME = 52, SHORT = 46;
+  const hostStage = $("#host-stage"), HOME = 52, SHORT = 54;  // SHORT keeps the train clear of the host's ring
   const host = { key: "acme", frac: 0 };
   const drawHost = () => {
     const svg = shown(hostStage), path = svg.querySelector(`[data-p="${host.key}"]`), L = path.getTotalLength();
@@ -543,9 +548,9 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
 
   /* how --field resolves: the train stops at each step in turn */
   const fieldStage = $("#field-stage");
-  const fieldAt = { // [x, y, angle] of the train at home (-1) and just before each step (0-3)
-    "dg-w": i => [[56, 72, 202, 332, 452][i + 1], 90, 0],
-    "dg-n": i => [40, [44, 62, 122, 182, 280][i + 1], 90],
+  const fieldAt = { // [x, y, angle] of the train at home (-1) and clear of each step's ring, just before it (0-3)
+    "dg-w": i => [[52, 66, 196, 326, 446][i + 1], 90, 0],
+    "dg-n": i => [40, [44, 62, 170, 278, 384][i + 1], 90],
   };
   let fieldPos = -1;
   const drawField = () => {
@@ -606,9 +611,12 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
     }
     cells.forEach((c, n) => { c.textContent = text[n]; c.classList.remove("turn"); });
   };
+  // Every note is ytrack's own text (pkg/cmd/issue/shared/keywords.go, internal/youtrack/adapter/customfields/resolve.go).
+  const searchNote = ["note", "note: searching \"Assignee:\" for \"for:\", which YouTrack understands in every language"];
   const langTexts = on => on
-    ? lines([["", "$ ytrack issue list -q 'for: me'"], ["err", "# with a German UI, YouTrack does not read for: as a keyword"], ["", "$ ytrack issue list --assignee me"], ["ok", "# sends Assignee: jdoe, which reads the same in every language"]])
-    : lines([["", "$ ytrack issue list --project APP --assignee me"], ["dim", "# sends: project: APP Assignee: jdoe #Unresolved"]]);
+    ? lines([["", "$ ytrack issue list -q 'for: me'"], searchNote, ["ok", "# German UI: the same issues, found by Assignee:"],
+        ["", "$ ytrack issue edit APP-123 --field 'Zustand=Fixed'"], ["note", "note: using field \"State\" for \"Zustand\" (its name in the instance's language)"]])
+    : lines([["", "$ ytrack issue list -q 'for: me'"], searchNote, ["dim", "# English UI: the same issues either way"]]);
   let langOn = false; const langRun = runner();
   $("#lang-switch").addEventListener("click", async e => {
     const stale = langRun();
@@ -621,8 +629,8 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
     $("#lang-term").innerHTML = langTexts(langOn);
   });
   const verdicts = () => {
-    kwV.className = "verdict " + (langOn ? "st-stop" : "st-go"); kwV.textContent = langOn ? "not a keyword now" : "a keyword in English";
-    fdV.className = "verdict st-go"; fdV.textContent = "same search";
+    kwV.className = "verdict " + (langOn ? "st-stop" : "st-go"); kwV.textContent = langOn ? "not read in German" : "a keyword in English";
+    fdV.className = "verdict st-go"; fdV.textContent = langOn ? "read in German too" : "the same search";
   };
   verdicts();
 
@@ -706,8 +714,15 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
     const on = e.currentTarget.getAttribute("aria-pressed") !== "true";
     e.currentTarget.setAttribute("aria-pressed", String(on));
     e.currentTarget.textContent = on ? "Show the original" : "Scrub it as ytrack feedback does";
-    $("#scrub-term").innerHTML = on ? scrubbed : esc(raw);
+    $("#scrub-term").innerHTML = on ? scrubbed : whole(raw);
   });
+
+  /* the terminals written in the page keep their hyphenated words whole too */
+  for (const term of $$(".term")) {
+    const texts = [], walk = document.createTreeWalker(term, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) texts.push(walk.currentNode);
+    texts.forEach(t => t.replaceWith(document.createRange().createContextualFragment(whole(t.data))));
+  }
 
   /* terminals keep the height of their longest text; diagrams redraw when a stage changes drawing */
   const reserveAll = () => {
@@ -716,7 +731,7 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
     reserve(sigTerm, Object.values(sigCases).map(c => [line("", c.cmd), ...c.steps.map(s => line(...s.log))].join("\n")));
     reserve(upTerm, [upDone.join("\n"), upBad.join("\n")]);
     reserve($("#lang-term"), [langTexts(true), langTexts(false)]);
-    reserve($("#scrub-term"), [scrubbed, esc(raw)]);
+    reserve($("#scrub-term"), [scrubbed, whole(raw)]);
   };
   const redraw = () => { $$(".dg").forEach(fit); drawHost(); drawField(); drawSig(); };
   let lastW = 0;
