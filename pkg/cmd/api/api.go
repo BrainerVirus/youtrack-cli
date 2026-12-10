@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -236,7 +235,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		return output.Copy(ios, resp.Body)
 	}
 
-	items, err := paginate(cmd.Context(), client, rawQuery, send)
+	items, err := paginate(cmd.Context(), client, path, rawQuery, send)
 	if err != nil {
 		return err
 	}
@@ -301,7 +300,7 @@ func onlyTypeAndID(body []byte) bool {
 // paginate requests pages with $skip/$top and returns all items (see
 // transport.Paginate). $skip and $top already in the path set the start and
 // page size.
-func paginate(ctx context.Context, client *transport.Client, rawQuery string, send func(context.Context, string) (*http.Response, error)) ([]json.RawMessage, error) {
+func paginate(ctx context.Context, client *transport.Client, path, rawQuery string, send func(context.Context, string) (*http.Response, error)) ([]json.RawMessage, error) {
 	skip, top := 0, DefaultPageSize
 	rest := make([]string, 0)
 	for part := range strings.SplitSeq(rawQuery, "&") {
@@ -341,7 +340,7 @@ func paginate(ctx context.Context, client *transport.Client, rawQuery string, se
 		defer func() { _ = resp.Body.Close() }()
 		var page []json.RawMessage
 		if err := json.NewDecoder(resp.Body).Decode(&page); err != nil {
-			return nil, errors.New("--paginate needs an endpoint that returns a JSON array")
+			return nil, fmt.Errorf("--paginate needs an endpoint that returns a JSON array (a collection such as /issues or /users); %s returned something else: drop --paginate", path)
 		}
 		return page, nil
 	})

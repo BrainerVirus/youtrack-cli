@@ -338,6 +338,15 @@ func ResolveTags(ctx context.Context, c *transport.Client, names []string) ([]ad
 
 var plainArg = regexp.MustCompile(`^[A-Za-z0-9._/@+-]+$`)
 
+// QueryAssistHint adds to YouTrack's 400 for a search query the command that
+// shows YouTrack's completions for it; other errors are returned as they are.
+func QueryAssistHint(err error, query string) error {
+	if apiErr, ok := errors.AsType[*transport.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
+		return fmt.Errorf("%w\n`ytrack issue list -q %s --query-assist` shows YouTrack's completions for the query", err, ShellArg(query))
+	}
+	return err
+}
+
 // ShellArg is s as one shell word for a copyable command line: as is when
 // it needs no quoting, else single-quoted.
 func ShellArg(s string) string {

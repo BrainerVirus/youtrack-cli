@@ -44,7 +44,8 @@ APP-118  Export to CSV          Open         Normal              about 3 days ag
   (`ytrack issue list -q 'State: ' --query-assist`). End the query with a
   space to ask what may follow it. With `--json` (fields `query`, `option`,
   `description`, `completionStart`, `completionEnd`) or `--jq`, it prints
-  the completions as JSON instead.
+  the completions as JSON instead. When YouTrack cannot parse a query,
+  `issue list` and `issue count` end the error with this command for it.
 
 ## Count, history, watchers and votes
 

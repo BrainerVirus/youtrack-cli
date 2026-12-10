@@ -191,6 +191,17 @@ func TestIssueList(t *testing.T) {
 		}
 	})
 
+	t.Run("given a query YouTrack cannot parse, the 400 points at --query-assist with the whole query", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		yt.KnownUsers = []string{}
+		if code := env.Run("issue", "list", "-q", "Assignee: nosuch", "--all"); code != 1 {
+			t.Fatalf("exit %d: %s", code, env.Stderr)
+		}
+		if got, want := env.Stderr.String(), "`ytrack issue list -q 'Assignee: nosuch' --query-assist` shows YouTrack's completions for the query"; !strings.Contains(got, want) {
+			t.Errorf("stderr = %q, want it to contain %q", got, want)
+		}
+	})
+
 	t.Run("given --assignee with another login, it sends the Assignee field, not the localized for keyword", func(t *testing.T) {
 		env, yt := loggedIn(t, "")
 		before := len(requests(yt, "GET", "/api/users/me"))

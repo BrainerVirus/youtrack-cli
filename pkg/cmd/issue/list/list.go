@@ -198,7 +198,10 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	}
 	issues, err := adapter.ListIssues(cmd.Context(), client, adapter.IssueListOptions{Query: query, Attrs: attrs, Limit: opts.limit})
 	if err != nil {
-		return assigneeHint(err, opts.assignee)
+		if hinted := assigneeHint(err, opts.assignee); hinted != err {
+			return hinted
+		}
+		return shared.QueryAssistHint(err, query)
 	}
 
 	ios := f.IOStreams
