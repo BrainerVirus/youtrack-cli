@@ -1,0 +1,78 @@
+name: Upstream
+
+# Daily: checks what ytrack depends on beyond Dependabot's reach (the Go
+# toolchain, the next majors of key modules, YouTrack releases, the REST API
+# description of youtrack.jetbrains.com against api/contract/openapi-snapshot.json,
+# and the GoReleaser and cosign versions release.yml pins). Safe changes (a Go
+# patch, an additive snapshot refresh) become one PR each on an upstream/*
+# branch that merges itself once CI passes; everything else opens one issue
+# per signal, never twice. The logic is scripts/upstream, unit-tested; see
+# docs/automation.md.
+on:
+  schedule:
+    - cron: "37 5 * * *" # daily 05:37 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the plan and change nothing
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: upstream
+  cancel-in-progress: false
+
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # pushes and PRs use AUTOMATION_TOKEN
+      issues: write # labels and issues
+    env:
+      DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '--dry-run=false' }}
+    steps:
+      - name: Require AUTOMATION_TOKEN
+        if: ${{ !inputs.dry_run }}
+        env:
+          AUTOMATION_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+        run: |
+          if [ -z "$AUTOMATION_TOKEN" ]; then
+            echo "::error::AUTOMATION_TOKEN is required: a PR opened with GITHUB_TOKEN gets no CI (docs/automation.md)"
+            exit 1
+          fi
+      # The PAT stays in the checkout's git config: publish force-pushes the
+      # upstream/* branches with it so the push starts CI. Nothing is uploaded.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
+        with:
+          token: ${{ secrets.AUTOMATION_TOKEN || github.token }}
+          fetch-depth: 0
+      # This job holds write tokens, so it restores no cache.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Ensure labels
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create upstream --force --color 1D76DB --description "Upstream dependency automation"
+          gh label create upstream-break --force --color B60205 --description "CI fails on main or on an automation branch"
+          gh label create upstream-review --force --color FBCA04 --description "An upstream change a human should look at"
+          gh label create needs-review --force --color D93F0B --description "Dependency update that is not merged automatically"
+      - name: Check
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # GitHub releases API rate limit only
+          PLAN: ${{ runner.temp }}/plan.json
+        run: go run ./scripts/upstream check --plan "$PLAN" "$DRY_RUN"
+      - name: Publish
+        env:
+          # A dry run only reads, so it can do without the PAT.
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN || github.token }}
+          UPSTREAM_ISSUES_TOKEN: ${{ github.token }}
+          PLAN: ${{ runner.temp }}/plan.json
+        run: go run ./scripts/upstream publish --plan "$PLAN" "$DRY_RUN"
