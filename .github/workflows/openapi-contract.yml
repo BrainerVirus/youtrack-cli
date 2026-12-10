@@ -7,7 +7,10 @@ name: OpenAPI contract
 # it is not checked here. The schemas are downloaded at run time and never
 # committed; api/contract/openapi-snapshot.json keeps a digest, and what
 # changed against it upstream (new, removed or deprecated operations and
-# attributes) goes to the run summary without failing the check.
+# attributes) goes to the run summary without failing the check. The daily
+# Upstream workflow (upstream.yml, docs/automation.md) acts on that diff: a
+# PR refreshing the snapshot when nothing ytrack uses changed, an issue
+# otherwise.
 # Drift opens (or comments on) one `api-drift` issue with the mismatch, so a
 # change on JetBrains' side reaches the maintainer as a normal notification;
 # the next clean run closes it.

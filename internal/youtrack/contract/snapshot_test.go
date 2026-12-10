@@ -27,8 +27,6 @@ var (
 	snapshotFile = filepath.Join("..", "..", "..", "api", "contract", "openapi-snapshot.json")
 )
 
-const snapshotComment = "A digest of youtrack.jetbrains.com/api/openapi.json: every operation it lists and the attributes of the entities api/contract/youtrack-contract.json uses. The weekly openapi-contract workflow reports what changed against it without failing; refresh it with YTRACK_OPENAPI=<openapi.json> YTRACK_OPENAPI_SNAPSHOT_UPDATE=1 go test ./internal/youtrack/contract -run '^TestUpstreamChanges$'."
-
 // contractTypes lists the entities the contract file records.
 func contractTypes(t *testing.T) []string {
 	t.Helper()
@@ -36,18 +34,11 @@ func contractTypes(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var c struct {
-		Types map[string]json.RawMessage `json:"types"`
-	}
-	if err := json.Unmarshal(b, &c); err != nil {
+	u, err := LoadUses(b)
+	if err != nil {
 		t.Fatal(err)
 	}
-	out := make([]string, 0, len(c.Types))
-	for ty := range c.Types {
-		out = append(out, ty)
-	}
-	sort.Strings(out)
-	return out
+	return u.Types
 }
 
 func TestUpstreamChanges(t *testing.T) {
@@ -64,12 +55,11 @@ func TestUpstreamChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	if os.Getenv(updateEnv) == "1" {
-		now.Comment = snapshotComment
-		b, err := json.MarshalIndent(now, "", "  ")
+		b, err := now.JSON()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(snapshotFile, append(b, '\n'), 0o600); err != nil {
+		if err := os.WriteFile(snapshotFile, b, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		t.Logf("wrote %s from %s (%s)", snapshotFile, path, now.Version)

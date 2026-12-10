@@ -1,0 +1,56 @@
+name: CI failure issue
+
+# Watches CI and Vulnerabilities on main and on the branches whose PRs merge
+# themselves (dependabot/*, upstream/*): a failure opens one upstream-break
+# issue per workflow and branch (a repeat comments, a regression reopens it),
+# a later pass closes it. The logic is scripts/upstream's `ci-result`,
+# unit-tested; see docs/automation.md.
+#
+# workflow_run runs main's code with this repository's token, never the
+# branch's: the job checks out main and gets the workflow name, branch,
+# conclusion and run URL only as environment values.
+on: # zizmor: ignore[dangerous-triggers] default-branch code only, inputs via env
+  workflow_run:
+    workflows: [CI, Vulnerabilities]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  report:
+    if: >-
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.head_branch == 'main' ||
+       startsWith(github.event.workflow_run.head_branch, 'dependabot/') ||
+       startsWith(github.event.workflow_run.head_branch, 'upstream/')) &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: ci-failure-issue-${{ github.event.workflow_run.name }}-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          gh label create upstream --force --color 1D76DB --description "Upstream dependency automation" >/dev/null
+          gh label create upstream-break --force --color B60205 --description "CI fails on main or on an automation branch" >/dev/null
+          go run ./scripts/upstream ci-result --dry-run=false --workflow "$WORKFLOW" \
+            --branch "$BRANCH" --conclusion "$CONCLUSION" --run-url "$RUN_URL"

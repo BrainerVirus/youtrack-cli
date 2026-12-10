@@ -3,6 +3,8 @@
 // reports what changed upstream between two snapshots. The weekly
 // openapi-contract workflow prints that report as a summary; it never fails
 // the check, which is internal/youtrack/adapter's TestContractMatchesOpenAPI.
+// The daily upstream workflow (scripts/upstream) refreshes the snapshot in a
+// PR, or opens an issue when a change Affects what ytrack uses.
 package contract
 
 import (

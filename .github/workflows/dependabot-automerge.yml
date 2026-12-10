@@ -1,0 +1,66 @@
+name: Dependabot auto-merge
+
+# Approves Dependabot's minor and patch PRs (security updates included) and
+# turns on auto-merge (squash), so they land once the ruleset's required CI
+# checks pass; majors and the release-signing actions get the needs-review
+# label instead, and a major also opens one upstream-review issue. The
+# decision is scripts/upstream's `dependabot` command, unit-tested; see
+# docs/automation.md.
+#
+# It runs main's code (the PR's base), never the PR's. The writes use the
+# AUTOMATION_TOKEN PAT, which must exist as a Dependabot secret too
+# (workflows Dependabot triggers read only Dependabot secrets): a merge made
+# with GITHUB_TOKEN starts no workflow on main, and GitHub refuses it for a PR
+# that changes .github/workflows/.
+on:
+  pull_request:
+    types: [opened, reopened]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      # This job holds a write token, so it restores no cache.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Auto-merge or ask for review
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          DEPENDENCIES: ${{ steps.meta.outputs.dependency-names }}
+          PREVIOUS: ${{ steps.meta.outputs.previous-version }}
+          NEW: ${{ steps.meta.outputs.new-version }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::AUTOMATION_TOKEN is not set as a Dependabot secret (docs/automation.md)"
+            exit 1
+          fi
+          # The upstream workflow creates the labels too; this one may run first.
+          gh label create needs-review --force --color D93F0B --description "Dependency update that is not merged automatically" >/dev/null
+          gh label create upstream --force --color 1D76DB --description "Upstream dependency automation" >/dev/null
+          gh label create upstream-review --force --color FBCA04 --description "An upstream change a human should look at" >/dev/null
+          go run ./scripts/upstream dependabot --dry-run=false --pr-url "$PR_URL" \
+            --update-type "$UPDATE_TYPE" --deps "$DEPENDENCIES" --prev "$PREVIOUS" --new "$NEW"

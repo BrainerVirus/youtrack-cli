@@ -79,13 +79,13 @@ func TestLintParity(t *testing.T) {
 	})
 
 	t.Run("given the workflow lint job, its own linting is make lint-workflows", func(t *testing.T) {
-		runs, actions := jobRuns(t, "workflows.yml", "lint")
+		runs, actions := jobRuns(t, "workflows.yml", "lint-workflows")
 		if !slices.Equal(runs, []string{"make lint-workflows"}) {
-			t.Errorf("workflows.yml lint job runs %q; want only `make lint-workflows`", runs)
+			t.Errorf("workflows.yml lint-workflows job runs %q; want only `make lint-workflows`", runs)
 		}
 		for _, a := range actions {
 			if !strings.HasPrefix(a, "zizmorcore/zizmor-action@") {
-				t.Errorf("workflows.yml lint job uses %q; only zizmor (not a Go tool) may run outside the Makefile", a)
+				t.Errorf("workflows.yml lint-workflows job uses %q; only zizmor (not a Go tool) may run outside the Makefile", a)
 			}
 		}
 	})
@@ -165,4 +165,49 @@ func TestLintToolsComeFromToolsModule(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A required status check is matched by job name alone, so two pull-request
+// jobs with one name (CI's and Workflows' `lint` once) make the ruleset's
+// context ambiguous: whichever reports last decides it.
+func TestPullRequestJobNamesAreUnique(t *testing.T) {
+	files, err := os.ReadDir("../.github/workflows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, f := range files {
+		if !strings.HasSuffix(f.Name(), ".yml") {
+			continue
+		}
+		b, err := os.ReadFile("../.github/workflows/" + f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w struct {
+			On   map[string]any `yaml:"on"`
+			Jobs map[string]struct {
+				Name string `yaml:"name"`
+			} `yaml:"jobs"`
+		}
+		if err := yaml.Unmarshal(b, &w); err != nil {
+			t.Fatalf("%s: %v", f.Name(), err)
+		}
+		if _, ok := w.On["pull_request"]; !ok {
+			continue
+		}
+		for id, j := range w.Jobs {
+			name := id
+			if j.Name != "" {
+				name = j.Name
+			}
+			if other, ok := seen[name]; ok {
+				t.Errorf("job %q runs on pull requests in both %s and %s", name, other, f.Name())
+			}
+			seen[name] = f.Name()
+		}
+	}
+	if seen["lint"] != "ci.yml" || seen["test"] != "ci.yml" {
+		t.Errorf("the required lint and test jobs must come from ci.yml; found %v", seen)
+	}
 }
