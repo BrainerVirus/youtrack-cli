@@ -29,6 +29,8 @@ Spec: `docs/YT_CLI_SPEC.md` (its Decisions section wins over the body).
   `/api/openapi.json` (never committed; a readOnly write fails) and summarizes upstream changes
   against `api/contract/openapi-snapshot.json`. Update it when the adapter requests something new
   (CONTRIBUTING.md, "The REST contract").
+- `scripts/upstream` the daily upstream check, CI-failure issues and Dependabot auto-merge
+  (`.github/workflows/{upstream,ci-failure-issue,dependabot-automerge}.yml`; docs/automation.md)
 - `internal/{config,hosts,auth}` YAML config, URL normalization, keyring store
 - `internal/worktime` work item durations and dates (mirrors workit's parser and work date)
 - `internal/{iostreams,output,prompter,browser,editor,clierr,build}`

@@ -111,7 +111,9 @@ download one from).
   youtrack.jetbrains.com description (its operations and the attributes of
   the contract's entities). The weekly run lists what changed upstream
   against it (new, removed or deprecated) in the run summary without
-  failing. Refresh it with
+  failing, and the daily `Upstream` workflow refreshes it in a PR when
+  nothing ytrack uses changed, or opens an issue when something did
+  ([docs/automation.md](docs/automation.md)). Refresh it by hand with
   `YTRACK_OPENAPI=<openapi.json> YTRACK_OPENAPI_SNAPSHOT_UPDATE=1 go test ./internal/youtrack/contract -run '^TestUpstreamChanges$'`.
 - Run the weekly check locally against a downloaded description with
   `YTRACK_OPENAPI=<openapi.json> go test ./internal/youtrack/adapter/ -run OpenAPI`.
@@ -131,6 +133,20 @@ branch: `gh workflow run release.yml --ref v0.7.0 -f tag=v0.7.0`. The
 signature's identity is the ref the run was dispatched from, and
 `ytrack upgrade` and the install scripts accept only `refs/tags/vX.Y.Z[-pre]`;
 the workflow refuses a dispatch whose ref is not the tag it releases.
+
+## Dependency automation
+
+Dependabot's minor and patch PRs merge themselves once CI passes; majors and
+the release-signing actions wait with the `needs-review` label. A daily
+`Upstream` workflow (`scripts/upstream`) proposes Go patch releases and
+additive API snapshot refreshes as PRs that merge the same way, and opens one
+issue per thing a human must look at: a new Go minor, a new major of a key
+module, a YouTrack release, an API change ytrack uses, a GoReleaser or cosign
+release. A red `CI` or `Vulnerabilities` run on `main` opens an issue too.
+Nothing releases on its own. What runs when, what needs you, and the one-time
+setup (the `AUTOMATION_TOKEN` secret, auto-merge, the `main` ruleset):
+[docs/automation.md](docs/automation.md). Preview a run with
+`go run ./scripts/upstream check`.
 
 ## Reporting bugs and security issues
 
