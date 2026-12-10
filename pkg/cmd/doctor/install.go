@@ -71,7 +71,7 @@ func checkBinary(f *cmdutil.Factory) Check {
 	}
 	kind := "release"
 	switch {
-	case !update.IsReleaseBuild(f.AppVersion):
+	case !update.IsRelease(f.AppVersion):
 		kind = "development build"
 	case !upgrade.HasVerifier():
 		kind = "release version built from source, without the release verifier"

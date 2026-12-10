@@ -287,6 +287,9 @@ func TestUpdateNotice(t *testing.T) {
 			}
 		}},
 		"a development build": {setup: func(_ *testing.T, env *cmdtest.Env) { env.Factory.AppVersion = "dev" }},
+		"a make build after a release": {setup: func(_ *testing.T, env *cmdtest.Env) {
+			env.Factory.AppVersion = "1.0.0-12-gabc1234-dirty"
+		}},
 		"the upgrade command": {
 			setup: func(*testing.T, *cmdtest.Env) {},
 			args:  []string{"upgrade", "--help"},
@@ -426,6 +429,13 @@ func TestBackgroundUpgrade(t *testing.T) {
 		"CI=1":               {setup: func(t *testing.T, _ *cmdtest.Env, _ string) { t.Setenv("CI", "1") }},
 		"a development build": {setup: func(_ *testing.T, env *cmdtest.Env, _ string) {
 			env.Factory.AppVersion = "dev"
+		}},
+		// make build embeds the verifier too, so only the version tells it apart.
+		"a make build after a release (1.0.0-12-gabc1234-dirty)": {setup: func(_ *testing.T, env *cmdtest.Env, _ string) {
+			env.Factory.AppVersion = "1.0.0-12-gabc1234-dirty"
+		}},
+		"a make build of a modified release checkout (1.0.0-dirty)": {setup: func(_ *testing.T, env *cmdtest.Env, _ string) {
+			env.Factory.AppVersion = "1.0.0-dirty"
 		}},
 		"auto_upgrade: false in config.yml": {setup: func(t *testing.T, env *cmdtest.Env, _ string) {
 			if err := os.WriteFile(filepath.Join(env.ConfigDir, "config.yml"), []byte("auto_upgrade: false\n"), 0o600); err != nil {

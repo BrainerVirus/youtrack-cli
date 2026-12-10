@@ -39,6 +39,8 @@ func TestAutoDue(t *testing.T) {
 		"no cached release":                           {state: func(s *update.State) { s.LatestVersion = "" }},
 		"the cached release is installed":             {current: "1.1.0"},
 		"a development build":                         {current: "dev"},
+		"a make build after a release":                {current: "1.0.0-12-gabc1234-dirty"},
+		"a make build of a modified release checkout": {current: "1.0.0-dirty"},
 		"a release published 23h ago":                 {state: func(s *update.State) { s.LatestPublishedAt = now.Add(-23 * time.Hour) }},
 		"a release with no publication time":          {state: func(s *update.State) { s.LatestPublishedAt = time.Time{} }},
 		"an active backoff":                           {state: func(s *update.State) { s.Auto.RetryAt = now.Add(time.Minute) }},

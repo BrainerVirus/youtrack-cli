@@ -65,9 +65,10 @@ func Soaked(published, now time.Time) bool {
 
 // AutoDue reports whether the cached state calls for a background upgrade
 // of current at now: a newer stable release is known and soaked, no failure
-// backoff is active, and none was started within SpawnInterval.
+// backoff is active, and none was started within SpawnInterval. A
+// development build (see IsRelease) is never due.
 func (s *State) AutoDue(current string, now time.Time) bool {
-	if s.LatestVersion == "" || !Newer(s.LatestVersion, current) || !Soaked(s.LatestPublishedAt, now) {
+	if !IsRelease(current) || s.LatestVersion == "" || !Newer(s.LatestVersion, current) || !Soaked(s.LatestPublishedAt, now) {
 		return false
 	}
 	if s.Auto.BackingOff(now) {

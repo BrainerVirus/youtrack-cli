@@ -268,7 +268,7 @@ func compose(root *cobra.Command, f *cmdutil.Factory, o *options, happened, expe
 		fmt.Fprintf(&b, "### Command\n\n```sh\n%s\n```\n\n", scrubCommand(root, o.command))
 	}
 	build := "release"
-	if !update.IsReleaseBuild(f.AppVersion) {
+	if !update.IsRelease(f.AppVersion) {
 		build = "development build"
 	}
 	fmt.Fprintf(&b, "### Environment\n\nytrack %s (%s), %s/%s\n\n", f.AppVersion, build, runtime.GOOS, runtime.GOARCH)
