@@ -240,6 +240,49 @@ func TestUpgrade(t *testing.T) {
 		}
 	})
 
+	for _, current := range []string{"dev", "1.0.0-12-gabc1234-dirty", "1.0.0-dirty", "1.0.0+dirty"} {
+		t.Run("given a development build "+current+", it refuses to replace it with the latest release", func(t *testing.T) {
+			fx := newFixture(t, "bin/ytrack", &upgradetest.Release{Version: "1.1.0"})
+			fx.env.Factory.AppVersion = current
+			err := fx.run(t)
+			if err == nil || !strings.Contains(err.Error(), "development build") || !strings.Contains(err.Error(), "--version") {
+				t.Fatalf("err = %v", err)
+			}
+			if fx.binary(t) != oldBinary {
+				t.Error("binary changed")
+			}
+			if r := fx.srv.Requests(); len(r) != 0 {
+				t.Errorf("made requests %v", r)
+			}
+		})
+	}
+
+	t.Run("given a development build and --version, it installs that release", func(t *testing.T) {
+		rel := &upgradetest.Release{Version: "1.1.0"}
+		fx := newFixture(t, "bin/ytrack", rel)
+		fx.env.Factory.AppVersion = "1.0.0-12-gabc1234-dirty"
+		if err := fx.run(t, "--version", "v1.1.0"); err != nil {
+			t.Fatalf("%v; stderr: %s", err, fx.env.Stderr)
+		}
+		if got, want := fx.binary(t), string(rel.BinaryFor("linux/amd64")); got != want {
+			t.Errorf("binary = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("given a development build and --check, it names the latest release and changes nothing", func(t *testing.T) {
+		fx := newFixture(t, "bin/ytrack", &upgradetest.Release{Version: "1.1.0"})
+		fx.env.Factory.AppVersion = "1.0.0-12-gabc1234-dirty"
+		if err := fx.run(t, "--check"); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(fx.env.Stdout.String(), "the latest release is 1.1.0 (installed: 1.0.0-12-gabc1234-dirty, a development build)") {
+			t.Errorf("stdout = %q", fx.env.Stdout)
+		}
+		if fx.binary(t) != oldBinary {
+			t.Error("binary changed")
+		}
+	})
+
 	t.Run("given --version of a missing release, it fails", func(t *testing.T) {
 		fx := newFixture(t, "bin/ytrack", &upgradetest.Release{Version: "1.1.0"})
 		if err := fx.run(t, "--version", "9.9.9"); err == nil || !strings.Contains(err.Error(), "not found") {
@@ -467,6 +510,18 @@ func TestUpgradeAuto(t *testing.T) {
 		}
 		fx := newFixture(t, "bin/ytrack", &upgradetest.Release{Version: "1.1.0"})
 		fx.noVerifier = true
+		if err := fx.run(t, "--auto"); err != nil {
+			t.Fatal(err)
+		}
+		if fx.binary(t) != oldBinary || len(fx.srv.Requests()) != 0 {
+			t.Errorf("binary = %q, requests = %v", fx.binary(t), fx.srv.Requests())
+		}
+	})
+
+	t.Run("given a development build, it changes nothing and makes no request", func(t *testing.T) {
+		fx := newFixture(t, "bin/ytrack", &upgradetest.Release{Version: "1.1.0", PublishedAt: now.Add(-48 * time.Hour)})
+		fx.env.Factory.AppVersion = "1.0.0-12-gabc1234-dirty"
+		fx.fixedNow(now)
 		if err := fx.run(t, "--auto"); err != nil {
 			t.Fatal(err)
 		}

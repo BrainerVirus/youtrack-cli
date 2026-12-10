@@ -177,6 +177,13 @@ A binary built from source (`go install`, or `go build` without
 `@<tag>` with `--version`) and changes nothing, and no background upgrade
 starts.
 
+A development build, which `make build` stamps with `git describe` output
+when the commit is not a release tag (`0.8.0-3-gabc1234`, `0.8.0-dirty`), as
+does Go with `+dirty` or a pseudo-version, never checks for releases and never
+upgrades in the background. `ytrack upgrade` refuses to replace it with the
+latest release; `ytrack upgrade --version v0.8.0` installs that release over
+it when you mean to, and `--check` names the latest release.
+
 ### Background upgrade
 
 ytrack upgrades itself: once a day it asks GitHub for the latest release (see
@@ -240,5 +247,6 @@ check makes no request, and nothing is printed or upgraded:
 
 - in CI (`CI`, `BUILD_NUMBER` or `RUN_ID` set);
 - for `ytrack skill`, `ytrack upgrade` and `ytrack completion`;
-- for development builds (a version that is not `X.Y.Z`);
+- for development builds (a version that is not `X.Y.Z` or `X.Y.Z-rc.N`,
+  such as `0.8.0-3-gabc1234` or `0.8.0-dirty`);
 - with `YTRACK_NO_UPDATE_NOTIFIER=1`, or `check_update: false` in `config.yml`.
