@@ -15,7 +15,10 @@ import (
 // DefinitionProjection is the fields= projection of a project custom field
 // (ProjectCustomField) that Definition decodes. It leaves out the users of
 // user fields, which can be many; UsersProjection fetches them for one field.
-const DefinitionProjection = "id,canBeEmpty,field(name,fieldType(id)),bundle(values(name,archived),groups(name))"
+// localizedName is the name the instance's language shows for a built-in
+// field or enum or state value (Prioridad for Priority); ytrack accepts it
+// as an alias and always writes the canonical name.
+const DefinitionProjection = "id,canBeEmpty,field(name,localizedName,fieldType(id)),bundle(values(name,localizedName,archived),groups(name))"
 
 // SettingsProjection is DefinitionProjection with the field's default
 // values (bundle elements and groups by name, users by login), which
@@ -34,6 +37,9 @@ type Definition struct {
 	// ID is the project custom field's database ID.
 	ID   string
 	Name string
+	// LocalizedName is the field's name in the instance's language, when
+	// YouTrack has one (built-in fields); "" otherwise.
+	LocalizedName string
 	// FieldType is YouTrack's field type ID, e.g. "enum[1]" or "date and time".
 	FieldType  string
 	Kind       Kind
@@ -44,6 +50,9 @@ type Definition struct {
 	Values []string
 	// Archived are the archived elements' names; they cannot be set.
 	Archived []string
+	// Localized maps a value's name to its name in the instance's
+	// language, for the enum and state values YouTrack translates.
+	Localized map[string]string
 	// Groups are the user groups a group field accepts; nil when YouTrack
 	// did not send them.
 	Groups []string
@@ -104,15 +113,17 @@ func (d *Definition) UnmarshalJSON(b []byte) error {
 		ID         string `json:"id"`
 		CanBeEmpty bool   `json:"canBeEmpty"`
 		Field      struct {
-			Name      string `json:"name"`
-			FieldType struct {
+			Name          string `json:"name"`
+			LocalizedName string `json:"localizedName"`
+			FieldType     struct {
 				ID string `json:"id"`
 			} `json:"fieldType"`
 		} `json:"field"`
 		Bundle *struct {
 			Values []struct {
-				Name     string `json:"name"`
-				Archived bool   `json:"archived"`
+				Name          string `json:"name"`
+				LocalizedName string `json:"localizedName"`
+				Archived      bool   `json:"archived"`
 			} `json:"values"`
 			Groups []struct {
 				Name string `json:"name"`
@@ -132,11 +143,17 @@ func (d *Definition) UnmarshalJSON(b []byte) error {
 	if !ok {
 		kind = KindUnknown
 	}
-	*d = Definition{ID: w.ID, Name: w.Field.Name, FieldType: ft, Kind: kind, Multi: multi, CanBeEmpty: w.CanBeEmpty}
+	*d = Definition{ID: w.ID, Name: w.Field.Name, LocalizedName: w.Field.LocalizedName, FieldType: ft, Kind: kind, Multi: multi, CanBeEmpty: w.CanBeEmpty}
 	d.Defaults = decodeDefaults(w.DefaultValues)
 	if w.Bundle != nil {
 		d.valuesRead = w.Bundle.Values != nil
 		for _, v := range w.Bundle.Values {
+			if v.LocalizedName != "" && v.LocalizedName != v.Name {
+				if d.Localized == nil {
+					d.Localized = map[string]string{}
+				}
+				d.Localized[v.Name] = v.LocalizedName
+			}
 			if v.Archived {
 				d.Archived = append(d.Archived, v.Name)
 			} else {
@@ -526,13 +543,22 @@ func (d Definition) bundleValue(v string, opts EncodeOptions) (string, error) {
 		}
 		return "", &ValueError{Field: d.Name, Value: v, Hint: "the field has no values yet; add " + v + " to its bundle in the project settings first"}
 	}
-	if slices.Contains(d.Values, v) {
-		return v, nil
-	}
 	// Archived values take part in the match, so one named whole is refused
 	// as archived rather than matched as a prefix of an active one, and a
 	// prefix of both an active and an archived value is ambiguous.
 	archived := func(n string) bool { return slices.Contains(d.Archived, n) && !slices.Contains(d.Values, n) }
+	all := append(slices.Clone(d.Values), d.Archived...)
+	if name, alias, err := d.localizedValue(all, v); err != nil || name != "" {
+		switch {
+		case err != nil:
+			return "", err
+		case archived(name):
+			return "", &ValueError{Field: d.Name, Value: v, Hint: "it is archived", Valid: d.Values}
+		case alias && opts.Note != nil:
+			opts.Note(fmt.Sprintf("using %q for %q in field %q (its name in the instance's language)", name, v, d.Name))
+		}
+		return name, nil
+	}
 	name, noted, cands, ambiguous := pickValue(append(slices.Clone(d.Values), d.Archived...), v)
 	switch {
 	case name != "" && archived(name):
@@ -550,6 +576,45 @@ func (d Definition) bundleValue(v string, opts EncodeOptions) (string, error) {
 		d.note(opts, name, v)
 	}
 	return name, nil
+}
+
+// localizedValue matches v against the names and the localized names of
+// values exactly, then ignoring case (resolution steps 1 and 2). It returns
+// the canonical name and whether v was a localized name; "" when neither
+// step matches. A step where v names more than one value, such as one
+// value's name and another's localized name, is an error naming both.
+func (d Definition) localizedValue(values []string, v string) (string, bool, error) {
+	for _, eq := range []func(a, b string) bool{func(a, b string) bool { return a == b }, strings.EqualFold} {
+		var found, how []string
+		alias := false
+		for _, n := range values {
+			canonical := eq(n, v)
+			l := d.Localized[n]
+			byLocal := l != "" && eq(l, v)
+			if !canonical && !byLocal {
+				continue
+			}
+			found = append(found, n)
+			if canonical {
+				how = append(how, fmt.Sprintf("%q", n))
+			} else {
+				how = append(how, fmt.Sprintf("%q (shown as %q)", n, l))
+				alias = true
+			}
+		}
+		switch {
+		case len(found) == 1:
+			return found[0], alias, nil
+		case len(found) > 1 && alias:
+			return "", false, &ValueError{
+				Field: d.Name, Value: v, Suggest: found, Ambiguous: true,
+				Hint: fmt.Sprintf("%q names more than one value: %s; ytrack does not guess", v, strings.Join(how, " and ")),
+			}
+		case len(found) > 1:
+			return "", false, nil // left to the name rules, which list them
+		}
+	}
+	return "", false, nil
 }
 
 // pickError is the error for a value that matched no or several of what

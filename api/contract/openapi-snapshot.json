@@ -515,6 +515,18 @@
       "locale",
       "name"
     ],
+    "LocalizableBundleElement": [
+      "$type",
+      "archived",
+      "bundle",
+      "color",
+      "description",
+      "hasRunningJob",
+      "id",
+      "localizedName",
+      "name",
+      "ordinal"
+    ],
     "ParsedCommand": [
       "$type",
       "delete",

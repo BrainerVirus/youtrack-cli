@@ -82,10 +82,11 @@ of them run, and the test reports every one that failed.
    the file must be on the comment itself.
 6. Commands: `issue command <id> 'Assignee me'` with `--dry-run`, with
    `--assist` (parsed with no error), then applied with `--silent`; the
-   assignee becomes you. The command uses the field name, not a keyword such
-   as `for`: YouTrack localizes command keywords with the instance's
-   language (a Spanish instance answers "Comando desconocido: for"), while
-   field names work on every locale. `issue list --project <P> --assignee me`
+   assignee becomes you. The command uses the field name, not the keyword
+   `for`, which YouTrack translates into the instance's language (a Spanish
+   instance answers "Comando desconocido: for"; ytrack then retries it as
+   `Assignee`), while field names work in every language.
+   `issue list --project <P> --assignee me`
    then lists the issue (ytrack sends `Assignee: <your login>`, never
    `for: me`), and `issue view <P>-999999999` fails with a not-found that
    names the target host and suggests no other host (`try --host` appears

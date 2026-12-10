@@ -140,7 +140,7 @@ func (yt *FakeYouTrack) issueWriteRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/projects/{id}/customFields", func(w http.ResponseWriter, r *http.Request) {
 		yt.mu.Lock()
 		fs, ok := yt.ProjectFields[r.PathValue("id")]
-		fs = slices.Clone(fs)
+		fs = yt.localizeDefs(slices.Clone(fs))
 		yt.mu.Unlock()
 		if yt.HideFieldSettings {
 			writeProjected(w, r, 200, []any{})
@@ -154,7 +154,7 @@ func (yt *FakeYouTrack) issueWriteRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/admin/projects/{id}/customFields/{field}", func(w http.ResponseWriter, r *http.Request) {
 		yt.mu.Lock()
-		fs := slices.Clone(yt.ProjectFields[r.PathValue("id")])
+		fs := yt.localizeDefs(slices.Clone(yt.ProjectFields[r.PathValue("id")]))
 		hidden := yt.HideFieldSettings
 		yt.mu.Unlock()
 		if hidden {
@@ -219,6 +219,26 @@ func (yt *FakeYouTrack) issueWriteRoutes(mux *http.ServeMux) {
 			delete(body, "watchers")
 			if !yt.IgnoreStarWrites {
 				yt.setStar(is, on)
+			}
+		}
+		if raw, ok := body["voters"]; ok {
+			vs, _ := raw.(map[string]any)
+			on, isBool := vs["hasVote"].(bool)
+			if len(vs) != 1 || !isBool {
+				badRequest(w, "voters takes only hasVote")
+				return
+			}
+			if rep, _ := is["reporter"].(map[string]any); on && rep["login"] == yt.Login {
+				msg := "You can't vote for your own issue"
+				if yt.Localized {
+					msg = "No puede votar por esta incidencia"
+				}
+				badRequest(w, msg)
+				return
+			}
+			delete(body, "voters")
+			if !yt.IgnoreVoteWrites {
+				yt.setVote(is, on)
 			}
 		}
 		if msg := yt.applyIssue(is, body); msg != "" {
@@ -414,6 +434,23 @@ func (yt *FakeYouTrack) setStar(is map[string]any, on bool) {
 	is["watchers"] = map[string]any{"$type": "IssueWatchers", "hasStar": on, "issueWatchers": list}
 }
 
+// setVote casts (on) or removes the token user's vote, as the vote command
+// and a voters.hasVote write do; the same vote twice changes nothing.
+func (yt *FakeYouTrack) setVote(is map[string]any, on bool) {
+	voters, _ := is["voters"].(map[string]any)
+	if had, _ := voters["hasVote"].(bool); had == on {
+		return
+	}
+	votes, _ := is["votes"].(int)
+	if on {
+		votes++
+	} else {
+		votes--
+	}
+	is["votes"] = votes
+	is["voters"] = map[string]any{"$type": "IssueVoters", "hasVote": on}
+}
+
 func setField(is map[string]any, name string, cf map[string]any) {
 	list, _ := is["customFields"].([]any)
 	list = slices.DeleteFunc(slices.Clone(list), func(e any) bool {
@@ -496,7 +533,10 @@ func bundleMembers(def map[string]any, list, key string) []string {
 }
 
 // command parses a YouTrack command for the issues in the body: "for
-// <login|me>", "tag <name>" and "<Field> <value>" for the project's fields.
+// <login|me>", "in <project>" or "Project <project>", "tag <name>",
+// "comment" and "<Field> <value>" for the project's fields. With Localized,
+// "for" and "in" are unknown, as on a non-English instance, and the
+// localizedName of a field or an enum or state value names it too.
 // It applies the command unless preview is set; a command with an
 // unparseable part is a 400, as in YouTrack.
 func (yt *FakeYouTrack) command(w http.ResponseWriter, r *http.Request, preview bool) {
@@ -530,7 +570,7 @@ func (yt *FakeYouTrack) command(w http.ResponseWriter, r *http.Request, preview 
 		badRequest(w, "No issues")
 		return
 	}
-	parts := yt.parseCommand(query, yt.fieldDefs(issues[0]))
+	parts := yt.parseCommand(query, yt.localizeDefs(yt.fieldDefs(issues[0])))
 	commands := make([]any, len(parts))
 	failed := false
 	for i, p := range parts {
@@ -600,12 +640,21 @@ func (yt *FakeYouTrack) parseCommand(query string, defs []map[string]any) []comm
 		names = append(names, d["field"].(map[string]any)["name"].(string))
 	}
 	// keywordAt returns the field name or keyword starting at word i.
+	keywords := []string{"tag", "vote", "unvote", "star", "unstar", "comment", "Project"}
+	if !yt.Localized {
+		keywords = append(keywords, "for", "in")
+	}
 	keywordAt := func(i int) string {
 		best := ""
-		for _, n := range append([]string{"for", "tag", "vote", "unvote", "star", "unstar"}, names...) {
+		for _, n := range append(keywords, names...) {
 			nw := strings.Fields(n)
 			if i+len(nw) <= len(words) && strings.EqualFold(strings.Join(words[i:i+len(nw)], " "), n) && len(n) > len(best) {
 				best = n
+			}
+		}
+		for _, d := range defs {
+			if l, _ := d["field"].(map[string]any)["localizedName"].(string); yt.Localized && l != "" && strings.EqualFold(words[i], l) && best == "" {
+				best = d["field"].(map[string]any)["name"].(string)
 			}
 		}
 		return best
@@ -639,25 +688,19 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 		}
 		on := kw == "star"
 		return commandPart{description: kw, html: boldHTML(kw, ""), apply: func(is map[string]any) { yt.setStar(is, on) }}
+	case "comment":
+		// The command adds the request's comment, which command() adds
+		// anyway; YouTrack knows it in every language.
+		if value != "" {
+			return bad("comment takes no value: " + value)
+		}
+		return commandPart{description: "Add comment", html: "Add comment", apply: func(map[string]any) {}}
 	case "vote", "unvote":
 		if value != "" {
 			return bad(kw + " takes no value: " + value)
 		}
 		on := kw == "vote"
-		return commandPart{description: kw, html: boldHTML(kw, ""), apply: func(is map[string]any) {
-			voters, _ := is["voters"].(map[string]any)
-			if had, _ := voters["hasVote"].(bool); had == on {
-				return
-			}
-			votes, _ := is["votes"].(int)
-			if on {
-				votes++
-			} else {
-				votes--
-			}
-			is["votes"] = votes
-			is["voters"] = map[string]any{"$type": "IssueVoters", "hasVote": on}
-		}}
+		return commandPart{description: kw, html: boldHTML(kw, ""), apply: func(is map[string]any) { yt.setVote(is, on) }}
 	case "for":
 		login := value
 		if login == "me" {
@@ -669,6 +712,15 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 		return commandPart{description: "Assignee: " + login, html: boldHTML("Set Assignee", login), apply: func(is map[string]any) {
 			setField(is, "Assignee", map[string]any{"$type": "SingleUserIssueCustomField", "name": "Assignee", "value": map[string]any{"$type": "User", "login": login, "fullName": login}})
 		}}
+	case "Project", "in":
+		for _, p := range yt.Projects {
+			if strings.EqualFold(fmt.Sprint(p["shortName"]), value) {
+				return commandPart{description: "Move to project " + value, html: boldHTML("Move to project", value), apply: func(is map[string]any) {
+					is["project"] = map[string]any{"$type": "Project", "id": p["id"], "shortName": p["shortName"], "name": p["name"]}
+				}}
+			}
+		}
+		return bad("Unknown project: " + value)
 	case "tag":
 		for _, t := range yt.Tags {
 			if strings.EqualFold(fmt.Sprint(t["name"]), value) {
@@ -682,6 +734,18 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 	}
 	def := findDef(defs, kw)
 	ft := def["field"].(map[string]any)["fieldType"].(map[string]any)["id"].(string)
+	if ft == "user[1]" {
+		login := value
+		if login == "me" {
+			login = yt.Login
+		}
+		if !slices.Contains(bundleMembers(def, "aggregatedUsers", "login"), login) {
+			return bad(kw + ": unknown user " + value)
+		}
+		return commandPart{description: kw + ": " + login, html: boldHTML("Set "+kw, login), apply: func(is map[string]any) {
+			setField(is, kw, map[string]any{"$type": def["issueType"], "name": kw, "value": map[string]any{"$type": "User", "login": login, "fullName": login}})
+		}}
+	}
 	if ft == "period" {
 		if !periodValue.MatchString(value) {
 			return bad(kw + ": invalid period " + value)
@@ -690,8 +754,9 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 			setField(is, kw, map[string]any{"$type": "PeriodIssueCustomField", "name": kw, "value": map[string]any{"$type": "PeriodValue", "minutes": yt.periodMinutes(value), "presentation": value}})
 		}}
 	}
-	for _, v := range bundleMembers(def, "values", "name") {
-		if strings.EqualFold(v, value) {
+	names, localized := bundleMembers(def, "values", "name"), bundleMembers(def, "values", "localizedName")
+	for i, v := range names {
+		if strings.EqualFold(v, value) || yt.Localized && strings.EqualFold(localized[i], value) {
 			return commandPart{description: kw + ": " + v, html: boldHTML("Set "+kw, v), apply: func(is map[string]any) {
 				setField(is, kw, map[string]any{"$type": def["issueType"], "name": kw, "value": map[string]any{"$type": "BundleElement", "name": v}})
 			}}
@@ -812,7 +877,7 @@ func (yt *FakeYouTrack) withFieldSettings(r *http.Request, is map[string]any) ma
 	}
 	yt.mu.Lock()
 	defer yt.mu.Unlock()
-	defs := yt.fieldDefs(is)
+	defs := yt.localizeDefs(yt.fieldDefs(is))
 	if len(defs) == 0 {
 		return is
 	}

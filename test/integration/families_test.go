@@ -291,7 +291,7 @@ func (s *suite) voteWatchSteps(id, login string) error {
 	var vote struct{ Voted bool }
 	out, err := s.ytrack("issue", "vote", id, "--json", "voted")
 	switch {
-	case err != nil && strings.Contains(err.Error(), `rejected the "vote" command`):
+	case err != nil && strings.Contains(err.Error(), "does not let you vote for your own issue"):
 		// YouTrack refuses a vote on an issue you reported, and the run
 		// reported this one: the refusal is the expected outcome.
 		s.logf("issue vote %s: refused as your own issue, unvote not run: %v", id, err)

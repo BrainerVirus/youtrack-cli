@@ -37,6 +37,9 @@ const maxSuggested = 3
 // resolution rules above), and a note when it is not the name as typed
 // apart from case.
 func ResolveField(defs []Definition, name, project string) (Definition, string, error) {
+	if d, note, ok, err := resolveLocalized(defs, name, project); ok {
+		return d, note, err
+	}
 	names := make([]string, len(defs))
 	for i, d := range defs {
 		names[i] = d.Name
@@ -61,6 +64,51 @@ func ResolveField(defs []Definition, name, project string) (Definition, string, 
 	return Definition{}, "", &UnknownFieldError{Name: name, Project: project, Valid: names, Suggest: closeNames(names, name, fieldKey)}
 }
 
+// resolveLocalized matches name against the fields' names and localized
+// names (LocalizedName) exactly, then ignoring case. ok is false when no
+// field has a localized name that decides the match, so the other rules
+// apply unchanged; a match by a localized name is noted, and a name that is
+// one field's name and another's localized name is refused, naming both.
+func resolveLocalized(defs []Definition, name, project string) (Definition, string, bool, error) {
+	for _, eq := range []func(a, b string) bool{func(a, b string) bool { return a == b }, strings.EqualFold} {
+		var found []int
+		var how []string
+		alias := false
+		for i, d := range defs {
+			canonical := eq(d.Name, name)
+			byLocal := d.LocalizedName != "" && eq(d.LocalizedName, name)
+			if !canonical && !byLocal {
+				continue
+			}
+			found = append(found, i)
+			if canonical {
+				how = append(how, fmt.Sprintf("%q", d.Name))
+			} else {
+				how = append(how, fmt.Sprintf("%q (shown as %q)", d.Name, d.LocalizedName))
+				alias = true
+			}
+		}
+		switch {
+		case len(found) == 0:
+			continue
+		case !alias:
+			return Definition{}, "", false, nil
+		case len(found) == 1:
+			d := defs[found[0]]
+			return d, fmt.Sprintf("using field %q for %q (its name in the instance's language)", d.Name, name), true, nil
+		}
+		suggest := make([]string, len(found))
+		for i, f := range found {
+			suggest[i] = defs[f].Name
+		}
+		return Definition{}, "", true, &UnknownFieldError{
+			Name: name, Project: project, Ambiguous: true, Suggest: suggest,
+			Why: fmt.Sprintf("%q names more than one field: %s", name, strings.Join(how, " and ")),
+		}
+	}
+	return Definition{}, "", false, nil
+}
+
 // UnknownFieldError is a field name the project does not have, or that
 // could mean more than one of its fields.
 type UnknownFieldError struct {
@@ -70,9 +118,15 @@ type UnknownFieldError struct {
 	Suggest []string
 	// Ambiguous is set when Name matches every field in Suggest equally.
 	Ambiguous bool
+	// Why says how Name matches more than one field, when one of them by
+	// its localized name.
+	Why string
 }
 
 func (e *UnknownFieldError) Error() string {
+	if e.Why != "" {
+		return fmt.Sprintf("%s; ytrack does not guess, so give the field's name (`ytrack project fields %s` shows them)", e.Why, e.Project)
+	}
 	if e.Ambiguous {
 		return fmt.Sprintf("project %s has no custom field %q, and it could mean more than one; %s (`ytrack project fields %s` shows their types and values)",
 			e.Project, e.Name, didYouMean(e.Suggest), e.Project)

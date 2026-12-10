@@ -26,10 +26,10 @@ APP-124  Login fails on Safari  In Progress  Critical  jdoe      about 2 hours a
 APP-118  Export to CSV          Open         Normal              about 3 days ago
 ```
 
-- `-q`/`--query` is sent unchanged. `--project`, `--assignee`, `--state`
-  and `--sort` add `project: APP`, `Assignee: <login>`,
-  `State: {In Progress}` and `sort by: updated desc`. These are field names,
-  which work on every instance language, unlike keywords such as `for:`.
+- `-q`/`--query` is sent as written, except that the keyword `for:` is sent
+  as `Assignee:` (see [Keywords and languages](#keywords-and-languages)).
+  `--project`, `--assignee`, `--state` and `--sort` add `project: APP`,
+  `Assignee: <login>`, `State: {In Progress}` and `sort by: updated desc`.
   `--assignee me` sends your own login; when YouTrack rejects the search,
   the error asks whether the `--assignee` value is a login.
 - Without `--query` or `--state`, only unresolved issues are listed
@@ -61,8 +61,8 @@ ytrack issue unwatch APP-123 --json watching
 ytrack query list                                       # saved searches: id, name, owner, query
 ```
 
-- `issue count` sends the query as is (none counts every issue you can
-  see). YouTrack answers -1 while it is still counting; ytrack asks again,
+- `issue count` sends the query as `issue list -q` does, `for:` as
+  `Assignee:` (none counts every issue you can see). YouTrack answers -1 while it is still counting; ytrack asks again,
   waiting a little longer each time, for up to a minute.
 - `issue activities` (alias `history`) shows when, who, the kind of change,
   the field, and the values removed and added (entities by name, login or
@@ -75,20 +75,18 @@ ytrack query list                                       # saved searches: id, na
 - `issue watchers` lists who gets the issue's notifications; `starred` is
   true for those who starred it (the others watch through a tag or a saved
   search).
-- `issue vote` and `issue unvote` apply YouTrack's `vote` and `unvote`
-  commands and print the new vote count; YouTrack does not let you vote for
-  an issue you reported. `--json` fields: `issue`, `url`, `votes`, `voted`.
+- `issue vote` and `issue unvote` cast and remove your vote through the REST
+  API (the issue's `voters.hasVote`) and print the new vote count; YouTrack
+  does not let you vote for an issue you reported, and ytrack says so when
+  you are its reporter. `--json` fields: `issue`, `url`, `votes`, `voted`.
 - `issue watch` and `issue unwatch` star and unstar the issue through the
   REST API (the issue's `watchers.hasStar`), so they work whatever the
   instance's language. Unstarring does not stop notifications that come
   through a tag or a saved search. `--json` fields: `issue`, `url`,
   `watching`.
-- The REST API marks votes read-only, so `vote` and `unvote` apply a
-  YouTrack command. All four read the issue back: when the vote or star is
-  not what was asked, they exit 1 instead of reporting success (a vote on an
-  issue you reported is refused). A vote error names the
-  `issue command ... --assist` line that shows how YouTrack parses the
-  command.
+- None of the four uses a command word, so they work whatever the
+  instance's language. All four read the issue back: when the vote or star
+  is not what was asked, they exit 1 instead of reporting success.
 - `query list` lists the saved searches you can see; pass a `query` to
   `issue list -q` or `issue count`. `--json` fields: `id`, `name`, `query`,
   `owner`.
@@ -173,6 +171,11 @@ commas and all, and a value that loosely matches an active and an archived
 one is refused naming both. A name or value that is only close (a misspelling, a
 partial word such as `Crit`) is suggested, never written. Two `--field`
 names that resolve to one field are refused.
+The name the UI shows in the instance's language counts in the first two
+steps, for fields and for enum and state values (`--field 'Estado=En curso'`
+on a Spanish instance writes `State` `In Progress`), with a `note:` line;
+ytrack always sends the canonical name. A name that is one field's (or
+value's) localized name and another's own name is refused naming both.
 `Name=` clears a field unless the project requires one. A version, build,
 enum or owned field whose value set is still empty is refused before
 anything is sent, naming the field. Without access to the project settings,
@@ -331,9 +334,13 @@ them change in one request. Issue URLs in one call must share a host.
   `--dry-run`, also name the field and the
   `ytrack issue edit APP-123 --field 'Assignees=<value>'` that sets it
   through the REST API, which needs no command words in any language.
-- Command keywords (`for`, `tag`, `add`, ...) follow the instance's
-  language: write `<Field> <value>`, such as `Assignee me` or
-  `State Fixed`, which works everywhere.
+- YouTrack translates the keywords `for` and `in` into the instance's
+  language. When it rejects a command with them, ytrack asks it to parse
+  the command again with `for <user>` as `Assignee <user>` and
+  `in <project>` as `Project <project>`; when every part then parses, ytrack
+  applies (or previews) that and prints a `note:` line, and `--json`
+  `command` is the command sent. A command YouTrack understood as written
+  is never changed. See [Keywords and languages](#keywords-and-languages).
 - `--json` reports `issue`, `url`, `issues` (every issue with its URL),
   `command`, `dryRun`, `commands` (the parsed parts) and `suggestions`
   (`{option, description, command}`, with `--assist`).
@@ -365,8 +372,11 @@ the instance defines it (`depends on`, `is required for`, `subtask of`,
 "A depends on B" and "B is required for A" are the same link. An undirected
 type also answers to its name (`--type Relates`); a directed type's name
 (`Depend`) says no direction and is refused with the valid phrases. These
-phrases are the same in every UI language, unlike link words in
-`issue command`, which YouTrack localizes.
+phrases are the same in every UI language. The phrase or type name the UI
+shows in the instance's language (`--type 'depende de'` on a Spanish
+instance) is accepted too: ytrack links with the type's own phrase and
+prints a `note:` line; a phrase that is one type's localized phrase and
+another's own is refused naming both.
 
 Linking issues that are already linked that way changes nothing. A target
 issue that does not exist is named (`issue APP-999 not found on <host>`).
@@ -376,3 +386,47 @@ way.
 `--json` reports `issue`, `type`, `phrase`, `direction` (`OUTWARD`, `INWARD`
 or `BOTH`) and `issues`; `--list-types --json` reports `id`, `name`,
 `sourceToTarget`, `targetToSource` and `directed`.
+
+## Keywords and languages
+
+YouTrack's REST API returns the canonical (English) names of built-in
+fields, values and link types, whatever the UI language, and ytrack sends
+and reads those. The search and command languages are more tolerant: on a
+Spanish instance, `State: {In Progress}`, `Priority: Critical`,
+`#Unresolved`, `created: Today`, `sort by:` and the commands `State Fixed`,
+`Assignee me`, `tag x`, `vote` and `depends on APP-2` all work in English.
+What decides is the instance's language (its global settings), not your
+profile's.
+
+Two English keywords are translated and not understood elsewhere: `for`
+(search and command) and `in` (command). On a Spanish instance `for: me`
+silently matches nothing, and `for me` is an unknown command. ytrack
+writes them as the fields they stand for, which work in every language:
+
+| Typed | Sent | Where | When |
+| --- | --- | --- | --- |
+| `for: <user>` | `Assignee: <user>` | `issue list -q`, `issue count` | always (YouTrack treats them the same) |
+| `for <user>` | `Assignee <user>` | `issue command` | only after YouTrack rejected the command and parses the rewrite |
+| `in <project>` | `Project <project>` | `issue command` | the same |
+
+The value is kept as typed, `me` included (YouTrack accepts `me` in every
+language). Only a keyword in term position changes, never text inside
+braces or double quotes (`State: {for sale}`, `"for me"`), and each rewrite
+prints a `note:` line on stderr. YouTrack negates a value, not a keyword:
+`for: -me` is sent as `Assignee: -me`; `-for: me` is not a valid query in
+any language (nor is `-Assignee: me`) and is sent as typed.
+
+`issue command` tries the smallest rewrite first: every `for` alone, then
+every `in` alone, then both (with up to four of them, each one alone
+before any two). It previews each and applies, once, the first one YouTrack
+understands in every part, so in `State In Progress for me` the `In` of the
+value stays and `State In Progress Assignee me` is applied. When none is
+understood, nothing is applied and the error is YouTrack's answer to the
+command as written. The `--comment` text is never rewritten; the command
+word `comment` is a command like any other (`comment for me` is applied as
+`comment Assignee me`). `issue list --query-assist` and
+`ytrack api` send the text as written.
+
+Names the UI shows in the instance's language (`Estado`, `En curso`,
+`depende de`) are accepted as aliases by `--field` and `issue link --type`,
+as described above.

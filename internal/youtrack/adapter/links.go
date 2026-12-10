@@ -13,13 +13,17 @@ import (
 // LinkType is an issue link type. A directed type has two phrases, one for
 // each end (Depend: "is required for" and "depends on"); an undirected type
 // has one (Relates: "relates to") and an empty TargetToSource. The phrases
-// are the type's own, not the translations YouTrack shows in a localized UI.
+// are the type's own; the Localized ones are what YouTrack shows in the
+// instance's language ("depende de"), empty when it has none.
 type LinkType struct {
-	ID             string `json:"id"`
-	Name           string `json:"name"`
-	SourceToTarget string `json:"sourceToTarget"`
-	TargetToSource string `json:"targetToSource"`
-	Directed       bool   `json:"directed"`
+	ID                      string `json:"id"`
+	Name                    string `json:"name"`
+	SourceToTarget          string `json:"sourceToTarget"`
+	TargetToSource          string `json:"targetToSource"`
+	Directed                bool   `json:"directed"`
+	LocalizedName           string `json:"localizedName"`
+	LocalizedSourceToTarget string `json:"localizedSourceToTarget"`
+	LocalizedTargetToSource string `json:"localizedTargetToSource"`
 }
 
 // Link directions, as YouTrack names them: an issue is the source of an
@@ -39,17 +43,19 @@ type LinkEnd struct {
 	Phrase    string
 	Direction string
 	LinkID    string
+	// LocalizedPhrase is Phrase in the instance's language, or "".
+	LocalizedPhrase string
 }
 
 // Ends returns the ends of a link type: OUTWARD then INWARD for a directed
 // type, a single BOTH for an undirected one.
 func (t LinkType) Ends() []LinkEnd {
 	if !t.Directed {
-		return []LinkEnd{{Type: t, Phrase: t.SourceToTarget, Direction: LinkBoth, LinkID: t.ID}}
+		return []LinkEnd{{Type: t, Phrase: t.SourceToTarget, Direction: LinkBoth, LinkID: t.ID, LocalizedPhrase: t.LocalizedSourceToTarget}}
 	}
 	return []LinkEnd{
-		{Type: t, Phrase: t.SourceToTarget, Direction: LinkOutward, LinkID: t.ID + "s"},
-		{Type: t, Phrase: t.TargetToSource, Direction: LinkInward, LinkID: t.ID + "t"},
+		{Type: t, Phrase: t.SourceToTarget, Direction: LinkOutward, LinkID: t.ID + "s", LocalizedPhrase: t.LocalizedSourceToTarget},
+		{Type: t, Phrase: t.TargetToSource, Direction: LinkInward, LinkID: t.ID + "t", LocalizedPhrase: t.LocalizedTargetToSource},
 	}
 }
 
@@ -62,7 +68,7 @@ type IssueLink struct {
 }
 
 const (
-	linkTypeFields  = "id,name,sourceToTarget,targetToSource,directed"
+	linkTypeFields  = "id,name,sourceToTarget,targetToSource,directed,localizedName,localizedSourceToTarget,localizedTargetToSource"
 	issueLinkFields = "id,direction,linkType(" + linkTypeFields + "),issues(idReadable)"
 )
 
@@ -109,25 +115,53 @@ func ListIssueLinks(ctx context.Context, c *transport.Client, issueID string) ([
 	return out, nil
 }
 
+// LinkMatch is the link type end a --type phrase names.
+type LinkMatch struct {
+	End LinkEnd
+	// Alias is set when the phrase was the end's phrase (or an undirected
+	// type's name) in the instance's language, not its own.
+	Alias bool
+	// Ambiguous describes each end the phrase names, when it names more
+	// than one and one of them by a localized phrase.
+	Ambiguous []string
+}
+
 // FindLinkEnd finds the link type end that phrase names, ignoring case and
 // surrounding space: a phrase of a directed type picks its direction, and an
-// undirected type also answers to its name. A directed type's name matches
+// undirected type also answers to its name. The localized phrases and name
+// (in the instance's language) count too. A directed type's name matches
 // nothing, because it does not say which way the link goes. ok is false
-// when no end, or more than one, matches.
-func FindLinkEnd(types []LinkType, phrase string) (end LinkEnd, ok bool) {
+// when no end, or more than one, matches; Ambiguous then says which, when a
+// localized phrase is among them.
+func FindLinkEnd(types []LinkType, phrase string) (m LinkMatch, ok bool) {
 	phrase = strings.TrimSpace(phrase)
-	var found []LinkEnd
+	is := func(s string) bool { return s != "" && strings.EqualFold(s, phrase) }
+	var found []LinkMatch
+	alias := false
 	for _, t := range types {
 		for _, e := range t.Ends() {
-			if strings.EqualFold(e.Phrase, phrase) || (!t.Directed && strings.EqualFold(t.Name, phrase)) {
-				found = append(found, e)
+			own := is(e.Phrase) || (!t.Directed && is(t.Name))
+			local := is(e.LocalizedPhrase) || (!t.Directed && is(t.LocalizedName))
+			if !own && !local {
+				continue
 			}
+			found = append(found, LinkMatch{End: e, Alias: !own})
+			alias = alias || !own
 		}
 	}
-	if len(found) != 1 {
-		return LinkEnd{}, false
+	switch {
+	case len(found) == 1:
+		return found[0], true
+	case len(found) > 1 && alias:
+		for _, f := range found {
+			d := fmt.Sprintf("%q", f.End.Phrase)
+			if f.Alias {
+				d = fmt.Sprintf("%q (shown as %q)", f.End.Phrase, f.End.LocalizedPhrase)
+			}
+			m.Ambiguous = append(m.Ambiguous, d)
+		}
 	}
-	return found[0], true
+	return m, false
 }
 
 // LinkedIssue is an issue on one end of an issue's link.

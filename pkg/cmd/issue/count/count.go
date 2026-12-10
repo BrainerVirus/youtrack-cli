@@ -48,14 +48,15 @@ func NewCmdCount(f *cmdutil.Factory) *cobra.Command {
 		Use:   "count [<query>]",
 		Short: "Count the issues that match a query",
 		Long: `Print the number of issues that match a YouTrack search query, without
-listing them. The query is YouTrack's own syntax, sent as is, as with
-"ytrack issue list --query"; no query counts every issue you can see.
+listing them. The query is YouTrack's own syntax, sent as with
+"ytrack issue list --query" ("for:" goes as "Assignee:", with a note);
+no query counts every issue you can see.
 
 YouTrack may answer that it is still counting; ytrack then asks again,
 waiting a little longer each time, for up to a minute.
 
 JSON fields:
-  query  the query as sent
+  query  the query as sent (after the for: rewrite)
   count  the number of matching issues`,
 		Example: `  $ ytrack issue count 'project: APP #Unresolved'
   $ ytrack issue count 'Assignee: me State: {In Progress}' --json count --jq .count`,
@@ -63,7 +64,7 @@ JSON fields:
 		RunE: func(cmd *cobra.Command, args []string) error {
 			query := ""
 			if len(args) == 1 {
-				query = args[0]
+				query = shared.SearchQuery(f.IOStreams.ErrOut, args[0])
 			}
 			client, _, err := f.APIClient()
 			if err != nil {
