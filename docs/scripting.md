@@ -36,7 +36,7 @@ ytrack work-item list APP-123 --template '{{range .}}{{.date}} {{.duration.prese
 
 ## Usage errors
 
-A mistyped or guessed flag fails with exit 1 and a hint:
+A mistyped or guessed flag or command fails with exit 1 and a hint:
 
 ```text
 $ ytrack issue list --limt 5
@@ -47,12 +47,25 @@ Run 'ytrack issue list --help' for usage.
 $ ytrack issue view APP-1 --comments 12
 ytrack: expected one issue ID or URL, e.g. APP-123
 --comments takes no value; for a number use --comments-limit 12
+
+$ ytrack comments list APP-1
+ytrack: unknown command "comments" for "ytrack"
+did you mean 'ytrack issue comment list'?
+Run 'ytrack --help' for usage.
 ```
 
 An unknown flag suggests close ones, also a flag of the same idea under
 another name (`--limit` on `issue view` suggests `--comments-limit`). Help
 shows bool flags as `--flag[=true|false]`, and a bad typed value says what is
 expected (`must be an integer`).
+
+An unknown command names the real one: a typo (`issu`, `work-items`) the
+command it is close to, and a common guess the command that does it
+(`comment`/`comments` -> `issue comment`, `time`, `timetrack` or `worklog` ->
+`work-item`, `log` -> `work-item add`, `issue search` -> `issue list`,
+`issue show` -> `issue view`). There is no `project list`; it points at
+`ytrack api /admin/projects --fields shortName,name --paginate`. The guesses
+stay errors, never aliases, so a script keeps the real command.
 
 ## Exit codes
 
