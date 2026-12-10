@@ -3,6 +3,7 @@ package customfields
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -15,10 +16,11 @@ import (
 //  1. exactly;
 //  2. ignoring case;
 //  3. for field names, ignoring separators (space, -, _, .) and a plural
-//     "s", "es" or "ies" ending; for values, ignoring dash variants (– — -)
-//     and repeated spaces, then as a whole-word prefix ("Nov 30 – Dec 13"
-//     of "Nov 30 – Dec 13, 2026", never "Nov 1" of "Nov 16" nor "2.1" of
-//     "2.1.5"; see wordPrefix); for users,
+//     "s", "es" or "ies" ending; for values, ignoring dash variants (– — -),
+//     repeated spaces and the spaces before a comma, then as a whole-word
+//     prefix ("Nov 30 – Dec 13" of "Nov 30 – Dec 13, 2026", never "Nov 1"
+//     of "Nov 16" nor "2.1" of "2.1.5" or "2.1 – 2.2"; see wordPrefix);
+//     for users,
 //     an e-mail address, then a full name.
 //
 // A step with one match resolves the text; steps 1 and 2 silently, step 3
@@ -83,11 +85,14 @@ func (e *UnknownFieldError) Error() string {
 		e.Project, strings.Join(e.Valid, "\n  "))
 }
 
-// didYouMean renders candidates as `did you mean "a", "b" or "c"?`.
+// didYouMean renders candidates as `did you mean "a", "b" or "c"?`, each
+// once; candidates that differ only by case are distinct.
 func didYouMean(cands []string) string {
-	q := make([]string, len(cands))
-	for i, c := range cands {
-		q[i] = fmt.Sprintf("%q", c)
+	var q []string
+	for _, c := range cands {
+		if s := fmt.Sprintf("%q", c); !slices.Contains(q, s) {
+			q = append(q, s)
+		}
 	}
 	if len(q) == 1 {
 		return "did you mean " + q[0] + "?"
@@ -124,8 +129,10 @@ func pluralOf(p, s string) bool {
 
 func isDash(r rune) bool { return r == '-' || unicode.Is(unicode.Pd, r) || r == '−' }
 
-// valueKeyOf normalises a value: lower case, every dash a hyphen, and runs
-// of spaces one space.
+// valueKeyOf normalises a value: lower case, every dash a hyphen, runs of
+// spaces one space and no space before a comma. A comma keeps whether a
+// space follows it: "Q3 , 2026" is "q3, 2026", but "Q3,2026" stays "q3,2026",
+// since in a list an unspaced comma separates two values (splitList).
 func valueKeyOf(s string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(s) {
@@ -134,26 +141,51 @@ func valueKeyOf(s string) string {
 		}
 		b.WriteRune(r)
 	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return strings.ReplaceAll(strings.Join(strings.Fields(b.String()), " "), " ,", ",")
 }
 
-// wordPrefix reports whether p is a prefix of s that ends at a word
-// boundary of s: s continues with a space, a comma or a dash, and past any
-// spaces with a letter, a digit, a comma or a dash. So "In" is a prefix of
-// "In Progress" and "Sprint 1" of "Sprint 1, 2026", but "2.1" is not one of
-// "2.1.5", "Release 1" of "Release 1/hotfix", nor "Fixed" of "Fixed (QA)":
-// those name a different value, not a longer name of the same one.
+// userKeyOf is valueKeyOf for users' full names and e-mail addresses, with a
+// comma always followed by one space: "Doe,Zed" and "Doe , Zed" are both
+// "doe, zed", since a list of logins never contains a comma.
+func userKeyOf(s string) string {
+	return valueKeyOf(strings.ReplaceAll(s, ",", ", "))
+}
+
+// versionLike matches a normalised typed value that reads as a version
+// number, such as "2.1" or "v1".
+var versionLike = regexp.MustCompile(`^v?\d+(\.\d+)*$`)
+
+// wordPrefix reports whether p is a prefix of s, both normalised by
+// valueKeyOf, that ends at a word boundary of s: s continues with a space,
+// a spaced dash (" - ") or a comma and a space, then a letter or a digit.
+// A version-like p (versionLike) only takes the comma: "2.1 – 2.2" and
+// "v2 beta" are other versions, "3.0, 2026" a qualified one. So "In" is a
+// prefix of "In Progress", "Nov 30 – Dec 13" of "Nov 30 – Dec 13, 2026" and
+// "Sprint 1" of "Sprint 1, 2026", but "2.1" is not one of "2.1.5" or
+// "2.1—2.2", "v1" of "v1-rc", "Release 1" of "Release 1/hotfix" or
+// "Release 1-/hotfix", nor "Fixed" of "Fixed (QA)", "Fixed-(QA)" or
+// "Fixed,(QA)": those name a different value, not a longer name of the same
+// one.
 func wordPrefix(s, p string) bool {
 	if p == "" || len(p) >= len(s) || !strings.HasPrefix(s, p) {
 		return false
 	}
 	rest := s[len(p):]
-	next, _ := utf8.DecodeRuneInString(rest)
-	if !unicode.IsSpace(next) && next != ',' && !isDash(next) {
+	var after string
+	switch {
+	case strings.HasPrefix(rest, ", "):
+		after = rest[2:]
+	case versionLike.MatchString(p):
+		return false
+	case strings.HasPrefix(rest, " - "):
+		after = rest[3:]
+	case strings.HasPrefix(rest, " "):
+		after = rest[1:]
+	default:
 		return false
 	}
-	next, _ = utf8.DecodeRuneInString(strings.TrimLeftFunc(rest, unicode.IsSpace))
-	return unicode.IsLetter(next) || unicode.IsDigit(next) || next == ',' || isDash(next)
+	next, _ := utf8.DecodeRuneInString(after)
+	return unicode.IsLetter(next) || unicode.IsDigit(next)
 }
 
 // pickValue finds v among names by the value rules. It returns the name,
@@ -246,7 +278,7 @@ func pickUser(users []User, v string) (login string, noted bool, cands []string,
 		func(u User) bool { return u.Login == v },
 		func(u User) bool { return strings.EqualFold(u.Login, v) },
 		func(u User) bool { return u.Email != "" && strings.EqualFold(u.Email, v) },
-		func(u User) bool { return u.FullName != "" && valueKeyOf(u.FullName) == valueKeyOf(v) },
+		func(u User) bool { return u.FullName != "" && userKeyOf(u.FullName) == userKeyOf(v) },
 	}
 	for i, step := range steps {
 		var found []string
@@ -262,12 +294,12 @@ func pickUser(users []User, v string) (login string, noted bool, cands []string,
 			return "", false, found, true
 		}
 	}
-	key := valueKeyOf(v)
+	key := userKeyOf(v)
 	for _, u := range users {
 		if len(cands) == maxSuggested {
 			break
 		}
-		if key != "" && (strings.Contains(strings.ToLower(u.Login), key) || strings.Contains(valueKeyOf(u.FullName), key)) {
+		if key != "" && (strings.Contains(strings.ToLower(u.Login), key) || strings.Contains(userKeyOf(u.FullName), key)) {
 			cands = append(cands, u.Login)
 		}
 	}
