@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- The repository's social preview card (Settings, General, Social preview).
+     Render it to the 1280x640 PNG next to it and upload that:
+       google-chrome --headless=new --hide-scrollbars --force-device-scale-factor=1 \
+         --window-size=1280,640 --screenshot=docs/img/social-preview.png \
+         "file://$PWD/docs/img/social-preview.html"
+     System fonts only; the PNG in the repository was rendered on Linux. -->
+<html lang="en"><head><meta charset="utf-8"><title>ytrack social preview</title>
+<style>
+  html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; background: #E6E9EE; }
+  svg text { font-family: system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+  .sign { font-family: Bahnschrift, "DIN Condensed", "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif; font-stretch: condensed; font-weight: 700; }
+  .flap { font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; font-size: 25px; fill: #F1EFE6; }
+</style></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <rect width="1280" height="640" fill="#E6E9EE"/>
+
+  <text class="sign" x="76" y="214" font-size="190" fill="#1B1D2A" letter-spacing="-3">ytrack</text>
+  <text x="84" y="300" font-size="34" fill="#4A4E60">YouTrack from your terminal,</text>
+  <text x="84" y="344" font-size="34" fill="#4A4E60">for people and coding agents</text>
+
+  <!-- the lines: your folder to the host its rule picks, or the default host -->
+  <path d="M100 520 H 1180" stroke="#C8102E" stroke-width="16" stroke-linecap="round"/>
+  <path d="M100 520 H 300 C 360 520, 360 452, 420 452 H 560" fill="none" stroke="#6A3FC4" stroke-width="16" stroke-linecap="round"/>
+  <g fill="#E6E9EE" stroke="#1B1D2A" stroke-width="6">
+    <circle cx="100" cy="520" r="18"/><circle cx="560" cy="452" r="16"/><circle cx="1180" cy="520" r="16"/>
+  </g>
+  <g fill="#F2B134" stroke="#1B1D2A" stroke-width="4">
+    <rect x="440" y="437" width="44" height="30" rx="9"/><rect x="488" y="437" width="44" height="30" rx="9"/>
+  </g>
+  <g font-size="24" fill="#1B1D2A">
+    <text x="84" y="574">~/oss/acme</text>
+    <text x="560" y="420" text-anchor="middle" class="sign" font-size="28">acme.youtrack.cloud</text>
+    <text x="1196" y="574" text-anchor="end" class="sign" font-size="28">work.youtrack.cloud</text>
+  </g>
+
+  <!-- the board -->
+  <rect x="700" y="60" width="520" height="330" rx="18" fill="#16171D"/>
+  <g>
+    <rect x="718" y="80" width="484" height="62" rx="8" fill="#23252E"/>
+    <rect x="718" y="154" width="484" height="62" rx="8" fill="#23252E"/>
+    <rect x="718" y="228" width="484" height="62" rx="8" fill="#23252E"/>
+    <rect x="718" y="302" width="484" height="62" rx="8" fill="#23252E"/>
+    <path d="M718 111 H 1202 M718 185 H 1202 M718 259 H 1202 M718 333 H 1202" stroke="#0D0E12" stroke-opacity=".7"/>
+  </g>
+  <text class="flap" x="738" y="120">issue view APP-123</text><text class="flap" x="1182" y="120" text-anchor="end" style="fill:#45C47F">On time</text>
+  <text class="flap" x="738" y="194">issue edit --field</text><text class="flap" x="1182" y="194" text-anchor="end" style="fill:#F5BD45">Note</text>
+  <text class="flap" x="738" y="268">issue list --all</text><text class="flap" x="1182" y="268" text-anchor="end" style="fill:#F5BD45">Retry 2/3</text>
+  <text class="flap" x="738" y="342">upgrade</text><text class="flap" x="1182" y="342" text-anchor="end" style="fill:#45C47F">Verified</text>
+</svg>
+</body></html>

@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>How ytrack works</title>
+<meta name="description" content="An illustrated tour of ytrack, the unofficial YouTrack CLI: which host answers, how --field resolves, locale-proof searches, retries, signed upgrades and the agent skill.">
+<meta name="theme-color" content="#E6E9EE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121318" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23C8102E' stroke-width='6'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://brainervirus.github.io/youtrack-cli/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="How ytrack works">
+<meta property="og:description" content="An illustrated tour of ytrack, the unofficial YouTrack CLI.">
+<meta property="og:url" content="https://brainervirus.github.io/youtrack-cli/">
+<meta property="og:image" content="https://brainervirus.github.io/youtrack-cli/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="ytrack: YouTrack from your terminal, for people and coding agents">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root {
+    --bg: #E6E9EE; --surface: #F4F5F8; --ink: #1B1D2A; --muted: #4A4E60; --rule: #B9BDC9;
+    --red: #C8102E; --violet: #6A3FC4; --amber: #F2B134; --green: #1C7C44; --off: #7D8297; --focus: #6A3FC4;
+    --board: #16171D; --flap: #23252E; --flap-ink: #F1EFE6; --flap-go: #45C47F; --flap-wait: #F5BD45; --flap-stop: #FF7A8A;
+    --sign: Bahnschrift, "DIN Condensed", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif;
+    --text: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    /* the page margin, and the rail: its width, the gutter it runs in, its centre in that gutter, the stop dots on it */
+    --pad: 24px; --spine: 44px; --rail: 8px; --rail-x: 18px; --dot: 22px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121318; --surface: #1C1E27; --ink: #E7E8EE; --muted: #A3A7B7; --rule: #3A3D4C;
+      --red: #FF5D72; --violet: #A98BFF; --amber: #F5BD45; --green: #45C47F; --off: #7A7F93; --focus: #F5BD45;
+      --board: #0C0D11; --flap: #1E2029;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--ink); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; font: 400 1.0625rem/1.6 var(--text); }
+  a { color: var(--violet); text-underline-offset: .18em; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+  code, pre, kbd { font-family: var(--mono); font-size: .9em; }
+  p code, li code, dd code { background: var(--surface); padding: .05em .3em; border-radius: 4px; border: 1px solid var(--rule); white-space: nowrap; }
+  pre.cmd { margin: -4px 0 14px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; white-space: pre-wrap; font-size: .85rem; }
+  .skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--bg); padding: 8px 12px; }
+  .skip:focus { left: 8px; z-index: 10; }
+  .nw { white-space: nowrap; }
+
+  /* the top: name plate and the departure board, which is also the contents */
+  header { max-width: 1120px; margin: 0 auto; padding: 48px var(--pad) 24px; }
+  .plate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin-bottom: 18px; }
+  .plate .name { font: 700 1.5rem/1 var(--sign); font-stretch: condensed; color: var(--ink); text-decoration: none; }
+  .plate .name::before { content: ""; display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 4px solid var(--red); margin-right: 8px; vertical-align: -1px; }
+  .plate a.gh { margin-left: auto; font-size: .95rem; }
+  h1 { font: 700 clamp(2.2rem, 6.2vw, 4.4rem)/1.04 var(--sign); font-stretch: condensed; letter-spacing: -.01em; margin: 0 0 16px; max-width: 18ch; overflow-wrap: break-word; }
+  .lead { max-width: 60ch; margin: 0 0 28px; color: var(--muted); font-size: 1.125rem; }
+  .lead strong { color: var(--ink); }
+
+  .board { background: var(--board); border-radius: 14px; padding: 14px 14px 10px; color: var(--flap-ink); }
+  .board-head, .board a { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 8.5em; gap: 16px; padding: 0 12px; }
+  .board-head { color: #A3A7B7; font-size: .85rem; padding-bottom: 8px; }
+  .board ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .board a {
+    position: relative; align-items: center; min-height: 48px; border-radius: 6px; background: var(--flap);
+    color: var(--flap-ink); text-decoration: none; font: 500 1rem/1.3 var(--mono); padding-top: 10px; padding-bottom: 10px;
+  }
+  .board a::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid rgba(0,0,0,.35); pointer-events: none; }
+  .board a:hover { background: #2C2F3A; }
+  .board a:focus-visible { outline-color: var(--flap-wait); outline-offset: 2px; }
+  .board .to { font-family: var(--text); font-size: .95rem; }
+  .st-go { color: var(--flap-go); } .st-wait { color: var(--flap-wait); } .st-stop { color: var(--flap-stop); }
+
+  /* the spine: one line down the page, each scene a stop on it */
+  main { max-width: 1120px; margin: 0 auto; padding: 24px var(--pad) 40px calc(var(--pad) + var(--spine)); position: relative; }
+  main::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--pad) + var(--rail-x) - var(--rail) / 2); width: var(--rail); background: var(--red); border-radius: 4px; }
+  section { position: relative; padding: 48px 0 40px; scroll-margin-top: 16px; }
+  section > h2 { font: 700 clamp(1.7rem, 3.4vw, 2.4rem)/1.1 var(--sign); font-stretch: condensed; margin: 0 0 6px; max-width: 26ch; }
+  section > h2::before {
+    content: ""; position: absolute; left: calc(var(--rail-x) - var(--spine) - var(--dot) / 2); top: calc(48px + .55em - var(--dot) / 2);
+    width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--bg); border: 6px solid var(--ink);
+  }
+  .sub { color: var(--muted); margin: 0 0 22px; max-width: 62ch; }
+  .scene { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; align-items: start; }
+  .copy p { margin: 0 0 14px; max-width: 60ch; }
+  .copy ul { margin: 0 0 14px; padding-left: 1.2em; }
+  .copy li { margin-bottom: 6px; }
+  .more { font-size: .95rem; }
+
+  /* a scene's stage: the diagram, its controls and a terminal. Each diagram has a wide and a narrow
+     drawing; the stage's own width picks one, so nothing scrolls sideways or shrinks below ~12px text.
+     Labels are placed for the widest fallback font (DejaVu Sans Bold). */
+  .stage { margin: 0; background: var(--surface); border: 2px solid var(--ink); border-radius: 14px; overflow: hidden; container-type: inline-size; }
+  .dg { display: block; width: 100%; height: auto; }
+  .dg-n { display: none; }
+  @container (max-width: 469px) { .dg-w { display: none; } .dg-n { display: block; } }
+  .dg text { font-family: var(--text); fill: var(--ink); }
+  .dg .sg { font-family: var(--sign); font-stretch: condensed; font-weight: 700; }
+  .dg .mt { fill: var(--muted); }
+  .dg .mono { font-family: var(--mono); }
+  .dg .stop-t { fill: var(--red); }
+  .ring { fill: var(--surface); stroke: var(--ink); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px; border-top: 2px solid var(--ink); }
+  .controls button {
+    font: 600 .92rem/1.2 var(--text); color: var(--ink); background: var(--bg); border: 2px solid var(--ink);
+    border-radius: 8px; padding: 7px 12px; cursor: pointer; text-align: left; min-height: 44px; max-width: 100%;
+  }
+  .controls button:hover { background: var(--surface); }
+  .controls button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .controls button code { font-size: .88em; }
+  .term {
+    margin: 0; padding: 14px 16px; background: var(--board); color: var(--flap-ink); font: .88rem/1.55 var(--mono);
+    white-space: pre-wrap; overflow-wrap: break-word; min-height: 5.2em;
+  }
+  /* a flag or a hyphenated word (--debug, Retry-After) never splits; only a word longer than the line would */
+  .term .nw { white-space: nowrap; }
+  .term .note { color: var(--flap-wait); } .term .err { color: var(--flap-stop); } .term .ok { color: var(--flap-go); } .term .dim { color: #A3A7B7; }
+
+  /* rule order lamps (which host answers); same weight on and off, so the row never reflows */
+  .lamps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 12px 14px; border-top: 2px solid var(--ink); font-size: .92rem; font-weight: 600; }
+  .lamps li { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+  .lamps li::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--off); }
+  .lamps li.on { color: var(--ink); }
+  .lamps li.on::before { background: var(--amber); border-color: var(--ink); }
+
+  /* locale signs */
+  .signs { display: grid; gap: 14px; padding: 16px; }
+  .sign-row { display: grid; gap: 6px; }
+  .sign-row .lbl { font-size: .9rem; color: var(--muted); }
+  .flaps { display: flex; flex-wrap: wrap; gap: 2px; background: var(--board); padding: 10px; border-radius: 8px; min-height: 58px; align-items: center; }
+  /* a sign wraps between words only; a word's trailing space cell goes with it */
+  .flaps .w { display: flex; flex-wrap: wrap; gap: 2px; }
+  .flaps .c {
+    display: inline-grid; place-items: center; width: 1.2em; height: 1.75em; background: var(--flap); color: var(--flap-ink);
+    font: 600 1.15rem/1 var(--mono); border-radius: 3px; position: relative;
+  }
+  .flaps .c::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid rgba(0,0,0,.6); }
+  /* fixed width, so both verdicts wrap the sign the same way and nothing below moves */
+  .flaps .verdict { flex: none; width: 12em; max-width: 100%; min-height: 1.2em; margin-left: auto; padding: 0 4px; text-align: right; font: 600 .9rem/1.2 var(--text); }
+  /* on a phone's stage, "Assignee: " still fits on one row */
+  @container (max-width: 340px) {
+    .signs { padding: 12px; } .flaps { padding: 8px; }
+    .flaps .c { font-size: 1.05rem; width: 1.15em; }
+  }
+
+  /* upgrade: the stops of one release, in order */
+  .stops { list-style: none; margin: 0; padding: 18px 18px 8px 18px; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .stops li { position: relative; padding: 0 0 16px 34px; color: var(--muted); }
+  .stops li code { white-space: normal; overflow-wrap: anywhere; }
+  .stops li::before { content: ""; position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; border: 4px solid var(--off); background: var(--surface); z-index: 1; }
+  .stops li::after { content: ""; position: absolute; left: 11px; top: 14px; bottom: -4px; width: 6px; background: var(--off); }
+  .stops li:last-child::after { display: none; }
+  .stops li b { color: var(--ink); display: block; font-weight: 650; }
+  .stops li.done::before { border-color: var(--green); background: var(--green); }
+  .stops li.done::after { background: var(--green); }
+  .stops li.done { color: var(--ink); }
+  .stops li.halt::before { border-color: var(--red); background: var(--red); }
+  .stops li.halt b { color: var(--red); }
+
+  .scrub mark { background: none; color: var(--flap-wait); font-weight: 700; }
+
+  footer { max-width: 1120px; margin: 0 auto; padding: 24px var(--pad) 64px calc(var(--pad) + var(--spine)); color: var(--muted); font-size: .95rem; }
+  footer ul { padding-left: 1.2em; }
+
+  /* the one load moment: the board's rows flip in; the split-flap signs flip when asked */
+  @keyframes flip { 0% { transform: scaleY(0); } 35% { transform: scaleY(1); } 50% { transform: scaleY(.08); } 75%, 100% { transform: scaleY(1); } }
+  @keyframes flap { from { transform: scaleY(.1); } to { transform: scaleY(1); } }
+  @media (prefers-reduced-motion: no-preference) {
+    .board li { animation: flip .9s cubic-bezier(.3,0,.2,1) both; }
+    .board li:nth-child(2) { animation-delay: .1s; } .board li:nth-child(3) { animation-delay: .2s; }
+    .board li:nth-child(4) { animation-delay: .3s; } .board li:nth-child(5) { animation-delay: .4s; }
+    .board li:nth-child(6) { animation-delay: .5s; }
+    .flaps .c.turn { animation: flap .12s ease-out both; }
+  }
+
+  @media (max-width: 960px) {
+    .scene { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .board-head { display: none; }
+    .board a { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+    .board a > span:first-child { grid-column: 1 / -1; }
+    .board a .to { color: #B8BBC8; }
+  }
+  @media (max-width: 560px) {
+    :root { --pad: 16px; --spine: 28px; --rail: 6px; --rail-x: 9px; --dot: 18px; }
+    header { padding-top: 28px; }
+    .board { padding: 10px 8px 6px; }
+    .board a { font-size: .9rem; padding-left: 10px; padding-right: 10px; }
+    .board .to { font-size: .88rem; }
+    section > h2::before { border-width: 5px; }
+    .term { padding: 12px; font-size: .84rem; }
+    .controls { padding: 10px; }
+    .lamps { padding: 10px 12px; gap: 6px 14px; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#hosts">Skip to the tour</a>
+
+<header>
+  <div class="plate">
+    <a class="name" href="https://github.com/BrainerVirus/youtrack-cli">ytrack</a>
+    <a class="gh" href="https://github.com/BrainerVirus/youtrack-cli#install">Install ytrack</a>
+  </div>
+  <h1>How ytrack gets your command to the right YouTrack</h1>
+  <p class="lead"><strong>ytrack</strong> is an unofficial command-line client for JetBrains YouTrack. Follow one command from your folder to a YouTrack host and back, then see how ytrack keeps itself, and your coding agents, current. Pick a departure:</p>
+
+  <nav class="board" aria-label="Tour stops">
+    <div class="board-head" aria-hidden="true"><span>Command</span><span>Stop</span><span>Status</span></div>
+    <ol>
+      <li><a href="#hosts"><span>issue view <span class="nw">APP-123</span></span><span class="to">Which host answers</span><span class="st-go">On time</span></a></li>
+      <li><a href="#field"><span>issue edit <span class="nw">--field</span></span><span class="to">How --field resolves</span><span class="st-wait">Note</span></a></li>
+      <li><a href="#language"><span>issue list <span class="nw">-q 'for: me'</span></span><span class="to">Any UI language</span><span class="st-wait">Note</span></a></li>
+      <li><a href="#signals"><span>issue list <span class="nw">--all</span></span><span class="to">Retries and time limits</span><span class="st-wait">Retry 2/3</span></a></li>
+      <li><a href="#upgrade"><span>upgrade</span><span class="to">Signed upgrades</span><span class="st-go">Verified</span></a></li>
+      <li><a href="#agents"><span>doctor</span><span class="to">Agents, doctor, feedback</span><span class="st-go">All clear</span></a></li>
+    </ol>
+  </nav>
+</header>
+
+<main id="tour">
+
+<section id="hosts" aria-labelledby="h-hosts">
+  <h2 id="h-hosts">Which host answers</h2>
+  <p class="sub">Several YouTrack instances, one terminal. ytrack picks the host from what you typed and where you are, in a fixed order, and never contacts a host you tied to other folders.</p>
+  <div class="scene">
+    <div class="copy">
+      <p>Tie each host to the folders you work in:</p>
+      <pre class="cmd"><code>ytrack auth paths add '~/oss/acme/**' --host acme.youtrack.cloud</code></pre>
+      <p>A command run inside a matching folder talks to that host; the most specific path wins.</p>
+      <p>The order is fixed: <code>--host</code>, a pasted issue URL, <code>YTRACK_HOST</code>, the folder rule, the folder rule of a worktree's main checkout, and last the default host.</p>
+      <p>When the picked host lacks an issue's project and exactly one other logged-in host has it, ytrack uses that host and says so on stderr. A host fenced to other folders is never probed, switched to or named.</p>
+      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/auth.md#which-host-a-command-uses">Read the host rules in docs/auth.md</a></p>
+    </div>
+    <figure class="stage" id="host-stage">
+      <div class="dg-box">
+      <svg class="dg dg-w" viewBox="0 0 560 280" width="560" height="280" role="img" aria-labelledby="hosts-t">
+        <title id="hosts-t">Lines from your folder to three YouTrack hosts; the train shows which one answers.</title>
+        <path d="M40 150 H 150 C 180 150, 180 230, 210 230 H 214" fill="none" stroke="var(--off)" stroke-width="10" stroke-dasharray="14 10"/>
+        <path d="M222 212 V 248 M222 230 H 234" stroke="var(--red)" stroke-width="6" stroke-linecap="round"/>
+        <path data-p="work" d="M40 150 H 250" fill="none" stroke="var(--red)" stroke-width="10" stroke-linecap="round"/>
+        <path data-p="acme" d="M40 150 H 124 C 154 150, 154 70, 184 70 H 250" fill="none" stroke="var(--violet)" stroke-width="10" stroke-linecap="round"/>
+        <circle class="ring" cx="40" cy="150" r="16" stroke-width="5"/>
+        <text class="sg" x="20" y="118" font-size="20">your folder</text>
+        <text class="mono mt" data-folder x="20" y="194" font-size="15">~/oss/acme/app</text>
+        <circle class="ring" cx="250" cy="70" r="13" stroke-width="5"/>
+        <text class="sg" x="274" y="68" font-size="20" data-fit="270">acme.youtrack.cloud</text>
+        <text class="mt" x="274" y="92" font-size="15" data-fit="270">~/oss/acme/**</text>
+        <circle class="ring" cx="250" cy="150" r="13" stroke-width="5"/>
+        <text class="sg" x="274" y="148" font-size="20" data-fit="270">work.youtrack.cloud</text>
+        <text class="mt" x="274" y="172" font-size="15" data-fit="270">~/work/**, default host</text>
+        <circle cx="250" cy="230" r="13" fill="none" stroke="var(--off)" stroke-width="5" stroke-dasharray="6 5"/>
+        <text class="sg mt" x="274" y="228" font-size="20" data-fit="270">sandbox.youtrack.cloud</text>
+        <text class="mt" x="274" y="252" font-size="15" data-fit="270">~/lab/**, never contacted</text>
+        <g class="train" transform="translate(88 150)"><rect x="-30" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="1" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
+      </svg>
+      <svg class="dg dg-n" viewBox="0 0 320 424" width="320" height="424" role="img" aria-labelledby="hosts-tn">
+        <title id="hosts-tn">Lines from your folder to three YouTrack hosts; the train shows which one answers.</title>
+        <path d="M36 60 V 330 C 36 350, 56 360, 76 360 H 226" fill="none" stroke="var(--off)" stroke-width="10" stroke-dasharray="14 10"/>
+        <path d="M236 342 V 378 M236 360 H 248" stroke="var(--red)" stroke-width="6" stroke-linecap="round"/>
+        <path data-p="work" d="M36 60 V 220 C 36 240, 56 250, 76 250 H 290" fill="none" stroke="var(--red)" stroke-width="10" stroke-linecap="round"/>
+        <path data-p="acme" d="M36 60 V 110 C 36 130, 56 140, 76 140 H 290" fill="none" stroke="var(--violet)" stroke-width="10" stroke-linecap="round"/>
+        <circle class="ring" cx="36" cy="60" r="15" stroke-width="5"/>
+        <text class="sg" x="16" y="28" font-size="20">your folder</text>
+        <text class="mono mt" data-folder x="62" y="66" font-size="15">~/oss/acme/app</text>
+        <circle class="ring" cx="290" cy="140" r="13" stroke-width="5"/>
+        <text class="sg" x="60" y="172" font-size="18" data-fit="252">acme.youtrack.cloud</text>
+        <text class="mt" x="60" y="194" font-size="15" data-fit="252">~/oss/acme/**</text>
+        <circle class="ring" cx="290" cy="250" r="13" stroke-width="5"/>
+        <text class="sg" x="60" y="282" font-size="18" data-fit="252">work.youtrack.cloud</text>
+        <text class="mt" x="60" y="304" font-size="15" data-fit="252">~/work/**, default host</text>
+        <circle cx="290" cy="360" r="13" fill="none" stroke="var(--off)" stroke-width="5" stroke-dasharray="6 5"/>
+        <text class="sg mt" x="60" y="392" font-size="18" data-fit="252">sandbox.youtrack.cloud</text>
+        <text class="mt" x="60" y="414" font-size="15" data-fit="252">~/lab/**, never contacted</text>
+        <g class="train" transform="translate(36 108) rotate(90)"><rect x="-30" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="1" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
+      </svg>
+      </div>
+      <div class="controls" role="group" aria-label="Situations">
+        <button type="button" data-host="0" aria-pressed="true">In <code>~/oss/acme/app</code></button>
+        <button type="button" data-host="1" aria-pressed="false">In <code>~/notes</code></button>
+        <button type="button" data-host="2" aria-pressed="false"><code>--host</code> in <code>~/work/app</code></button>
+        <button type="button" data-host="3" aria-pressed="false"><code>APP-123</code> from <code>~/work/app</code></button>
+      </div>
+      <ol class="lamps" id="host-lamps" aria-label="The order ytrack follows">
+        <li>--host</li><li>issue URL</li><li>YTRACK_HOST</li><li class="on">folder rule</li><li>main checkout</li><li>default host</li>
+      </ol>
+      <pre class="term" id="host-term" aria-live="polite">$ ytrack issue view APP-123
+<span class="dim"># the folder rule ~/oss/acme/** picks acme.youtrack.cloud</span></pre>
+    </figure>
+  </div>
+</section>
+
+<section id="field" aria-labelledby="h-field">
+  <h2 id="h-field">How <code>--field</code> resolves</h2>
+  <p class="sub">You type a field name and a value; YouTrack wants the exact ones. ytrack matches in steps and the first step with a match decides. It never guesses between two.</p>
+  <div class="scene">
+    <div class="copy">
+      <p>Exactly, then ignoring case, then loosely. Loosely means a name without separators or a plural ending (<code>Assignee</code> for <code>Assignees</code>), a value with another dash, or a value without a trailing part that starts at a space, a spaced dash or a comma and a space.</p>
+      <p>A loose match is used only when it is the only one, with a <code>note:</code> line on stderr. Several matches are refused and listed. A name or value that is only close is suggested, never written.</p>
+      <p>The project here has <code>Priority</code> (Critical, Major, Normal), <code>Sprint</code> (Nov 16 – Nov 29, 2026; Nov 30 – Dec 13, 2026) and <code>Fix version</code> (Release 1, beta; Release 1, final).</p>
+      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/issues.md#create-and-edit">Read the matching rules in docs/issues.md</a></p>
+    </div>
+    <figure class="stage" id="field-stage">
+      <div class="dg-box">
+      <svg class="dg dg-w" viewBox="0 0 560 170" width="560" height="170" role="img" aria-labelledby="field-t">
+        <title id="field-t">The match steps: exactly, ignoring case, loosely, and refused at the end of the line.</title>
+        <path d="M30 90 H 450" stroke="var(--violet)" stroke-width="10" stroke-linecap="round"/>
+        <path d="M450 90 H 492" stroke="var(--red)" stroke-width="10" stroke-dasharray="8 8"/>
+        <path d="M500 70 V 110 M500 90 H 512" stroke="var(--red)" stroke-width="6" stroke-linecap="round"/>
+        <g text-anchor="middle">
+          <circle class="ring" cx="120" cy="90" r="13" stroke-width="5"/><text class="sg" x="120" y="58" font-size="20">exactly</text>
+          <circle class="ring" cx="250" cy="90" r="13" stroke-width="5"/><text class="sg" x="250" y="58" font-size="20">ignoring case</text>
+          <circle class="ring" cx="380" cy="90" r="13" stroke-width="5"/><text class="sg" x="380" y="58" font-size="20">loosely</text>
+          <text class="sg stop-t" x="500" y="58" font-size="20">refused</text>
+          <text data-chip="0" class="mt" x="120" y="138" font-size="16"></text>
+          <text data-chip="1" class="mt" x="250" y="138" font-size="16"></text>
+          <text data-chip="2" class="mt" x="380" y="138" font-size="16"></text>
+          <text data-chip="3" class="mt" x="500" y="138" font-size="16"></text>
+        </g>
+        <g class="train" transform="translate(56 90)"><rect x="-30" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="1" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
+      </svg>
+      <svg class="dg dg-n" viewBox="0 0 320 456" width="320" height="456" role="img" aria-labelledby="field-tn">
+        <title id="field-tn">The match steps: exactly, ignoring case, loosely, and refused at the end of the line.</title>
+        <path d="M40 14 V 372" stroke="var(--violet)" stroke-width="10" stroke-linecap="round"/>
+        <path d="M40 372 V 416" stroke="var(--red)" stroke-width="10" stroke-dasharray="8 8"/>
+        <path d="M22 424 H 58 M40 424 V 436" stroke="var(--red)" stroke-width="6" stroke-linecap="round"/>
+        <circle class="ring" cx="40" cy="116" r="13" stroke-width="5"/><text class="sg" x="70" y="114" font-size="20">exactly</text>
+        <circle class="ring" cx="40" cy="224" r="13" stroke-width="5"/><text class="sg" x="70" y="222" font-size="20">ignoring case</text>
+        <circle class="ring" cx="40" cy="332" r="13" stroke-width="5"/><text class="sg" x="70" y="330" font-size="20">loosely</text>
+        <text class="sg stop-t" x="70" y="422" font-size="20">refused</text>
+        <text data-chip="0" class="mt" x="70" y="136" font-size="16"></text>
+        <text data-chip="1" class="mt" x="70" y="244" font-size="16"></text>
+        <text data-chip="2" class="mt" x="70" y="352" font-size="16"></text>
+        <text data-chip="3" class="mt" x="70" y="444" font-size="16"></text>
+        <g class="train" transform="translate(40 44) rotate(90)"><rect x="-30" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="1" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
+      </svg>
+      </div>
+      <div class="controls" role="group" aria-label="Examples">
+        <button type="button" data-field="0" aria-pressed="false"><code>Priority=Critical</code></button>
+        <button type="button" data-field="1" aria-pressed="false"><code>priority=critical</code></button>
+        <button type="button" data-field="2" aria-pressed="true"><code>Sprint=Nov 30 – Dec 13</code></button>
+        <button type="button" data-field="3" aria-pressed="false"><code>Fix version=Release 1</code></button>
+        <button type="button" data-field="4" aria-pressed="false"><code>Priority=Crit</code></button>
+      </div>
+      <pre class="term" id="field-term" aria-live="polite">$ ytrack issue edit APP-123 --field "Sprint=Nov 30 – Dec 13"
+<span class="note">note: using "Nov 30 – Dec 13, 2026" for "Nov 30 – Dec 13" in field "Sprint"</span></pre>
+    </figure>
+  </div>
+</section>
+
+<section id="language" aria-labelledby="h-language">
+  <h2 id="h-language">Searches that work in any UI language</h2>
+  <p class="sub">YouTrack reads the keywords <code>for</code> and <code>in</code> in the instance's UI language, so <code>for: me</code> finds nothing on a German one. Field names read the same everywhere, so ytrack sends those.</p>
+  <div class="scene">
+    <div class="copy">
+      <p>In a search, <code>for: me</code> is always sent as <code>Assignee: me</code>, which YouTrack treats the same, with a <code>note:</code> line on stderr. Text inside braces or double quotes is never changed.</p>
+      <p><code>ytrack issue command</code> sends <code>for me</code> or <code>in APP</code> as typed. Only when YouTrack rejects it does ytrack try <code>Assignee me</code> or <code>Project APP</code>, and it applies the rewrite once, with a note, only if YouTrack parses every part.</p>
+      <p><code>--field</code> and <code>issue link --type</code> also take the names the UI shows in its language, such as <code>Zustand</code> for <code>State</code>; ytrack sends the field's own name and says so.</p>
+      <p><code>ytrack doctor</code> reads each host's UI language and warns when it is not English.</p>
+      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/issues.md#keywords-and-languages">Read keywords and languages in docs/issues.md</a></p>
+    </div>
+    <figure class="stage" id="lang-stage">
+      <div class="signs">
+        <div class="sign-row"><span class="lbl">What you type</span><div class="flaps" id="sign-kw" role="img" data-text="for: me" aria-label="for: me"></div></div>
+        <div class="sign-row"><span class="lbl">What ytrack sends</span><div class="flaps" id="sign-field" role="img" data-text="Assignee: me" aria-label="Assignee: me"></div></div>
+      </div>
+      <div class="controls"><button type="button" id="lang-switch" aria-pressed="false">Show a German UI</button></div>
+      <pre class="term" id="lang-term" aria-live="polite">$ ytrack issue list -q 'for: me'
+<span class="note">note: searching "Assignee:" for "for:", which YouTrack understands in every language</span>
+<span class="dim"># English UI: the same issues either way</span></pre>
+    </figure>
+  </div>
+</section>
+
+<section id="signals" aria-labelledby="h-signals">
+  <h2 id="h-signals">Retries and time limits</h2>
+  <p class="sub">A busy server or a dropped connection should not fail a read. A write must never happen twice.</p>
+  <div class="scene">
+    <div class="copy">
+      <ul>
+        <li>A <code>GET</code> or <code>HEAD</code> answered 429, 502, 503 or 504, or cut off before any answer, is sent again: up to 3 attempts in all.</li>
+        <li>ytrack waits as long as <code>Retry-After</code> asks, or about 0.5 s then 1 s. Asked to wait over 30 s, it stops and reports the answer.</li>
+        <li>A <code>POST</code>, <code>PUT</code> or <code>DELETE</code> is sent once, so a lost answer can never duplicate a comment or a work item.</li>
+        <li>Each request gets <code>YTRACK_TIMEOUT</code> (default 60s); a paginated walk stops after 10 times that. Ctrl-C cancels and exits 2.</li>
+      </ul>
+      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/scripting.md#timeouts-and-retries">Read docs/scripting.md on timeouts and retries</a></p>
+    </div>
+    <figure class="stage" id="sig-stage">
+      <div class="dg-box">
+      <svg class="dg dg-w" viewBox="0 0 560 180" width="560" height="180" role="img" aria-labelledby="sig-t">
+        <title id="sig-t">Three signals, one per attempt; green means the server answered.</title>
+        <path d="M20 140 H 540" stroke="var(--ink)" stroke-width="8" stroke-linecap="round"/>
+        <g data-posts="wide"></g>
+        <g class="train" transform="translate(50 140)"><rect x="-30" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="1" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
+      </svg>
+      <svg class="dg dg-n" viewBox="0 0 320 214" width="320" height="214" role="img" aria-labelledby="sig-tn">
+        <title id="sig-tn">Three signals, one per attempt; green means the server answered.</title>
+        <path d="M10 140 H 310" stroke="var(--ink)" stroke-width="8" stroke-linecap="round"/>
+        <g data-posts="narrow"></g>
+        <g class="train" transform="translate(36 140)"><rect x="-30" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="1" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
+      </svg>
+      </div>
+      <div class="controls" role="group" aria-label="Requests">
+        <button type="button" data-sig="get" aria-pressed="true">A read meets a 503</button>
+        <button type="button" data-sig="post" aria-pressed="false">A write meets a 503</button>
+      </div>
+      <pre class="term" id="sig-term" aria-live="polite">$ ytrack issue list --all
+<span class="dim"># press a button to send it</span></pre>
+    </figure>
+  </div>
+</section>
+
+<section id="upgrade" aria-labelledby="h-upgrade">
+  <h2 id="h-upgrade">Signed upgrades, checked before anything moves</h2>
+  <p class="sub"><code>ytrack upgrade</code>, or a background upgrade once a release is a day old, only replaces the binary after every check passes.</p>
+  <div class="scene">
+    <div class="copy">
+      <p>Release builds carry a small verifier, <code>ytrack-verify</code>, inside them. It is the only code that links sigstore-go, so every other command starts without loading it.</p>
+      <p>The verifier checks that the release's checksums file was signed by this repository's release workflow for a release tag: Fulcio certificate chain, transparency log or signed timestamp, and certificate transparency. ytrack accepts it only if the helper prints <code>verified sha256:</code> and the digest of the very bytes ytrack holds.</p>
+      <p>Any failed check refuses the upgrade and leaves the installed binary as it was. Turn background upgrades off with <code>YTRACK_NO_AUTO_UPGRADE=1</code>.</p>
+      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/install.md#upgrades">Read docs/install.md on upgrades</a> and the <a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/design/upgrade-verifier.md">verifier's design note</a></p>
+    </div>
+    <figure class="stage" id="up-stage">
+      <ol class="stops" id="up-stops">
+        <li><b>Find a release</b>today's check, or <code>ytrack upgrade</code></li>
+        <li><b>Download the checksums file and its signature bundle</b>into a private temp folder</li>
+        <li><b>Unpack ytrack-verify next to the binary</b>a new private folder, mode 0700</li>
+        <li><b>Verify the signature</b>the helper must print <code>verified sha256:&lt;digest&gt;</code> for these bytes</li>
+        <li><b>Download the archive and check its SHA-256</b>against the verified checksums</li>
+        <li><b>Run the new binary's <code>ytrack version</code></b>it must exit 0 and name the release</li>
+        <li><b>Rename it over the old one</b>remove the helper, then refresh the agent skill copies</li>
+      </ol>
+      <div class="controls" role="group" aria-label="Upgrades">
+        <button type="button" data-up="ok" aria-pressed="false">Run an upgrade</button>
+        <button type="button" data-up="bad" aria-pressed="false">Try a tampered archive</button>
+      </div>
+      <pre class="term" id="up-term" aria-live="polite">$ ytrack upgrade --check
+<span class="dim"># reports only; changes nothing</span></pre>
+    </figure>
+  </div>
+</section>
+
+<section id="agents" aria-labelledby="h-agents">
+  <h2 id="h-agents">Agents ride along: the skill, doctor and feedback</h2>
+  <p class="sub">Coding agents were never trained on ytrack. The skill teaches them the real commands; <code>ytrack doctor</code> tells them, and you, what is wrong; <code>ytrack feedback</code> reports a ytrack bug without your work data.</p>
+  <div class="scene">
+    <div class="copy">
+      <p><code>ytrack skill install</code> writes the skill to <code>~/.agents/skills</code> and <code>~/.claude/skills</code> for Claude Code, Codex, Grok Build, OpenCode, VS Code and Pi. Each upgrade rewrites those copies, so no agent reads an older skill. It tells agents to run <code>--help</code> instead of guessing a flag, and never has them handle your token.</p>
+      <p><code>ytrack doctor</code> checks the install, the folders, every host meant for this folder (token, reachability, version, UI language, clock) and the skill, and prints a fix for each problem. <code>--json</code> is for agents; <code>--fix</code> applies the safe local repairs after asking.</p>
+      <p><code>ytrack feedback</code> prints the issue it would file, scrubbed of hosts, people, paths and issue IDs, and sends it only when you confirm.</p>
+      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/agent-skill.md">Read docs/agent-skill.md</a> and <a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/troubleshooting.md">docs/troubleshooting.md</a></p>
+    </div>
+    <figure class="stage" id="agents-stage">
+      <pre class="term">$ ytrack doctor --host acme.youtrack.cloud
+<span class="ok">✓</span> token from the OS keyring
+<span class="ok">✓</span> https://acme.youtrack.cloud answers (180ms)
+<span class="ok">✓</span> the token works
+<span class="note">!</span> UI language Deutsch (de_DE): YouTrack reads search and command keywords such as `for: me` and `for me` in it, so English keywords fail
+<span class="ok">✓</span> clock in sync with the host</pre>
+      <div class="controls"><button type="button" id="scrub" aria-pressed="false">Scrub it as ytrack feedback does</button></div>
+      <pre class="term scrub" id="scrub-term" aria-live="polite">issue view APP-123 on acme.youtrack.cloud crashes for jdoe
+in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
+    </figure>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p>Hosts, people and issues on this page are invented. ytrack is not affiliated with or endorsed by JetBrains.</p>
+  <ul>
+    <li><a href="https://github.com/BrainerVirus/youtrack-cli">Source, install and the README</a></li>
+    <li><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/how-it-works.html">This page's source</a></li>
+  </ul>
+</footer>
+
+<script>
+(() => {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const $ = s => document.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const wait = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
+  const ease = p => p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  const tween = (ms, fn) => new Promise(done => {
+    if (reduce || ms <= 0) { fn(1); return done(); }
+    const t0 = performance.now();
+    const step = t => { const p = Math.min(1, (t - t0) / ms); fn(ease(p)); p < 1 ? requestAnimationFrame(step) : done(); };
+    requestAnimationFrame(step);
+  });
+  const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  const whole = s => esc(s).replace(/\S*-\S*/g, w => w.length > 24 ? w : `<span class="nw">${w}</span>`);
+  const line = (cls, s) => cls ? `<span class="${cls}">${whole(s)}</span>` : whole(s);
+  const lines = ls => ls.map(([k, s]) => line(k, s)).join("\n");
+  // One run per scene at a time: a new press cancels the old run.
+  const runner = () => { let id = 0; return () => { const mine = ++id; return () => mine !== id; }; };
+  const press = (buttons, b) => buttons.forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  const lerp = (a, b, e) => a + (b - a) * e;
+
+  // Each diagram has a wide and a narrow drawing; the stage's width shows one (CSS container query).
+  // A scene keeps its state and draws it into whichever drawing is showing.
+  const shown = stage => $$(".dg", stage).find(svg => svg.getClientRects().length) || $(".dg", stage);
+  // Labels are placed for the widest common fallback font; squeeze any that still run long.
+  const fit = svg => $$("text[data-fit]", svg).forEach(t => {
+    t.removeAttribute("textLength");
+    if (t.getComputedTextLength() > +t.dataset.fit) { t.setAttribute("textLength", t.dataset.fit); t.setAttribute("lengthAdjust", "spacingAndGlyphs"); }
+  });
+  // A terminal's height is the tallest of its texts, so nothing below it moves while a scene plays.
+  const reserve = (term, texts) => {
+    const keep = term.innerHTML; let h = 0;
+    term.style.minHeight = "";
+    for (const t of texts) { term.innerHTML = t; h = Math.max(h, term.offsetHeight); }
+    term.innerHTML = keep; term.style.minHeight = h + "px";
+  };
+
+  /* which host answers: the train rides a path, from just past your folder to just before a host */
+  const hostStage = $("#host-stage"), HOME = 52, SHORT = 54;  // SHORT keeps the train clear of the host's ring
+  const host = { key: "acme", frac: 0 };
+  const drawHost = () => {
+    const svg = shown(hostStage), path = svg.querySelector(`[data-p="${host.key}"]`), L = path.getTotalLength();
+    const d = lerp(HOME, L - SHORT, host.frac), p = path.getPointAtLength(d), q = path.getPointAtLength(Math.min(L, d + 1)), o = path.getPointAtLength(Math.max(0, d - 1));
+    const deg = Math.atan2(q.y - o.y, q.x - o.x) * 180 / Math.PI;
+    svg.querySelector(".train").setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${deg.toFixed(1)})`);
+  };
+  const ride = (key, to, ms, stale) => {
+    const from = host.frac; host.key = key;
+    return tween(ms * Math.abs(to - from), e => { if (!stale()) { host.frac = lerp(from, to, e); drawHost(); } });
+  };
+  const hostCases = [
+    { folder: "~/oss/acme/app", lamp: 3, legs: [["acme", 1]], term: [["", "$ ytrack issue view APP-123"], ["dim", "# the folder rule ~/oss/acme/** picks acme.youtrack.cloud"]] },
+    { folder: "~/notes", lamp: 5, legs: [["work", 1]], term: [["", "$ ytrack issue list --project APP"], ["dim", "# no folder rule matches ~/notes: the default host, work.youtrack.cloud"]] },
+    { folder: "~/work/app", lamp: 0, legs: [["acme", 1]], term: [["", "$ ytrack issue view APP-123 --host acme.youtrack.cloud"], ["dim", "# --host comes first; nothing else is consulted"]] },
+    { folder: "~/work/app", lamp: 3, legs: [["work", 1], ["work", 0], ["acme", 1]], term: [["", "$ ytrack issue view APP-123"], ["dim", "# the folder rule picks work.youtrack.cloud, which answers 404: no project APP"], ["note", "using acme.youtrack.cloud for APP-* (the folder rule picked work.youtrack.cloud)"], ["dim", "# sandbox.youtrack.cloud is tied to ~/lab/** and is never asked"]] },
+  ];
+  const hostButtons = $$("[data-host]"), hostRun = runner(), hostTerm = $("#host-term");
+  const showHost = async (i, animate) => {
+    const c = hostCases[i], stale = hostRun();
+    $$("[data-folder]", hostStage).forEach(t => { t.textContent = c.folder; });
+    $$("#host-lamps li").forEach((li, n) => li.classList.toggle("on", n === c.lamp));
+    hostTerm.innerHTML = lines(c.term);
+    if (!animate) { [host.key, host.frac] = c.legs[c.legs.length - 1]; drawHost(); return; }
+    if (host.frac > 0) { await ride(host.key, 0, 900, stale); await wait(120); }  // back to your folder first, never a jump
+    for (const [key, to] of c.legs) { if (stale()) return; await ride(key, to, 1100, stale); await wait(250); }
+  };
+  hostButtons.forEach(b => b.addEventListener("click", () => { press(hostButtons, b); played.add("hosts"); showHost(+b.dataset.host, true); }));
+
+  /* how --field resolves: the train stops at each step in turn */
+  const fieldStage = $("#field-stage");
+  const fieldAt = { // [x, y, angle] of the train at home (-1) and clear of each step's ring, just before it (0-3)
+    "dg-w": i => [[52, 66, 196, 326, 446][i + 1], 90, 0],
+    "dg-n": i => [40, [44, 62, 170, 278, 384][i + 1], 90],
+  };
+  let fieldPos = -1;
+  const drawField = () => {
+    const svg = shown(fieldStage), at = fieldAt[svg.classList.contains("dg-n") ? "dg-n" : "dg-w"];
+    const lo = Math.floor(fieldPos), a = at(lo), b = at(Math.min(3, lo + 1)), e = fieldPos - lo;
+    svg.querySelector(".train").setAttribute("transform", `translate(${lerp(a[0], b[0], e).toFixed(1)} ${lerp(a[1], b[1], e).toFixed(1)}) rotate(${a[2]})`);
+  };
+  const chips = (n, s) => $$(`[data-chip="${n}"]`, fieldStage).forEach(t => { t.textContent = s; });
+  const fieldCases = [
+    { arg: "Priority=Critical", stop: 0, chips: ["one: written", "", "", ""], term: [["dim", "# \"Priority\" and \"Critical\" match exactly"]] },
+    { arg: "priority=critical", stop: 1, chips: ["no match", "one: written", "", ""], term: [["dim", "# written as YouTrack spells them: \"Priority\" = \"Critical\""]] },
+    { arg: "Sprint=Nov 30 – Dec 13", stop: 2, chips: ["no match", "no match", "one: written", ""], term: [["note", "note: using \"Nov 30 – Dec 13, 2026\" for \"Nov 30 – Dec 13\" in field \"Sprint\""]] },
+    { arg: "Fix version=Release 1", stop: 3, chips: ["no match", "no match", "two matches", "nothing sent"], term: [["err", "ytrack: invalid value \"Release 1\" for field \"Fix version\": \"Release 1\" matches more than one value; did you mean \"Release 1, beta\" or \"Release 1, final\"?"]] },
+    { arg: "Priority=Crit", stop: 3, chips: ["no match", "no match", "no match", "only close"], term: [["err", "ytrack: invalid value \"Crit\" for field \"Priority\"; did you mean \"Critical\"? valid values:"], ["err", "  Critical"], ["err", "  Major"], ["err", "  Normal"]] },
+  ];
+  const fieldCmd = c => line("", `$ ytrack issue edit APP-123 --field "${c.arg}"`);
+  const fieldButtons = $$("[data-field]"), fieldRun = runner(), fieldTerm = $("#field-term");
+  const showField = async (i, animate) => {
+    const c = fieldCases[i], stale = fieldRun();
+    for (let n = 0; n < 4; n++) chips(n, "");
+    fieldTerm.innerHTML = fieldCmd(c);
+    const move = async (to, ms) => { const from = fieldPos; await tween(ms, e => { if (!stale()) { fieldPos = lerp(from, to, e); drawField(); } }); };
+    if (animate && fieldPos > -1) await move(-1, 120 * (fieldPos + 1) + 200);
+    for (let n = 0; n <= c.stop; n++) {
+      if (stale()) return;
+      if (animate) { await move(n, 520); if (stale()) return; await wait(160); }
+      chips(n, c.chips[n]);
+    }
+    if (!animate) { fieldPos = c.stop; drawField(); }
+    if (!stale()) fieldTerm.innerHTML += "\n" + lines(c.term);
+  };
+  fieldButtons.forEach(b => b.addEventListener("click", () => { press(fieldButtons, b); played.add("field"); showField(+b.dataset.field, true); }));
+
+  /* any UI language: split-flap signs */
+  const glyphs = "abcdefghijklmnopqrstuvwxyzäöüéè:";
+  const setSign = el => {
+    el.textContent = "";
+    for (const word of el.dataset.text.match(/\S+ ?/g)) {
+      const w = document.createElement("span"); w.className = "w"; w.setAttribute("aria-hidden", "true");
+      for (const ch of word) { const s = document.createElement("span"); s.className = "c"; s.textContent = ch; w.appendChild(s); }
+      el.appendChild(w);
+    }
+    const v = document.createElement("span"); v.className = "verdict"; el.appendChild(v);
+    return v;
+  };
+  const kw = $("#sign-kw"), fd = $("#sign-field"), kwV = setSign(kw), fdV = setSign(fd);
+  // Each cell flips through a few letters, left to right, and always lands on its own letter.
+  const shuffle = async (el, rounds, stale) => {
+    const cells = $$(".c", el), text = [...el.dataset.text];
+    for (let r = 0; r < rounds + cells.length && !reduce; r++) {
+      if (stale()) return;
+      cells.forEach((c, n) => {
+        if (text[n] === " " || r < n || r > n + rounds) return;
+        c.classList.remove("turn"); void c.offsetWidth; c.classList.add("turn");
+        c.textContent = r === n + rounds ? text[n] : glyphs[Math.floor(Math.random() * glyphs.length)];
+      });
+      await wait(120);
+    }
+    cells.forEach((c, n) => { c.textContent = text[n]; c.classList.remove("turn"); });
+  };
+  // Every note is ytrack's own text (pkg/cmd/issue/shared/keywords.go, internal/youtrack/adapter/customfields/resolve.go).
+  const searchNote = ["note", "note: searching \"Assignee:\" for \"for:\", which YouTrack understands in every language"];
+  const langTexts = on => on
+    ? lines([["", "$ ytrack issue list -q 'for: me'"], searchNote, ["ok", "# German UI: the same issues, found by Assignee:"],
+        ["", "$ ytrack issue edit APP-123 --field 'Zustand=Fixed'"], ["note", "note: using field \"State\" for \"Zustand\" (its name in the instance's language)"]])
+    : lines([["", "$ ytrack issue list -q 'for: me'"], searchNote, ["dim", "# English UI: the same issues either way"]]);
+  let langOn = false; const langRun = runner();
+  $("#lang-switch").addEventListener("click", async e => {
+    const stale = langRun();
+    langOn = !langOn;
+    e.currentTarget.setAttribute("aria-pressed", String(langOn));
+    kwV.textContent = ""; fdV.textContent = "";
+    await Promise.all([shuffle(kw, 5, stale), shuffle(fd, 3, stale)]);
+    if (stale()) return;
+    verdicts();
+    $("#lang-term").innerHTML = langTexts(langOn);
+  });
+  const verdicts = () => {
+    kwV.className = "verdict " + (langOn ? "st-stop" : "st-go"); kwV.textContent = langOn ? "not read in German" : "a keyword in English";
+    fdV.className = "verdict st-go"; fdV.textContent = langOn ? "read in German too" : "the same search";
+  };
+  verdicts();
+
+  /* retries: three signals */
+  const NS = "http://www.w3.org/2000/svg", sigStage = $("#sig-stage");
+  const mk = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
+  const sigLayout = { // post x, where the train waits before it, label placement
+    wide: { x: [110, 270, 430], home: 50, label: x => ({ x: x + 22, y: 40, s: 64, anchor: "start", size: 17 }) },
+    narrow: { x: [90, 180, 270], home: 36, label: x => ({ x, y: 178, s: 200, anchor: "middle", size: 15 }) },
+  };
+  for (const g of $$("[data-posts]", sigStage)) {
+    const L = sigLayout[g.dataset.posts];
+    L.x.forEach((x, i) => {
+      const t = L.label(x);
+      mk("path", { d: `M${x} 136 V 52`, stroke: "var(--ink)", "stroke-width": 5 }, g);
+      mk("rect", { x: x - 14, y: 20, width: 28, height: 40, rx: 8, fill: "#16171D", stroke: "var(--ink)", "stroke-width": 2 }, g);
+      mk("circle", { cx: x, cy: 40, r: 9, fill: "#3A3D4C", "data-lamp": i }, g);
+      mk("text", { x: t.x, y: t.y, "font-size": t.size, "text-anchor": t.anchor }, g).textContent = `attempt ${i + 1}`;
+      mk("text", { x: t.x, y: t.s, "font-size": t.size, "text-anchor": t.anchor, class: "mt", "data-status": i }, g);
+    });
+  }
+  let sigPos = -1;
+  const drawSig = () => {
+    const svg = shown(sigStage), L = sigLayout[svg.classList.contains("dg-n") ? "narrow" : "wide"];
+    const at = i => i < 0 ? L.home : L.x[i] - 40, lo = Math.floor(sigPos);
+    svg.querySelector(".train").setAttribute("transform", `translate(${lerp(at(lo), at(Math.min(2, lo + 1)), sigPos - lo).toFixed(1)} 140)`);
+  };
+  const sigButtons = $$("[data-sig]"), sigRun = runner(), sigTerm = $("#sig-term");
+  const sigCases = {
+    get: { cmd: "$ ytrack issue list --all", steps: [
+      { status: "503", lamp: "#FF5D72", log: ["dim", "# GET answered 503, Retry-After: 2: wait 2 s"] },
+      { status: "reset", lamp: "#F5BD45", log: ["dim", "# the connection reset before any answer: wait about 1 s"] },
+      { status: "200", lamp: "#45C47F", log: ["ok", "# 200: the list prints; --debug logs each retry"] } ] },
+    post: { cmd: "$ ytrack issue comment APP-123 --body 'Reproduced on 2026.2'", steps: [
+      { status: "503", lamp: "#FF5D72", log: ["err", "# POST answered HTTP 503: reported, never sent again, so no second comment"] } ] },
+  };
+  const sigLight = (i, s) => {
+    $$(`[data-lamp="${i}"]`, sigStage).forEach(l => l.setAttribute("fill", s ? s.lamp : "#3A3D4C"));
+    $$(`[data-status="${i}"]`, sigStage).forEach(t => { t.textContent = s ? s.status : ""; });
+  };
+  const runSig = async (key, animate) => {
+    const c = sigCases[key], stale = sigRun();
+    [0, 1, 2].forEach(i => sigLight(i, null));
+    let out = line("", c.cmd);
+    sigTerm.innerHTML = out;
+    const move = async (to, ms) => { const from = sigPos; await tween(ms, e => { if (!stale()) { sigPos = lerp(from, to, e); drawSig(); } }); };
+    if (animate && sigPos > -1) await move(-1, 200 * (sigPos + 1));
+    for (let i = 0; i < c.steps.length; i++) {
+      if (stale()) return;
+      const s = c.steps[i];
+      if (animate) { await move(i, 700); if (stale()) return; }
+      sigLight(i, s);
+      out += "\n" + line(...s.log); sigTerm.innerHTML = out;
+      if (animate) await wait(i < c.steps.length - 1 ? 600 : 0);
+    }
+    if (!animate) { sigPos = c.steps.length - 1; drawSig(); }
+  };
+  sigButtons.forEach(b => b.addEventListener("click", () => { press(sigButtons, b); played.add("signals"); runSig(b.dataset.sig, true); }));
+
+  /* upgrade: light the stops in order */
+  const stops = $$("#up-stops li"), upButtons = $$("[data-up]"), upRun = runner(), upTerm = $("#up-term");
+  const upDone = [line("", "$ ytrack upgrade"), line("ok", "# every check passed: the new ytrack is in place and the helper is gone")];
+  const upBad = [line("", "$ ytrack upgrade"), line("err", "# the archive's SHA-256 is not the one in the verified checksums: upgrade refused"), line("dim", "# the installed ytrack is unchanged")];
+  const runUp = async bad => {
+    const stale = upRun();
+    stops.forEach(li => li.classList.remove("done", "halt"));
+    upTerm.innerHTML = line("", "$ ytrack upgrade");
+    for (let i = 0; i < stops.length; i++) {
+      await wait(420); if (stale()) return;
+      if (bad && i === 4) { stops[i].classList.add("halt"); upTerm.innerHTML = upBad.join("\n"); return; }
+      stops[i].classList.add("done");
+    }
+    upTerm.innerHTML = upDone.join("\n");
+  };
+  upButtons.forEach(b => b.addEventListener("click", () => { press(upButtons, b); played.add("upgrade"); runUp(b.dataset.up === "bad"); }));
+
+  /* feedback scrub */
+  const raw = "issue view APP-123 on acme.youtrack.cloud crashes for jdoe\nin /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…";
+  const scrubbed = "issue view <mark>&lt;PROJ-N&gt;</mark> on <mark>&lt;host-1&gt;</mark> crashes for <mark>&lt;user&gt;</mark>\nin <mark>&lt;path&gt;</mark> with token <mark>&lt;token&gt;</mark>";
+  $("#scrub").addEventListener("click", e => {
+    const on = e.currentTarget.getAttribute("aria-pressed") !== "true";
+    e.currentTarget.setAttribute("aria-pressed", String(on));
+    e.currentTarget.textContent = on ? "Show the original" : "Scrub it as ytrack feedback does";
+    $("#scrub-term").innerHTML = on ? scrubbed : whole(raw);
+  });
+
+  /* the terminals written in the page keep their hyphenated words whole too */
+  for (const term of $$(".term")) {
+    const texts = [], walk = document.createTreeWalker(term, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) texts.push(walk.currentNode);
+    texts.forEach(t => t.replaceWith(document.createRange().createContextualFragment(whole(t.data))));
+  }
+
+  /* terminals keep the height of their longest text; diagrams redraw when a stage changes drawing */
+  const reserveAll = () => {
+    reserve(hostTerm, hostCases.map(c => lines(c.term)));
+    reserve(fieldTerm, fieldCases.map(c => fieldCmd(c) + "\n" + lines(c.term)));
+    reserve(sigTerm, Object.values(sigCases).map(c => [line("", c.cmd), ...c.steps.map(s => line(...s.log))].join("\n")));
+    reserve(upTerm, [upDone.join("\n"), upBad.join("\n")]);
+    reserve($("#lang-term"), [langTexts(true), langTexts(false)]);
+    reserve($("#scrub-term"), [scrubbed, whole(raw)]);
+  };
+  const redraw = () => { $$(".dg").forEach(fit); drawHost(); drawField(); drawSig(); };
+  let lastW = 0;
+  new ResizeObserver(() => { const w = document.documentElement.clientWidth; if (w !== lastW) { lastW = w; reserveAll(); redraw(); } }).observe(document.documentElement);
+  if (document.fonts) document.fonts.ready.then(() => { reserveAll(); redraw(); });
+
+  /* first state; with motion, each scene waits and plays once when its diagram is in view */
+  const played = new Set();
+  const plays = { hosts: () => showHost(0, true), field: () => showField(2, true), signals: () => runSig("get", true), upgrade: () => runUp(false) };
+  const watch = !reduce && "IntersectionObserver" in window;
+  if (watch) {
+    host.frac = 0; fieldPos = -1; sigPos = -1;
+    fieldTerm.innerHTML = fieldCmd(fieldCases[2]);
+    sigTerm.innerHTML = line("", sigCases.get.cmd);
+    const io = new IntersectionObserver(es => es.forEach(en => {
+      const id = en.target.closest("section").id;
+      if (!en.isIntersecting || (en.intersectionRatio < .5 && en.intersectionRect.height < innerHeight / 2)) return;
+      io.unobserve(en.target);
+      if (!played.has(id)) { played.add(id); plays[id](); }
+    }), { threshold: [0, .25, .5, .75, 1] });
+    Object.keys(plays).forEach(id => io.observe(document.getElementById(id).querySelector(".dg-box, .stops")));
+  } else {
+    showHost(0, false); showField(2, false); runSig("get", false); runUp(false);
+  }
+  redraw();
+})();
+</script>
+</body>
+</html>

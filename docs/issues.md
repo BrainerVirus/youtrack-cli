@@ -142,6 +142,9 @@ Commas in such a list follow these rules:
 - `\,` is always a comma inside a value. Use it for a value whose own
   comma has no space after it (`C\,D`), and where ytrack cannot read the
   field's values: `--field 'Iteration=Nov 30 – Dec 13\, 2026'`.
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="img/field-dark.svg"><img src="img/field.svg" alt="--field Sprint=Nov 30 – Dec 13 matches no value exactly or ignoring case, and loosely matches only Nov 30 – Dec 13, 2026, which ytrack writes with a note; several matches or a near miss are refused" width="720"></picture></p>
+
 Names and values are matched in steps, and the first step with a match
 decides: exactly, then ignoring case, then loosely. Loosely means, for a
 field name, ignoring separators and a plural ending (`Assignee` for the
