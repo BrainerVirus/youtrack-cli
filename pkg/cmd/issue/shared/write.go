@@ -234,6 +234,46 @@ func (w *FieldWriter) note(s string) {
 	}
 }
 
+// FieldHint is a hint for a command YouTrack rejected, best effort: when
+// the command starts with a near miss of a field of the issue's project
+// (Assignee for Assignees), it names the field and the --field write that
+// sets it through the REST API, in any instance language. "" otherwise.
+func FieldHint(ctx context.Context, c *transport.Client, id, command string) string {
+	words := strings.Fields(command)
+	if len(words) == 0 {
+		return ""
+	}
+	defs, err := adapter.IssueFieldDefinitions(ctx, c, id)
+	if err != nil || len(defs) == 0 {
+		return ""
+	}
+	// The longest leading words that name a field exactly need no hint.
+	for n := min(3, len(words)); n > 0; n-- {
+		lead := strings.Join(words[:n], " ")
+		if slices.ContainsFunc(defs, func(d customfields.Definition) bool { return strings.EqualFold(d.Name, lead) }) {
+			return ""
+		}
+	}
+	for n := min(3, len(words)); n > 0; n-- {
+		lead := strings.Join(words[:n], " ")
+		d, note, err := customfields.ResolveField(defs, lead, "")
+		var cands []string
+		switch {
+		case err == nil && note != "":
+			cands = []string{d.Name}
+		case err != nil:
+			if u, ok := errors.AsType[*customfields.UnknownFieldError](err); ok {
+				cands = u.Suggest
+			}
+		}
+		if len(cands) == 1 {
+			return fmt.Sprintf("did you mean field %q? `ytrack issue edit %s --field %s` sets it through the REST API, without command words",
+				cands[0], id, ShellArg(cands[0]+"=<value>"))
+		}
+	}
+	return ""
+}
+
 // FindProject finds a project that is not archived by key: an exact short
 // name first, then a short name ignoring case, then a name ignoring case,
 // which must match one project only.

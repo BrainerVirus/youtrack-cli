@@ -233,3 +233,27 @@ func TestFieldValueResolution(t *testing.T) {
 		}
 	})
 }
+
+func TestIssueCommandFieldHint(t *testing.T) {
+	t.Run("given a command YouTrack rejects at a near field name, it suggests the field and --field", func(t *testing.T) {
+		env, yt := writable(t)
+		pluralAssignees(t, yt)
+		if code := env.Run("issue", "command", "NSR-40", "Assignee jroe"); code != 1 {
+			t.Fatalf("exit %d", code)
+		}
+		errText := env.Stderr.String()
+		for _, want := range []string{`did you mean field "Assignees"?`, "`ytrack issue edit NSR-40 --field 'Assignees=<value>'` sets it through the REST API, without command words"} {
+			if !strings.Contains(errText, want) {
+				t.Errorf("stderr lacks %q:\n%s", want, errText)
+			}
+		}
+	})
+
+	t.Run("given --dry-run and a command that names a field exactly, it adds no field hint", func(t *testing.T) {
+		env, _ := writable(t)
+		_ = env.Run("issue", "command", "NSR-40", "State Bogus", "--dry-run")
+		if strings.Contains(env.Stderr.String(), "did you mean field") {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+	})
+}
