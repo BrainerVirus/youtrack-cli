@@ -28,19 +28,15 @@ var commandKeywords = map[string]string{"for": "Assignee", "in": "Project"}
 
 // NormalizeSearch rewrites the search keyword "for:" as "Assignee:", which
 // YouTrack treats the same on an English instance and understands on every
-// other one (where "for:" silently matches nothing). A negated "-for:"
-// becomes "-Assignee:". Only a keyword in term position changes: never text
-// inside braces or double quotes, nor a word that merely ends in "for:".
-// The value, "me" included, is kept as typed.
+// other one (where "for:" silently matches nothing). Only a keyword in term
+// position changes: never text inside braces or double quotes, nor a word
+// that merely ends in "for:". The value, "me" and a negated "-me" included,
+// is kept as typed. "-for: me" stays: YouTrack negates values, not
+// attributes, and rejects "-Assignee: me" as it rejects "-for: me".
 func NormalizeSearch(q string) (string, bool) {
 	spans := keywordSpans(q, func(word string) (string, int) {
-		neg := strings.HasPrefix(word, "-")
-		word = strings.TrimPrefix(word, "-")
 		for kw, field := range searchKeywords {
 			if len(word) >= len(kw) && strings.EqualFold(word[:len(kw)], kw) {
-				if neg {
-					return "-" + field, len(kw) + 1
-				}
 				return field, len(kw)
 			}
 		}

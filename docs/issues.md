@@ -405,14 +405,16 @@ writes them as the fields they stand for, which work in every language:
 
 | Typed | Sent | Where | When |
 | --- | --- | --- | --- |
-| `for: <user>`, `-for: <user>` | `Assignee: <user>`, `-Assignee: <user>` | `issue list -q`, `issue count` | always (YouTrack treats them the same) |
+| `for: <user>` | `Assignee: <user>` | `issue list -q`, `issue count` | always (YouTrack treats them the same) |
 | `for <user>` | `Assignee <user>` | `issue command` | only after YouTrack rejected the command and parses the rewrite |
 | `in <project>` | `Project <project>` | `issue command` | the same |
 
 The value is kept as typed, `me` included (YouTrack accepts `me` in every
 language). Only a keyword in term position changes, never text inside
 braces or double quotes (`State: {for sale}`, `"for me"`), and each rewrite
-prints a `note:` line on stderr.
+prints a `note:` line on stderr. YouTrack negates a value, not a keyword:
+`for: -me` is sent as `Assignee: -me`; `-for: me` is not a valid query in
+any language (nor is `-Assignee: me`) and is sent as typed.
 
 `issue command` tries the smallest rewrite first: every `for` alone, then
 every `in` alone, then both (with up to four of them, each one alone

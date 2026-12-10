@@ -130,14 +130,26 @@ func TestIssueCommandKeywords(t *testing.T) {
 }
 
 func TestIssueSearchNegatedFor(t *testing.T) {
-	t.Run("given -for: on a non-English instance, it counts -Assignee:", func(t *testing.T) {
+	t.Run("given for: -me on a non-English instance, it counts Assignee: -me", func(t *testing.T) {
 		env, yt := writable(t)
 		yt.Localized = true
-		mustRun(t, env, "issue", "count", "--json", "query", "--", "-for: me")
-		if got := decodeJSON[map[string]any](t, env.Stdout.Bytes())["query"]; got != "-Assignee: me" {
+		mustRun(t, env, "issue", "count", "for: -me", "--json", "query")
+		if got := decodeJSON[map[string]any](t, env.Stdout.Bytes())["query"]; got != "Assignee: -me" {
 			t.Errorf("query = %v", got)
 		}
 		if !strings.Contains(env.Stderr.String(), `note: searching "Assignee:" for "for:"`) {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+	})
+
+	t.Run("given -for:, which YouTrack does not parse in any language, it is sent as typed without a note", func(t *testing.T) {
+		env, yt := writable(t)
+		yt.Localized = true
+		mustRun(t, env, "issue", "count", "--json", "query", "--", "-for: me")
+		if got := decodeJSON[map[string]any](t, env.Stdout.Bytes())["query"]; got != "-for: me" {
+			t.Errorf("query = %v", got)
+		}
+		if strings.Contains(env.Stderr.String(), "note:") {
 			t.Errorf("stderr = %q", env.Stderr)
 		}
 	})

@@ -34,16 +34,17 @@ func TestNormalizeSearch(t *testing.T) {
 }
 
 func TestNormalizeSearchNegated(t *testing.T) {
+	// YouTrack negates a value (attribute: -value), not an attribute: it
+	// rejects "-for: me" and "-Assignee: me" alike, so only the value form
+	// is rewritten.
 	cases := []struct {
 		name, in, want string
 		changed        bool
 	}{
-		{"given -for: me, it writes -Assignee: me", "-for: me", "-Assignee: me", true},
-		{"given a negated term after others, it keeps the minus", "#Unresolved -for: jroe", "#Unresolved -Assignee: jroe", true},
-		{"given a negated term in parentheses, it rewrites it", "(-for: me)", "(-Assignee: me)", true},
-		{"given -for: inside braces, it leaves it", "summary: {-for: me}", "summary: {-for: me}", false},
-		{"given -for: inside quotes, it leaves it", `"-for: me"`, `"-for: me"`, false},
-		{"given a word ending in -for:, it stays", "x-for: me", "x-for: me", false},
+		{"given for: -me, it writes Assignee: -me", "for: -me", "Assignee: -me", true},
+		{"given a negated braced value, it keeps it", "#Unresolved for: -{John Doe}", "#Unresolved Assignee: -{John Doe}", true},
+		{"given -for:, which YouTrack does not parse, it is sent as typed", "-for: me", "-for: me", false},
+		{"given -for: in parentheses, it is sent as typed", "(-for: me)", "(-for: me)", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
