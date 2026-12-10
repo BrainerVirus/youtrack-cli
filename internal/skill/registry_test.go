@@ -64,16 +64,49 @@ func TestOpenRegistryAdopts(t *testing.T) {
 		}
 	})
 
-	t.Run("given a registry file, it does not adopt again", func(t *testing.T) {
+	t.Run("given a registry file, it adopts a ytrack copy that appeared unrecorded in a home-level dir", func(t *testing.T) {
 		home := isolateHome(t)
+		repo := filepath.Join(home, "repo-skills")
 		reg := open(t)
-		reg.Record(filepath.Join(home, "repo-skills"))
+		reg.Synced = "0.4.0"
+		reg.Record(repo)
 		if err := reg.Save(); err != nil {
 			t.Fatal(err)
 		}
-		install(t, filepath.Join(home, ".claude", "skills"), "0.4.0")
-		if got := open(t).Dirs; !slices.Equal(got, []string{filepath.Join(home, "repo-skills")}) {
-			t.Errorf("dirs = %q", got)
+		agents := filepath.Join(home, ".agents", "skills")
+		install(t, agents, "0.3.0")
+
+		reg = open(t)
+		if want := []string{repo, agents}; !slices.Equal(reg.Dirs, want) {
+			t.Errorf("dirs = %q, want %q", reg.Dirs, want)
+		}
+		if !reg.Dirty() {
+			t.Error("the adopted copy is not marked for saving")
+		}
+		if reg.Synced != "0.4.0" {
+			t.Errorf("synced = %q, want the file's 0.4.0 kept", reg.Synced)
+		}
+		if err := reg.Save(); err != nil {
+			t.Fatal(err)
+		}
+		if reg = open(t); reg.Dirty() || !slices.Equal(reg.Dirs, []string{repo, agents}) {
+			t.Errorf("after save: dirty %v, dirs %q", reg.Dirty(), reg.Dirs)
+		}
+	})
+
+	t.Run("given a registry file, it does not adopt a user's skill named ytrack", func(t *testing.T) {
+		home := isolateHome(t)
+		if err := open(t).Save(); err != nil {
+			t.Fatal(err)
+		}
+		foreign := filepath.Join(home, ".agents", "skills", "ytrack")
+		if err := os.MkdirAll(foreign, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(foreign, "SKILL.md"), "---\nname: someone-else\n---\n")
+
+		if reg := open(t); len(reg.Dirs) != 0 || reg.Dirty() {
+			t.Errorf("dirs = %q, dirty %v", reg.Dirs, reg.Dirty())
 		}
 	})
 }
@@ -184,6 +217,20 @@ func TestRegistrySync(t *testing.T) {
 		}
 		if !slices.Equal(reg.Dirs, []string{agents, repoSkills}) || reg.Synced != "0.5.4" {
 			t.Errorf("registry = %+v", reg)
+		}
+	})
+
+	t.Run("given a synced version newer than this one, it keeps it unless forced", func(t *testing.T) {
+		home := isolateHome(t)
+		agents := filepath.Join(home, ".agents", "skills")
+		install(t, agents, "0.4.0")
+		reg := &skill.Registry{Synced: "0.6.0", Dirs: []string{agents}}
+		if _, ok := reg.Sync("0.5.4"); !ok || reg.Synced != "0.6.0" {
+			t.Errorf("sync: ok %v, synced %q, want 0.6.0 kept", ok, reg.Synced)
+		}
+		assertComplete(t, filepath.Join(agents, "ytrack"), "0.5.4")
+		if _, ok := reg.SyncForce("0.5.4"); !ok || reg.Synced != "0.5.4" {
+			t.Errorf("force: ok %v, synced %q, want 0.5.4", ok, reg.Synced)
 		}
 	})
 

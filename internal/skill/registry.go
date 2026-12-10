@@ -30,6 +30,7 @@ type Registry struct {
 
 	path    string
 	existed bool
+	adopted bool // OpenRegistry recorded copies its file does not list
 }
 
 // HomeDirs returns the home-level skills directories of the agents ytrack
@@ -42,12 +43,14 @@ func HomeDirs() ([]string, error) {
 	}
 	var dirs []string
 	for _, rel := range []string{
-		".agents/skills",          // Codex, Cursor, OpenCode, Pi and others
+		".agents/skills",          // Codex, Grok Build, OpenCode, VS Code, Pi and others
 		".claude/skills",          // Claude Code
 		".codex/skills",           // Codex (older)
-		".cursor/skills",          // Cursor
+		".cursor/skills",          // Grok Build (Cursor): the Agents Window
 		".config/opencode/skills", // OpenCode
 		".pi/agent/skills",        // Pi
+		".grok/skills",            // Grok Build: the terminal UI
+		".copilot/skills",         // VS Code (GitHub Copilot)
 	} {
 		dirs = append(dirs, filepath.Join(home, filepath.FromSlash(rel)))
 	}
@@ -55,8 +58,8 @@ func HomeDirs() ([]string, error) {
 }
 
 // DefaultDirs returns the directories `ytrack skill install` writes without
-// --dir: ~/.agents/skills, which Codex, Cursor, OpenCode and Pi read, and
-// ~/.claude/skills, which Claude Code reads.
+// --dir: ~/.agents/skills, which Codex, Grok Build (Cursor), OpenCode,
+// VS Code and Pi read, and ~/.claude/skills, which Claude Code reads.
 func DefaultDirs() ([]string, error) {
 	dirs, err := HomeDirs()
 	if err != nil {
@@ -74,10 +77,14 @@ func RegistryPath() (string, error) {
 	return filepath.Join(dir, registryFile), nil
 }
 
-// OpenRegistry reads the registry. While the file does not exist yet, the
-// registry adopts every home-level directory (HomeDirs) that holds the
-// ytrack skill already, never one holding anything else, stamped Synced
-// with the newest version among them; Save then creates the file.
+// OpenRegistry reads the registry and adopts every home-level skills
+// directory (HomeDirs) that holds the ytrack skill but is not recorded: a
+// copy installed before the registry existed, by another tool such as `npx
+// skills add`, or into a directory an older ytrack did not know. It never
+// adopts a directory holding anything else, and never re-creates a deleted
+// copy. While the file does not exist yet, Synced is stamped with the newest
+// version among the adopted copies. Save then writes what was adopted (see
+// Dirty).
 func OpenRegistry() (*Registry, error) {
 	path, err := RegistryPath()
 	if err != nil {
@@ -91,7 +98,6 @@ func OpenRegistry() (*Registry, error) {
 		if err := yaml.Unmarshal(b, r); err != nil {
 			return nil, fmt.Errorf("reading %s: %w", path, err)
 		}
-		return r, nil
 	case !errors.Is(err, fs.ErrNotExist):
 		return nil, err
 	}
@@ -100,9 +106,12 @@ func OpenRegistry() (*Registry, error) {
 		return nil, err
 	}
 	for _, d := range dirs {
-		if _, installed, err := resolveTarget(filepath.Join(d, Name)); err == nil && installed {
-			r.Record(d)
+		if _, installed, err := resolveTarget(filepath.Join(d, Name)); err == nil && installed && r.Record(d) {
+			r.adopted = true
 		}
+	}
+	if r.existed {
+		return r, nil
 	}
 	// Copies written before ytrack kept a stamp count as synced to the
 	// newest of them, so an older ytrack never rewrites them.
@@ -115,8 +124,8 @@ func OpenRegistry() (*Registry, error) {
 }
 
 // Dirty reports whether the registry holds anything its file does not:
-// copies adopted while the file did not exist yet.
-func (r *Registry) Dirty() bool { return !r.existed && len(r.Dirs) > 0 }
+// copies OpenRegistry adopted.
+func (r *Registry) Dirty() bool { return r.adopted }
 
 // Save writes the registry: to a temporary file renamed into place, so a
 // concurrent reader sees the old file or the new one, never a torn one.
@@ -144,7 +153,7 @@ func (r *Registry) Save() error {
 	if err := os.Rename(tmp.Name(), r.path); err != nil {
 		return err
 	}
-	r.existed = true
+	r.existed, r.adopted = true, false
 	return nil
 }
 
@@ -312,7 +321,8 @@ type SyncResult struct {
 // Sync rewrites every managed copy at version and forgets every recorded
 // directory whose copy is gone or holds something else: a missing copy is
 // never re-created. Copies in repositories are left alone. When every
-// managed copy was rewritten, Synced becomes version. It reports what it did
+// managed copy was rewritten, Synced becomes version, unless it already
+// names a newer one (SyncForce lowers it). It reports what it did
 // per directory, and whether it all succeeded. The caller saves the
 // registry.
 func (r *Registry) Sync(version string) ([]SyncResult, bool) {
@@ -365,7 +375,7 @@ func (r *Registry) sync(version string, install func(root, version string) (stri
 		results = append(results, res)
 	}
 	r.Dirs = keep
-	if ok {
+	if ok && (force || !update.Newer(r.Synced, version)) {
 		r.Synced = version
 	}
 	return results, ok

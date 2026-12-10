@@ -56,9 +56,11 @@ home directory, which ytrack rewrites when a newer ytrack first runs (or now,
 with ytrack skill sync); manual for a copy in a repository (a git work
 tree), which changes only when you run ytrack skill install --dir there.
 
-The first run also records copies installed before ytrack kept a list, in
-the home-level skills directories of Claude Code, Codex, Cursor, OpenCode,
-Pi and ~/.agents/skills.
+Every run also records the ytrack copies it finds unrecorded in the
+home-level skills directories of Claude Code, Codex, Grok Build (Cursor),
+OpenCode, Pi, VS Code and ~/.agents/skills: copies installed before ytrack
+kept a list, or by npx skills add. A skill of yours named ytrack is never
+recorded.
 
 JSON fields (--json), an array:
   dir      the skills directory, e.g. /home/me/.claude/skills
