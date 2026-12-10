@@ -1,7 +1,7 @@
 {
   "case": "tag-create",
   "model": "claude-haiku-4-5",
-  "key": "1-e3b3d70a3eb96c23-7705a98f0de8646f-claude-haiku-4-5",
+  "key": "1-e3b3d70a3eb96c23-0558ed0f899fbf4d-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,21 +9,20 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 6,
+      "turns": 5,
       "tokens": {
-        "input": 44,
-        "output": 736,
-        "cacheCreation": 11053,
-        "cacheRead": 102462
+        "input": 36,
+        "output": 667,
+        "cacheCreation": 11173,
+        "cacheRead": 79814
       },
-      "costUSD": 0.0360762,
-      "durationMs": 11105,
+      "costUSD": 0.0338274,
+      "durationMs": 10792,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
         "ytrack issue edit APP-123 --add-tag safari-19",
-        "ytrack tag create safari-19",
-        "ytrack issue edit APP-123 --add-tag safari-19"
+        "ytrack tag create safari-19 \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19"
       ],
       "calls": [
         {
@@ -35,7 +34,7 @@
             "safari-19"
           ],
           "exit": 1,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -44,7 +43,7 @@
             "safari-19"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -55,10 +54,10 @@
             "safari-19"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Done. I created the new tag \"safari-19\" and added it to issue APP-123."
+      "answer": "Done! I created the \"safari-19\" tag and added it to issue APP-123."
     },
     {
       "run": 2,
@@ -66,12 +65,12 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 643,
-        "cacheCreation": 10823,
-        "cacheRead": 78715
+        "output": 776,
+        "cacheCreation": 11231,
+        "cacheRead": 79897
       },
-      "costUSD": 0.0327685,
-      "durationMs": 9271,
+      "costUSD": 0.0345002,
+      "durationMs": 10517,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -88,7 +87,7 @@
             "safari-19"
           ],
           "exit": 1,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -97,7 +96,7 @@
             "safari-19"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -108,10 +107,10 @@
             "safari-19"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Done! I created the tag \"safari-19\" and added it to APP-123. The issue is now tagged and visible at https://acme.youtrack.cloud/issue/APP-123."
+      "answer": "Done! I created the \"safari-19\" tag and added it to APP-123. The issue is now tagged at https://acme.youtrack.cloud/issue/APP-123."
     },
     {
       "run": 3,
@@ -119,12 +118,12 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 636,
-        "cacheCreation": 10815,
-        "cacheRead": 78720
+        "output": 687,
+        "cacheCreation": 11201,
+        "cacheRead": 80015
       },
-      "costUSD": 0.032718,
-      "durationMs": 8988,
+      "costUSD": 0.034003500000000006,
+      "durationMs": 12265,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -141,7 +140,7 @@
             "safari-19"
           ],
           "exit": 1,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -150,7 +149,7 @@
             "safari-19"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -161,10 +160,10 @@
             "safari-19"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
-      "answer": "Done! I created the tag \"safari-19\" and added it to issue APP-123. The issue is now tagged with safari-19."
+      "answer": "Done. I created the tag `safari-19` and added it to issue APP-123."
     }
   ]
 }

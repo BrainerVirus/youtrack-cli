@@ -1,7 +1,7 @@
 {
   "case": "count-open",
   "model": "claude-haiku-4-5",
-  "key": "1-c0374e8590f6271f-7705a98f0de8646f-claude-haiku-4-5",
+  "key": "1-c0374e8590f6271f-0558ed0f899fbf4d-claude-haiku-4-5",
   "passes": 2,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 451,
-        "cacheCreation": 10562,
-        "cacheRead": 55578
+        "output": 432,
+        "cacheCreation": 10861,
+        "cacheRead": 56247
       },
-      "costUSD": 0.028964799999999995,
-      "durationMs": 7886,
+      "costUSD": 0.0296651,
+      "durationMs": 8576,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -31,23 +31,78 @@
             "project: APP #Unresolved"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
       "answer": "137"
     },
     {
       "run": 2,
+      "status": "fail",
+      "failed": "require: issue count of APP unresolved",
+      "failures": [
+        "require: issue count of APP unresolved"
+      ],
+      "turns": 6,
+      "tokens": {
+        "input": 44,
+        "output": 566,
+        "cacheCreation": 11468,
+        "cacheRead": 103812
+      },
+      "costUSD": 0.0363216,
+      "durationMs": 10784,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue count --query \"project: APP AND resolved: false\"",
+        "ytrack issue count --help",
+        "ytrack issue count 'project: APP AND resolved: false'"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "count",
+            "--query",
+            "project: APP AND resolved: false"
+          ],
+          "exit": 1,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "issue",
+            "count",
+            "--help"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "issue",
+            "count",
+            "project: APP AND resolved: false"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "137"
+    },
+    {
+      "run": 3,
       "status": "pass",
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 1271,
-        "cacheCreation": 11521,
-        "cacheRead": 79515
+        "output": 625,
+        "cacheCreation": 11186,
+        "cacheRead": 79860
       },
-      "costUSD": 0.0373845,
-      "durationMs": 16428,
+      "costUSD": 0.033649399999999996,
+      "durationMs": 10733,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -63,7 +118,7 @@
             "project: APP #Unresolved"
           ],
           "exit": 1,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         },
         {
           "argv": [
@@ -72,41 +127,7 @@
             "project: APP #Unresolved"
           ],
           "exit": 0,
-          "day": "2026-11-25"
-        }
-      ],
-      "answer": "137"
-    },
-    {
-      "run": 3,
-      "status": "fail",
-      "failed": "require: issue count of APP unresolved",
-      "failures": [
-        "require: issue count of APP unresolved"
-      ],
-      "turns": 4,
-      "tokens": {
-        "input": 28,
-        "output": 425,
-        "cacheCreation": 10531,
-        "cacheRead": 55600
-      },
-      "costUSD": 0.028775,
-      "durationMs": 7167,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue count 'project: APP AND state: -Resolved'"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "count",
-            "project: APP AND state: -Resolved"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-10"
         }
       ],
       "answer": "137"

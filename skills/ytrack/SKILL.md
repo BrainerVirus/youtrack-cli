@@ -32,6 +32,12 @@ they do not cover.
   or an environment variable, never run `ytrack auth token`.
 - Several hosts, or a key not found:
   [references/hosts.md](references/hosts.md).
+- An error you cannot explain (token or keyring, host, not found,
+  permission) or odd behaviour: run `ytrack doctor --json` and give the user
+  the `fix` of each `warn` or `fail` check. Run `ytrack doctor --fix` only if
+  they agree. A ytrack bug: show them
+  `ytrack feedback --title '<what>' --command '<failing command>' --dry-run`,
+  and send it with `--yes` only when they say so.
 
 ## Read issues
 

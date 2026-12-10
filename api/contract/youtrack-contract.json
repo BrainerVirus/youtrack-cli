@@ -2,6 +2,7 @@
   "$comment": "The YouTrack REST API surface ytrack uses, written by hand from the public API docs (https://www.jetbrains.com/help/youtrack/devportal/youtrack-rest-api.html). Endpoints list the query parameters ytrack sends and the entity they return (empty when ytrack reads no body). Types list the attributes ytrack requests in fields= or writes in a request body ($type, the discriminator every entity has, is implied as an attribute; the $type values ytrack writes are listed under subtypes, by the type they specialize), each with the entity types it may hold (empty for a scalar; an attribute the OpenAPI description types as a bare object, such as ActivityItem.added, lists the entities ytrack projects it as). Writes list, by entity, the attributes ytrack sets at the top level of a JSON request body (nested objects there are references or values, named by their key attributes, not writes); an endpoint with body \"reference\" adds an existing entity to a collection, so its body names that entity and writes nothing. readOnlyWrites lists the written attributes the OpenAPI description marks readOnly but YouTrack accepts, each with its evidence. internal/youtrack/adapter/contract_test.go checks every request against this file; the weekly openapi-contract workflow checks this file against the live schemas and fails on a written attribute marked readOnly.",
   "endpoints": [
     {"method": "GET", "path": "/users/me", "query": ["fields"], "response": "User"},
+    {"method": "GET", "path": "/users/{id}/profiles/general", "query": ["fields"], "response": "GeneralUserProfile"},
     {"method": "GET", "path": "/issues", "query": ["fields", "query", "customFields", "$skip", "$top"], "response": "Issue"},
     {"method": "GET", "path": "/issues/{id}", "query": ["fields"], "response": "Issue"},
     {"method": "GET", "path": "/issues/{id}/comments", "query": ["fields", "$skip", "$top"], "response": "IssueComment"},
@@ -42,6 +43,7 @@
     {"method": "POST", "path": "/search/assist", "query": ["fields"], "response": "SearchSuggestions"}
   ],
   "undocumented": [
+    {"$comment": "The instance's version and build, which `ytrack doctor` reports. /api/openapi.json does not describe it (YouTrack support recommends it for version checks), so its entity is listed under undocumentedTypes and the openapi-contract workflow does not check it.", "method": "GET", "path": "/config", "query": ["fields"], "response": "AppConfig"},
     {"$comment": "Uploads files to a comment (multipart, like POST /issues/{id}/attachments). The comment's attachments collection is missing from /api/openapi.json, so the openapi-contract workflow does not check it; a GET of it answers the comment's files on YouTrack Cloud (an unknown sub-resource answers 'No subresource for path'), and YouTrack ignores the other ways to attach a file to a comment (files inside the create-comment JSON, attachment IDs in a comment update; issues #31 and #44).", "method": "POST", "path": "/issues/{id}/comments/{issueCommentId}/attachments", "query": ["fields"], "response": "IssueAttachment"}
   ],
   "files": [
@@ -70,6 +72,9 @@
       "SingleOwnedIssueCustomField", "MultiOwnedIssueCustomField", "PeriodIssueCustomField", "DateIssueCustomField",
       "SimpleIssueCustomField", "TextIssueCustomField"
     ]
+  },
+  "undocumentedTypes": {
+    "AppConfig": {"version": [], "build": []}
   },
   "types": {
     "Issue": {
@@ -127,6 +132,8 @@
     "WorkTimeSettings": {"minutesADay": [], "daysAWeek": []},
     "Project": {"id": [], "shortName": [], "name": [], "archived": []},
     "User": {"login": [], "fullName": [], "email": []},
+    "GeneralUserProfile": {"locale": ["LocaleDescriptor"]},
+    "LocaleDescriptor": {"locale": [], "language": [], "name": []},
     "Tag": {"id": [], "name": [], "owner": ["User"]},
     "IssueCustomField": {
       "name": [],

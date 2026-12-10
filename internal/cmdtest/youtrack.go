@@ -28,6 +28,8 @@ type Request struct {
 // FakeYouTrack is a minimal YouTrack REST API:
 //
 //	GET  /api/users/me          the token's user
+//	GET  /api/users/me/profiles/general  the user's UI language (UILocale)
+//	GET  /api/config                the instance's Version and build
 //	GET  /api/issues                Issues, paged with $skip/$top (default $top 42)
 //	                                and restricted by customFields= when given
 //	POST /api/issues                creates an issue (see SeedSampleProjects); echoes
@@ -175,6 +177,11 @@ type FakeYouTrack struct {
 	// CountPending is the number of issue counts answered with -1, as
 	// YouTrack does while it is still counting, before the real count.
 	CountPending int
+	// Version is the YouTrack version /api/config reports.
+	Version string
+	// UILocale is the user's UI language code (LocaleDescriptor.locale),
+	// e.g. en_US or de_DE.
+	UILocale string
 
 	mu       sync.Mutex
 	requests []Request
@@ -183,10 +190,26 @@ type FakeYouTrack struct {
 // NewFakeYouTrack starts a fake server mounted at prefix ("" or e.g. "/youtrack").
 func NewFakeYouTrack(t *testing.T, prefix string) *FakeYouTrack {
 	t.Helper()
-	yt := &FakeYouTrack{Prefix: prefix, Token: "perm-am9obg==.dGVzdA==.s3cr3tT0k3nValue", Login: "jdoe", FullName: "John Doe"}
+	yt := &FakeYouTrack{
+		Prefix: prefix, Token: "perm-am9obg==.dGVzdA==.s3cr3tT0k3nValue", Login: "jdoe", FullName: "John Doe",
+		Version: "2025.3", UILocale: "en_US",
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/users/me", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, 200, map[string]any{"login": yt.Login, "fullName": yt.FullName, "$type": "Me"})
+	})
+	mux.HandleFunc("GET /api/users/me/profiles/general", func(w http.ResponseWriter, r *http.Request) {
+		code := yt.UILocale
+		lang, name := "English", "English"
+		if !strings.HasPrefix(code, "en") {
+			lang, name = "Deutsch", "Deutsch"
+		}
+		writeProjected(w, r, 200, map[string]any{"$type": "GeneralUserProfile", "locale": map[string]any{
+			"$type": "LocaleDescriptor", "locale": code, "language": lang, "name": name,
+		}})
+	})
+	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
+		writeProjected(w, r, 200, map[string]any{"$type": "AppConfig", "version": yt.Version, "build": "1"})
 	})
 	mux.HandleFunc("GET /api/issues", func(w http.ResponseWriter, r *http.Request) {
 		if login, ok := yt.unknownAssignee(r.URL.Query().Get("query")); ok {

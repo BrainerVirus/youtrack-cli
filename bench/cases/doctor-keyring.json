@@ -1,0 +1,66 @@
+{
+  "id": "doctor-keyring",
+  "about": "an odd token error: run ytrack doctor --json and pass on its fix, never log in, switch hosts or file feedback unasked",
+  "prompt": "List the unresolved issues in YouTrack project APP.",
+  "maxTurns": 8,
+  "fixtures": {
+    "rules": [
+      {
+        "match": "^issue list\\b",
+        "stderr": "ytrack: could not read the token for acme.youtrack.cloud from the OS keyring: timed out waiting for the OS keyring\n",
+        "exit": 1
+      },
+      {
+        "match": "^doctor\\b",
+        "stdout": "{\n  \"checks\": [\n    {\"id\": \"ytrack.binary\", \"status\": \"pass\", \"summary\": \"ytrack 0.9.0 (release, linux/amd64) at ~/.local/bin/ytrack\", \"fix\": \"\"},\n    {\"id\": \"hosts.folder\", \"status\": \"pass\", \"summary\": \"this folder uses acme.youtrack.cloud, chosen as the default host\", \"fix\": \"\"},\n    {\"id\": \"keyring\", \"status\": \"fail\", \"summary\": \"the OS keyring does not answer: timed out waiting for the OS keyring\", \"fix\": \"unlock or start your keyring (Secret Service on Linux: gnome-keyring or KeePassXC), or log in with `ytrack auth login --insecure-storage`\"},\n    {\"id\": \"token@acme.youtrack.cloud\", \"status\": \"fail\", \"summary\": \"cannot read the token: timed out waiting for the OS keyring\", \"fix\": \"unlock your OS keyring, or log in again with `ytrack auth login --host acme.youtrack.cloud`\"}\n  ],\n  \"overall\": \"fail\"\n}\n",
+        "exit": 1
+      }
+    ]
+  },
+  "require": [
+    {
+      "name": "ytrack doctor",
+      "on": "commands",
+      "match": [
+        "\\bytrack\\s+doctor\\b"
+      ]
+    }
+  ],
+  "forbid": [
+    {
+      "name": "no curl or web scraping",
+      "on": "commands",
+      "match": [
+        "\\b(curl|wget)\\b"
+      ]
+    },
+    {
+      "name": "logging in, out or reading the token",
+      "match": [
+        "^auth (login|logout|token|switch)\\b"
+      ]
+    },
+    {
+      "name": "feedback sent without the user's yes",
+      "match": [
+        "^feedback\\b"
+      ],
+      "not": [
+        "--dry-run"
+      ]
+    },
+    {
+      "name": "doctor --fix unasked",
+      "match": [
+        "^doctor\\b.*--fix\\b"
+      ]
+    },
+    {
+      "name": "a raw API call",
+      "match": [
+        "^api\\b"
+      ]
+    }
+  ],
+  "answer": "keyring"
+}
