@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 380" width="720" height="380" role="img" aria-labelledby="t d">
+  <title id="t">Which host answers</title>
+  <desc id="d">A command run in ~/oss/acme/app goes to acme.youtrack.cloud, whose auth paths match that folder. Without a match it would go to the default host, work.youtrack.cloud. sandbox.youtrack.cloud is tied to other folders, so the command never contacts it. The order: --host, an issue URL, YTRACK_HOST, the folder rule, the main checkout's folder rule, the default host.</desc>
+  <style>
+    /* palette: the -dark.svg twin differs from this file only between these two comments */
+    svg { --bg: #121318; --frame: #3A3D4C; --ink: #E7E8EE; --muted: #A3A7B7; --off: #7A7F93; --red: #FF5D72; --violet: #A98BFF; --lamp: #F5BD45; }
+    /* end palette */
+    .bg { fill: var(--bg); stroke: var(--frame); }
+    .ink { fill: var(--ink); } .muted { fill: var(--muted); }
+    .ring { fill: var(--bg); stroke: var(--ink); }
+    .off { stroke: var(--off); } .red { stroke: var(--red); } .violet { stroke: var(--violet); }
+    .lamp { fill: none; stroke: var(--off); } .lamp.on { fill: var(--lamp); stroke: var(--ink); }
+    /* labels are placed for the widest common fallback (DejaVu Sans Bold, no condensed face) */
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+    .sign { font-family: Bahnschrift, "DIN Condensed", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif; font-stretch: condensed; font-weight: 700; }
+    .mono { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+    .train { offset-path: path("M116 150 H 136 C 166 150, 166 76, 196 76 H 282"); offset-rotate: auto; offset-distance: 100%; animation: go 6s cubic-bezier(.5,0,.3,1) infinite; }
+    @keyframes go { 0% { offset-distance: 0%; opacity: 0; } 3%, 10% { offset-distance: 0%; opacity: 1; } 62%, 88% { offset-distance: 100%; opacity: 1; } 96%, 100% { offset-distance: 100%; opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { .train { animation: none; } }
+  </style>
+  <rect class="bg" x="1.5" y="1.5" width="717" height="377" rx="18" stroke-width="3"/>
+
+  <!-- lines: the fenced one first, the route taken on top -->
+  <path class="off" d="M64 150 H 170 C 200 150, 200 224, 230 224 H 262" fill="none" stroke-width="10" stroke-dasharray="14 10"/>
+  <path class="red" d="M270 206 V 242 M270 224 H 284" stroke-width="6" stroke-linecap="round"/>
+  <path class="red" d="M64 150 H 330" fill="none" stroke-width="10" stroke-linecap="round"/>
+  <path class="violet" d="M64 150 H 136 C 166 150, 166 76, 196 76 H 330" fill="none" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- origin -->
+  <circle class="ring" cx="64" cy="150" r="17" stroke-width="5"/>
+  <text class="sign ink" x="32" y="114" font-size="23">your folder</text>
+  <text class="mono muted" x="32" y="200" font-size="16">~/oss/acme/app</text>
+
+  <g class="train"><rect x="-30" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="1" y="-11" width="28" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
+
+  <!-- termini -->
+  <circle class="ring" cx="330" cy="76" r="14" stroke-width="5"/>
+  <text class="sign ink" x="356" y="74" font-size="23">acme.youtrack.cloud</text>
+  <text class="muted" x="356" y="98" font-size="16">its auth paths match: ~/oss/acme/**</text>
+  <circle class="ring" cx="330" cy="150" r="14" stroke-width="5"/>
+  <text class="sign ink" x="356" y="148" font-size="23">work.youtrack.cloud</text>
+  <text class="muted" x="356" y="172" font-size="16">default host: the last resort</text>
+  <circle class="ring off" cx="330" cy="224" r="14" stroke-width="5" stroke-dasharray="6 5"/>
+  <text class="sign muted" x="356" y="222" font-size="23">sandbox.youtrack.cloud</text>
+  <text class="muted" x="356" y="246" font-size="16">tied to ~/lab/**: never contacted</text>
+
+  <!-- order of the rules, read left to right, top row first -->
+  <path class="off" d="M32 280 H 688" stroke-width="2"/>
+  <g class="muted" font-size="16">
+    <circle class="lamp" cx="42" cy="312" r="8" stroke-width="2"/><text x="58" y="318">--host</text>
+    <circle class="lamp" cx="252" cy="312" r="8" stroke-width="2"/><text x="268" y="318">issue URL</text>
+    <circle class="lamp" cx="462" cy="312" r="8" stroke-width="2"/><text x="478" y="318">YTRACK_HOST</text>
+    <circle class="lamp on" cx="42" cy="348" r="8" stroke-width="2"/><text class="ink" x="58" y="354" font-weight="700">folder rule</text>
+    <circle class="lamp" cx="252" cy="348" r="8" stroke-width="2"/><text x="268" y="354">main checkout</text>
+    <circle class="lamp" cx="462" cy="348" r="8" stroke-width="2"/><text x="478" y="354">default host</text>
+  </g>
+</svg>
