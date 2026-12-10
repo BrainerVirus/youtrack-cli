@@ -208,7 +208,7 @@ func probe(ctx context.Context, f *cmdutil.Factory, t target, token string) ([]C
 	if err != nil && !errors.As(err, &apiErr) {
 		return []Check{{
 			ID: "reachable@" + key, Status: Fail,
-			Summary: "cannot reach " + t.host.URL + ": " + err.Error(),
+			Summary: "cannot reach " + t.host.URL + ": " + reason(ctx, err),
 			Fix:     "check the URL (`ytrack auth status`), your network, VPN or proxy (HTTPS_PROXY); raise YTRACK_TIMEOUT on a slow link",
 		}}, nil
 	}
@@ -246,7 +246,7 @@ func probe(ctx context.Context, f *cmdutil.Factory, t target, token string) ([]C
 		authc.Status, authc.Summary = Fail, "the token is refused (HTTP 403): it may lack the YouTrack scope"
 		authc.Fix = "create a token with the scope YouTrack and run `ytrack auth login --host " + key + "`"
 	case err != nil:
-		authc.Status, authc.Summary = Fail, "cannot check the token: "+err.Error()
+		authc.Status, authc.Summary = Fail, "cannot check the token: "+reason(ctx, err)
 		authc.Fix = "run `ytrack auth status --host " + key + " --debug` to see the request"
 	default:
 		authc.Summary = "the token works"
@@ -286,6 +286,17 @@ func probe(ctx context.Context, f *cmdutil.Factory, t target, token string) ([]C
 	}
 	checks = append(checks, lang)
 	return checks, who
+}
+
+// reason is err as a check summary. The host's deadline and each request's
+// are both YTRACK_TIMEOUT, and Go words whichever strikes first its own way
+// (a bare "context deadline exceeded" for the host's): both read as one
+// reason naming the limit.
+func reason(ctx context.Context, err error) string {
+	if _, ok := errors.AsType[*transport.TimeoutError](err); ok || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return fmt.Sprintf("no answer within %s (YTRACK_TIMEOUT)", hostTimeout())
+	}
+	return err.Error()
 }
 
 // cloud reports whether h is a YouTrack Cloud address.
