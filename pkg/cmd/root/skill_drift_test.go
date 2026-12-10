@@ -2,6 +2,7 @@ package root_test
 
 import (
 	"fmt"
+	"html"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -93,6 +94,56 @@ func TestDocsDriftChecksOnlyLoneFlagsOutsideYtrack(t *testing.T) {
 		t.Errorf("CRLF: invocations %d, problems %q, want 1 and %q", n, problems, want)
 	}
 }
+
+// The illustrated tour (docs/how-it-works.html) quotes ytrack commands in
+// <code> elements; they must exist like the ones in the markdown docs.
+func TestTourNamesOnlyRealCommandsAndFlags(t *testing.T) {
+	tree := commandTree(t)
+	pages, err := filepath.Glob(filepath.Join("..", "..", "..", "docs", "*.html"))
+	if err != nil || len(pages) == 0 {
+		t.Fatalf("no HTML pages under docs/ (%v)", err)
+	}
+	for _, f := range pages {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, problems := docsDrift(tree, htmlCode(string(b)))
+		for _, problem := range problems {
+			t.Errorf("%s: %s", filepath.Base(f), problem)
+		}
+		if n < 5 {
+			t.Errorf("%s: found only %d ytrack invocations; the scanner is broken", filepath.Base(f), n)
+		}
+	}
+}
+
+func TestHTMLCodeReachesTheDriftCheck(t *testing.T) {
+	tree := commandTree(t)
+	page := `<p>Run <code>ytrack issue view APP-1 <b>--bogus</b></code>, <code>--hostname</code> or
+<code>ytrack auth paths add '~/oss/**'
+  --host acme.youtrack.cloud</code>; write <code>&lt;Field&gt; &lt;value&gt;</code>.</p>`
+	n, problems := docsDrift(tree, htmlCode(page))
+	if n != 2 || len(problems) != 2 || !strings.Contains(strings.Join(problems, "\n"), "--hostname") {
+		t.Errorf("invocations %d, problems %q; want 2 invocations, --bogus and --hostname reported", n, problems)
+	}
+}
+
+// htmlCode turns the <code> elements of an HTML page into markdown code
+// spans, without inner tags and entities, one per line.
+func htmlCode(page string) string {
+	var b strings.Builder
+	for _, m := range htmlCodeSpan.FindAllStringSubmatch(page, -1) {
+		s := html.UnescapeString(htmlTag.ReplaceAllString(m[1], ""))
+		b.WriteString("`" + strings.Join(strings.Fields(s), " ") + "`\n")
+	}
+	return b.String()
+}
+
+var (
+	htmlCodeSpan = regexp.MustCompile(`(?s)<code[^>]*>(.*?)</code>`)
+	htmlTag      = regexp.MustCompile(`<[^>]*>`)
+)
 
 // docsDrift is skillDrift for the user docs, which also quote other tools'
 // command lines (cosign, go, make): outside a ytrack invocation only a flag
