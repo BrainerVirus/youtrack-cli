@@ -5,7 +5,10 @@ Spec: `docs/YT_CLI_SPEC.md` (its Decisions section wins over the body).
 
 ## Commands
 - `make build` → `bin/ytrack`; `make test` (`go test -race ./...`)
-- `make lint` (`go vet`, `golangci-lint run`, `go mod tidy -diff`, deadcode); `make vulncheck` (govulncheck); `make fmt` (gofumpt, goimports). Dev tools live in `tools/go.mod` (`go tool -modfile=tools/go.mod <name>`).
+- `make lint` is CI's whole lint job and `workit check lint` (`.workit/checks.json`): `go vet`,
+  golangci-lint (its gofumpt/goimports too), `go mod tidy -diff` in both modules, deadcode.
+  Add a lint step there, never to CI alone (`scripts/lintparity_test.go`). `make lint-workflows`
+  (actionlint, zizmor), `make vulncheck`, `make fmt`. Tools come from `tools/go.mod`, not PATH.
 
 ## Layout
 - `cmd/ytrack` entry point; `pkg/cmd/<group>/<verb>` one package per command
@@ -15,7 +18,7 @@ Spec: `docs/YT_CLI_SPEC.md` (its Decisions section wins over the body).
 - `internal/youtrack/adapter` typed API calls; commands never parse raw wire JSON
 - `internal/youtrack/adapter/customfields` the only decoder and encoder of custom field `$type`s
   (writes go through the REST API, except period fields, which use a YouTrack command)
-- `internal/youtrack/transport.Paginate` the shared `$skip/$top` pager
+- `internal/youtrack/transport/paginate.go` (`Paginate`) the shared `$skip/$top` pager
 - `api/contract/youtrack-contract.json` hand-written list of the endpoints, query params,
   `fields=` attributes read and body attributes written (`writes`; `readOnlyWrites` lists the
   accepted writes the spec marks readOnly) ytrack uses; `adapter/contract_test.go` checks requests
