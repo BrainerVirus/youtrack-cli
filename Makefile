@@ -3,8 +3,10 @@ COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 DATE    ?= $(shell date -u +%Y-%m-%d)
 PKG     := github.com/BrainerVirus/youtrack-cli/internal/build
 LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PKG).Date=$(DATE)
+# Dev tools, pinned in tools/go.mod: nothing to install, nothing read from PATH.
+GOTOOL  := go tool -modfile=tools/go.mod
 
-.PHONY: build test it lint fmt vet clean release snapshot completions
+.PHONY: build test it lint lint-workflows fmt vet vulncheck clean release snapshot completions
 
 build:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/ytrack ./cmd/ytrack
@@ -24,17 +26,33 @@ it: build
 vet:
 	go vet ./...
 
+# The one lint definition: CI's lint job and `workit check lint` (.workit/checks.json)
+# both run this target, so a local pass means a CI pass. golangci-lint (.golangci.yml)
+# also reports gofumpt/goimports formatting; deadcode follows the whole program from
+# main and the tests, exported code included, which golangci-lint's `unused` cannot.
 lint: vet
-	golangci-lint run ./...
+	$(GOTOOL) golangci-lint run ./...
 	go mod tidy -diff
-	@out="$$(go tool -modfile=tools/go.mod deadcode -test ./...)"; test -z "$$out" || { echo "unreachable code (deadcode):"; echo "$$out"; exit 1; }
+	cd tools && go mod tidy -diff
+	@out="$$($(GOTOOL) deadcode -test ./...)"; test -z "$$out" || { echo "unreachable code (deadcode):"; echo "$$out"; exit 1; }
+
+# The workflows' own lint, also run by .github/workflows/workflows.yml. actionlint cannot
+# join tools/go.mod (it needs an older go.yaml.in/yaml/v4 than golangci-lint's gosec), so
+# its version is pinned here. zizmor is not a Go tool: CI runs it pinned (zizmor-action);
+# here it runs only if it is on PATH.
+ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+
+lint-workflows:
+	$(ACTIONLINT)
+	@if command -v zizmor >/dev/null 2>&1; then zizmor --offline --config .github/zizmor.yml .github/workflows; \
+	else echo "zizmor not on PATH: skipped (CI runs it)" >&2; fi
 
 # Known vulnerabilities that ytrack's code actually reaches (govulncheck).
 vulncheck:
-	go tool -modfile=tools/go.mod govulncheck ./...
+	$(GOTOOL) govulncheck ./...
 
 fmt:
-	golangci-lint fmt ./...
+	$(GOTOOL) golangci-lint fmt ./...
 
 clean:
 	rm -rf bin dist completions
