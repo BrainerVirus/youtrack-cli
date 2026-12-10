@@ -72,11 +72,28 @@ func FlagError(c *cobra.Command, err error) error {
 	}
 	u := &clierr.Usage{Err: err}
 	if nf, ok := errors.AsType[*pflag.NotExistError](err); ok && nf.GetSpecifiedShortnames() == "" {
+		if g, ok := c.Annotations[flagGuessKey+nf.GetSpecifiedName()]; ok {
+			u.Suggest = strings.Split(g, "\n")
+			return u
+		}
 		for _, name := range nearFlags(c, nf.GetSpecifiedName()) {
 			u.Suggest = append(u.Suggest, "--"+name)
 		}
 	}
 	return u
+}
+
+const flagGuessKey = "flag-guess:"
+
+// GuessFlag makes the unknown flag --name on cmd suggest the given flags or
+// command lines instead of the flags close to it: a flag agents guess for
+// this command (`issue view --limit`). Like the command guesses, it is a
+// suggestion, never an alias.
+func GuessFlag(cmd *cobra.Command, name string, suggest ...string) {
+	if cmd.Annotations == nil {
+		cmd.Annotations = map[string]string{}
+	}
+	cmd.Annotations[flagGuessKey+name] = strings.Join(suggest, "\n")
 }
 
 // isGroup reports whether cmd only holds subcommands: the root, or a group

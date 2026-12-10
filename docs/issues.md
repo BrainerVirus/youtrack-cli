@@ -13,7 +13,7 @@ ytrack issue list --project APP --assignee me --state Open --sort 'updated desc'
 ytrack issue list --project APP --all --limit 0                  # resolved too, every match
 ytrack issue list -q '#Unresolved' --json idReadable,summary,state,url
 ytrack issue view APP-123 --comments                             # with the latest 10 comments
-ytrack issue view APP-123 --comments --comments-limit 25
+ytrack issue view APP-123 --comments 25                          # the latest 25 (0 for none)
 ytrack issue view https://acme.youtrack.cloud/issue/APP-123 --web
 ```
 
