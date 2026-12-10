@@ -54,6 +54,10 @@ func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
 		Version:       f.AppVersion,
 		SilenceErrors: true,
 		SilenceUsage:  true,
+		// Runnable only to reject an unknown command with suggestions: bare
+		// ytrack prints help, as cobra does for a group.
+		Args: cmdutil.SubcommandArgs,
+		RunE: cmdutil.GroupRunE,
 		Example: `  $ ytrack auth login
   $ ytrack issue list -q 'project: APP Assignee: me #Unresolved'
   $ ytrack issue view APP-123 --comments
@@ -71,10 +75,11 @@ func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
 	pf.BoolVar(&f.Debug, "debug", false, "Log HTTP requests to stderr with credentials redacted")
 	pf.Bool("no-color", false, "Disable color output")
 	cmd.SetHelpFunc(helpFunc(f.IOStreams))
+	// The root runs only to reject unknown commands: no "ytrack <command>"
+	// usage line, as in help.
+	cmd.SetUsageTemplate(strings.Replace(cmd.UsageTemplate(), "{{if .Runnable}}", "{{if and .Runnable .HasParent}}", 1))
 
-	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
-		return clierr.FlagErrorWrap(err)
-	})
+	cmd.SetFlagErrorFunc(cmdutil.FlagError)
 
 	cmd.AddCommand(auth.NewCmdAuth(f))
 	cmd.AddCommand(issue.NewCmdIssue(f))
@@ -86,6 +91,7 @@ func NewCmdRoot(f *cmdutil.Factory) *cobra.Command {
 	cmd.AddCommand(skill.NewCmdSkill(f))
 	cmd.AddCommand(version.NewCmdVersion(f))
 	cmd.AddCommand(upgrade.NewCmdUpgrade(f, nil))
+	helpTopicSuggestions(cmd)
 	return cmd
 }
 
@@ -101,6 +107,9 @@ func Execute(f *cmdutil.Factory, args []string) clierr.ExitCode {
 	// Runs once the command and its flags are parsed, so help and usage
 	// errors never check, and --json is known.
 	cmd.PersistentPreRun = func(c *cobra.Command, _ []string) {
+		if !c.HasParent() {
+			return // bare ytrack: help only
+		}
 		refreshSkills(c)
 		notice.start(c)
 	}
@@ -109,12 +118,40 @@ func Execute(f *cmdutil.Factory, args []string) clierr.ExitCode {
 	if err == nil {
 		return clierr.ExitOK
 	}
-	// Cobra reports these as plain errors; they are usage errors.
-	if msg := err.Error(); strings.HasPrefix(msg, "unknown command") || strings.HasPrefix(msg, "unknown shorthand flag") || strings.HasPrefix(msg, "unknown flag") {
-		err = clierr.FlagErrorWrap(err)
+	if u, ok := errors.AsType[*clierr.Usage](err); ok && ran != nil {
+		if u.Help == "" {
+			u.Help = ran.CommandPath()
+		}
+		if len(u.Suggest) == 0 && u.Hint == "" {
+			u.Hint = numberHint(ran, args)
+		}
 	}
-	printError(f, ran, err, args)
+	printError(f, err)
 	return clierr.Code(err)
+}
+
+// helpTopicSuggestions keeps cobra's answer to `ytrack help <unknown>`
+// (cobra finds it through the root's unknown-command error, which the root's
+// own Args replace) and adds the commands it was probably after.
+func helpTopicSuggestions(root *cobra.Command) {
+	root.InitDefaultHelpCmd()
+	hc, _, err := root.Find([]string{"help"})
+	if err != nil || hc == root {
+		return
+	}
+	run := hc.Run
+	hc.Run = func(c *cobra.Command, args []string) {
+		target, rest, err := root.Find(args)
+		if err != nil || target != root || len(rest) == 0 {
+			run(c, args)
+			return
+		}
+		c.Printf("Unknown help topic %#q\n", args)
+		if s := cmdutil.SuggestCommands(root, rest); len(s) > 0 {
+			c.Println((&clierr.Usage{Suggest: s}).Guidance())
+		}
+		cobra.CheckErr(root.Usage())
+	}
 }
 
 // colorOff reports whether args turn color off: --no-color, or --json, whose
@@ -131,7 +168,7 @@ func colorOff(args []string) bool {
 	return false
 }
 
-func printError(f *cmdutil.Factory, cmd *cobra.Command, err error, args []string) {
+func printError(f *cmdutil.Factory, err error) {
 	w := f.IOStreams.ErrOut
 	cs := f.IOStreams.ErrColorScheme()
 	switch {
@@ -142,26 +179,19 @@ func printError(f *cmdutil.Factory, cmd *cobra.Command, err error, args []string
 		return
 	}
 	fmt.Fprintln(w, cs.Error("ytrack: "+output.SanitizeText(err.Error())))
-	if _, ok := errors.AsType[*clierr.FlagError](err); ok && cmd != nil {
-		if hint := flagHint(cmd, err, args); hint != "" {
-			fmt.Fprintln(w, output.SanitizeText(hint))
+	if u, ok := errors.AsType[*clierr.Usage](err); ok && u.Help != "" {
+		if g := u.Guidance(); g != "" {
+			fmt.Fprintln(w, output.SanitizeText(g))
 		}
-		fmt.Fprintf(w, "Run '%s' for usage.\n", cs.Bold(cmd.CommandPath()+" --help"))
+		fmt.Fprintf(w, "Run '%s' for usage.\n", cs.Bold(u.Help+" --help"))
 	}
 }
 
-// flagHint names the flag a usage error was probably after (weak models guess
-// flags; the skill bench saw `--comments 12` and `--limit 12` for
-// `--comments-limit`), or "" when nothing is close.
-func flagHint(cmd *cobra.Command, err error, args []string) string {
-	if name, ok := strings.CutPrefix(err.Error(), "unknown flag: --"); ok {
-		if near := nearFlags(cmd, name); len(near) > 0 {
-			return "did you mean --" + strings.Join(near, " or --") + "?"
-		}
-		return ""
-	}
-	// A number given to a flag that takes no value: `--comments 12` (12
-	// became a stray argument) or `--comments=12` (not a bool).
+// numberHint explains a number given to a flag that takes no value:
+// `--comments 12` (12 became a stray argument) or `--comments=12` (not a
+// bool), naming the number flag of the same idea (weak models guess flags; the
+// skill bench saw `--comments 12` for `--comments-limit`), or "".
+func numberHint(cmd *cobra.Command, args []string) string {
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--" {
 			break // the rest are arguments
@@ -197,55 +227,7 @@ func flagHint(cmd *cobra.Command, err error, args []string) string {
 	return ""
 }
 
-// nearFlags returns up to three of cmd's flags that start with name (two
-// letters or more), contain it or are contained in it (three or more), or
-// are a few edits from it (one edit per three letters, at most two), so a
-// one-letter guess matches nothing.
-func nearFlags(cmd *cobra.Command, name string) []string {
-	var near []string
-	cmd.Flags().VisitAll(func(fl *pflag.Flag) {
-		if fl.Hidden || len(near) == 3 {
-			return
-		}
-		n := fl.Name
-		edits := min(len(name), len(n)) / 3
-		if (len(name) >= 2 && strings.HasPrefix(n, name)) ||
-			(len(name) >= 3 && strings.Contains(n, name)) ||
-			(len(n) >= 3 && strings.Contains(name, n)) ||
-			(edits > 0 && editDistance(n, name) <= min(edits, 2)) {
-			near = append(near, n)
-		}
-	})
-	return near
-}
-
 func isNumber(s string) bool {
 	_, err := strconv.Atoi(s)
 	return err == nil
-}
-
-// editDistance is the optimal string alignment distance between a and b:
-// Levenshtein, plus a swap of two adjacent letters as one edit (--hots).
-func editDistance(a, b string) int {
-	d := make([][]int, len(a)+1)
-	for i := range d {
-		d[i] = make([]int, len(b)+1)
-		d[i][0] = i
-	}
-	for j := range d[0] {
-		d[0][j] = j
-	}
-	for i := 1; i <= len(a); i++ {
-		for j := 1; j <= len(b); j++ {
-			cost := 1
-			if a[i-1] == b[j-1] {
-				cost = 0
-			}
-			d[i][j] = min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+cost)
-			if i > 1 && j > 1 && a[i-1] == b[j-2] && a[i-2] == b[j-1] {
-				d[i][j] = min(d[i][j], d[i-2][j-2]+1)
-			}
-		}
-	}
-	return d[len(a)][len(b)]
 }

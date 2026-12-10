@@ -85,7 +85,7 @@ func AddJSONFlags(cmd *cobra.Command, target **output.Exporter, fields []string,
 		if c == cmd && err.Error() == "flag needs an argument: --json" {
 			return clierr.FlagErrorf("specify one or more comma-separated fields for `--json`:\n  %s", strings.Join(sorted, "\n  "))
 		}
-		return clierr.FlagErrorWrap(err)
+		return FlagError(c, err)
 	})
 
 	if cmd.Annotations == nil {
