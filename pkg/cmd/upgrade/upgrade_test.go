@@ -457,3 +457,40 @@ func TestUpgradeAuto(t *testing.T) {
 		}
 	})
 }
+
+func TestUpgradeRefresh(t *testing.T) {
+	now := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
+
+	t.Run("given an attempt recorded just now, it asks anyway, caches the latest release and changes no binary", func(t *testing.T) {
+		fx := newFixture(t, "bin/ytrack", &upgradetest.Release{Version: "1.1.0", PublishedAt: now.Add(-48 * time.Hour)})
+		fx.fixedNow(now)
+		update.RecordAttempt(statePath(), now)
+		if err := fx.run(t, "--refresh"); err != nil {
+			t.Fatalf("%v; stderr: %s", err, fx.env.Stderr)
+		}
+		s := update.ReadState(statePath())
+		if s.LatestVersion != "1.1.0" || !s.CheckedAt.Equal(now) {
+			t.Errorf("state = %+v, want 1.1.0 cached", s)
+		}
+		if got := len(fx.srv.Requests()); got != 1 {
+			t.Errorf("requests = %d, want 1", got)
+		}
+		if fx.binary(t) != oldBinary || len(fx.runs) != 0 {
+			t.Errorf("binary = %q, runs = %q; want both untouched", fx.binary(t), fx.runs)
+		}
+	})
+
+	t.Run("given a failing server, it exits non-zero and keeps the cached release and the attempt", func(t *testing.T) {
+		fx := newFixture(t, "bin/ytrack") // no releases: latest is 404
+		fx.fixedNow(now)
+		if err := update.WriteState(statePath(), update.State{CheckedAt: now, LatestVersion: "1.0.5"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := fx.run(t, "--refresh"); err == nil {
+			t.Fatal("want an error")
+		}
+		if s := update.ReadState(statePath()); s.LatestVersion != "1.0.5" || !s.CheckedAt.Equal(now) {
+			t.Errorf("state = %+v, want the cached 1.0.5 checked now", s)
+		}
+	})
+}
