@@ -20,20 +20,22 @@ func TestFindLinkEnd(t *testing.T) {
 		"relates to":         {"173-0", adapter.LinkBoth},
 		"relates":            {"173-0", adapter.LinkBoth},
 	} {
-		end, ok := adapter.FindLinkEnd(types, phrase)
+		m, ok := adapter.FindLinkEnd(types, phrase)
+		end := m.End
 		if !ok || end.LinkID != want.linkID || end.Direction != want.direction {
 			t.Errorf("given %q, it found %+v (ok %v), want %v", phrase, end, ok, want)
 		}
 	}
 	for _, phrase := range []string{"Depend", "Subtask", "blocks", ""} {
-		if end, ok := adapter.FindLinkEnd(types, phrase); ok {
+		if m, ok := adapter.FindLinkEnd(types, phrase); ok {
+			end := m.End
 			t.Errorf("given %q, it found %+v, want no match", phrase, end)
 		}
 	}
 	t.Run("given a phrase two types share, it matches neither", func(t *testing.T) {
 		dup := slices.Concat(types, []adapter.LinkType{{ID: "173-9", Name: "Needs", SourceToTarget: "is needed by", TargetToSource: "depends on", Directed: true}})
-		if end, ok := adapter.FindLinkEnd(dup, "depends on"); ok {
-			t.Errorf("found %+v", end)
+		if m, ok := adapter.FindLinkEnd(dup, "depends on"); ok || len(m.Ambiguous) != 0 {
+			t.Errorf("found %+v", m)
 		}
 	})
 }

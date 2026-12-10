@@ -115,11 +115,22 @@ func SetStar(ctx context.Context, c *transport.Client, issueID string, on bool) 
 	return c.SendJSON(ctx, http.MethodPost, "/api/issues/"+url.PathEscape(issueID)+"?fields=id", body, nil)
 }
 
+// SetVote votes for an issue as the current user (on) or removes the vote
+// by writing its voters' hasVote. Unlike the vote command, it does not
+// depend on the instance's language. YouTrack answers 400 to a vote on an
+// issue the user reported.
+func SetVote(ctx context.Context, c *transport.Client, issueID string, on bool) error {
+	body := map[string]any{"voters": map[string]bool{"hasVote": on}}
+	return c.SendJSON(ctx, http.MethodPost, "/api/issues/"+url.PathEscape(issueID)+"?fields=id", body, nil)
+}
+
 // IssueVotes is an issue's vote count and whether the current user voted.
 type IssueVotes struct {
 	IssueIDReadable string
 	Votes           int
 	HasVote         bool
+	// Reporter is the login of the issue's reporter, who cannot vote for it.
+	Reporter string
 }
 
 // GetVotes returns an issue's votes.
@@ -130,11 +141,17 @@ func GetVotes(ctx context.Context, c *transport.Client, issueID string) (IssueVo
 		Voters     *struct {
 			HasVote bool `json:"hasVote"`
 		} `json:"voters"`
+		Reporter *struct {
+			Login string `json:"login"`
+		} `json:"reporter"`
 	}
-	if err := c.GetJSON(ctx, "/api/issues/"+url.PathEscape(issueID)+"?fields=idReadable,votes,voters(hasVote)", &w); err != nil {
+	if err := c.GetJSON(ctx, "/api/issues/"+url.PathEscape(issueID)+"?fields=idReadable,votes,voters(hasVote),reporter(login)", &w); err != nil {
 		return IssueVotes{}, err
 	}
 	v := IssueVotes{IssueIDReadable: w.IDReadable, Votes: w.Votes}
+	if w.Reporter != nil {
+		v.Reporter = w.Reporter.Login
+	}
 	if w.Voters != nil {
 		v.HasVote = w.Voters.HasVote
 	}

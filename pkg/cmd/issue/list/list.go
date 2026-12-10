@@ -100,13 +100,15 @@ func NewCmdList(f *cmdutil.Factory) *cobra.Command {
 		Short:   "List issues",
 		Long: `List issues that match a YouTrack search query.
 
---query takes YouTrack's own search syntax and is sent unchanged. --project,
+--query takes YouTrack's own search syntax and is sent as written, except
+for the keyword "for:", which ytrack sends as "Assignee:" (the same search
+on an English instance; "for" is translated on others) with a note on
+stderr. --project,
 --assignee, --state and --sort add the matching query terms to it:
 --project APP adds "project: APP", --assignee jdoe adds "Assignee: jdoe"
 (--assignee me sends your own login), --state 'In Progress' adds
 "State: {In Progress}" and --sort 'updated desc' adds "sort by: updated desc".
-These terms use field names, not keywords such as "for", which YouTrack
-translates into the instance's language, so they work on every locale.
+These terms use field names, which work in every instance language.
 
 Unless you pass --query or --state, only unresolved issues are listed
 ("#Unresolved" is added to the query); --all lists resolved ones too.
@@ -151,7 +153,7 @@ JSON fields:
 		},
 	}
 	fl := cmd.Flags()
-	fl.StringVarP(&opts.query, "query", "q", "", "YouTrack search `query`, sent as is")
+	fl.StringVarP(&opts.query, "query", "q", "", "YouTrack search `query` (\"for:\" is sent as \"Assignee:\")")
 	fl.StringVarP(&opts.project, "project", "p", "", "Only issues in this `project` (short name or name)")
 	_ = cmd.RegisterFlagCompletionFunc("project", shared.CompleteProjects(f))
 	fl.StringVarP(&opts.assignee, "assignee", "a", "", "Only issues assigned to this `login` (\"me\" for yourself)")
@@ -185,6 +187,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		}
 		opts.assignee = login
 	}
+	opts.query = shared.SearchQuery(f.IOStreams.ErrOut, opts.query)
 	query, err := buildQuery(opts)
 	if err != nil {
 		return err
