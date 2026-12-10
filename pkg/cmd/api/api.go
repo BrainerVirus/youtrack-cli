@@ -4,6 +4,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -185,12 +186,12 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 
 	format := output.Format{JQ: opts.jq, Template: opts.template}
 
-	send := func(query string) (*http.Response, error) {
+	send := func(ctx context.Context, query string) (*http.Response, error) {
 		u := client.URL(path)
 		if query != "" {
 			u += "?" + query
 		}
-		req, err := http.NewRequestWithContext(cmd.Context(), opts.method, u, body)
+		req, err := http.NewRequestWithContext(ctx, opts.method, u, body)
 		if err != nil {
 			return nil, err
 		}
@@ -212,7 +213,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	}
 
 	if !opts.paginate {
-		resp, err := send(rawQuery)
+		resp, err := send(cmd.Context(), rawQuery)
 		if err != nil {
 			return err
 		}
@@ -235,7 +236,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		return output.Copy(ios, resp.Body)
 	}
 
-	items, err := paginate(rawQuery, send)
+	items, err := paginate(cmd.Context(), client, rawQuery, send)
 	if err != nil {
 		return err
 	}
@@ -300,7 +301,7 @@ func onlyTypeAndID(body []byte) bool {
 // paginate requests pages with $skip/$top and returns all items (see
 // transport.Paginate). $skip and $top already in the path set the start and
 // page size.
-func paginate(rawQuery string, send func(string) (*http.Response, error)) ([]json.RawMessage, error) {
+func paginate(ctx context.Context, client *transport.Client, rawQuery string, send func(context.Context, string) (*http.Response, error)) ([]json.RawMessage, error) {
 	skip, top := 0, DefaultPageSize
 	rest := make([]string, 0)
 	for part := range strings.SplitSeq(rawQuery, "&") {
@@ -328,12 +329,12 @@ func paginate(rawQuery string, send func(string) (*http.Response, error)) ([]jso
 	}
 	base := strings.Join(rest, "&")
 
-	return transport.Paginate(skip, top, 0, func(skip, top int) ([]json.RawMessage, error) {
+	return transport.Paginate(ctx, client, skip, top, 0, func(ctx context.Context, skip, top int) ([]json.RawMessage, error) {
 		q := fmt.Sprintf("$skip=%d&$top=%d", skip, top)
 		if base != "" {
 			q = base + "&" + q
 		}
-		resp, err := send(q)
+		resp, err := send(ctx, q)
 		if err != nil {
 			return nil, err
 		}

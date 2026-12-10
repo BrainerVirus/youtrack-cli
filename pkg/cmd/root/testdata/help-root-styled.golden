@@ -4,6 +4,7 @@ An unofficial command-line interface for JetBrains YouTrack.
   <accent>YTRACK_HOST</>         YouTrack service URL or host to use instead of the default host
   <accent>YTRACK_TOKEN</>        token to use instead of stored credentials (applies to the active host)
   <accent>YTRACK_DEBUG</>        set to 1 to log HTTP requests to stderr (credentials redacted)
+  <accent>YTRACK_TIMEOUT</>      time limit for each HTTP request, e.g. 30s or 2m (default 60s)
   <accent>YTRACK_CONFIG_DIR</>   configuration directory (default ~/.config/ytrack)
   <accent>YTRACK_CACHE_DIR</>    cache directory (default ~/.cache/ytrack)
   <accent>YTRACK_BROWSER</>      command used to open URLs (then the browser config key, BROWSER)

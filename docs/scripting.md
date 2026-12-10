@@ -73,7 +73,7 @@ stay errors, never aliases, so a script keeps the real command.
 | --- | --- |
 | 0 | success |
 | 1 | failure, including usage errors |
-| 2 | cancelled (a declined or interrupted prompt) |
+| 2 | cancelled: a declined or interrupted prompt, or Ctrl-C (SIGINT) or SIGTERM during a command |
 | 4 | authentication required: no host, no token, or a rejected token |
 
 ## Environment
@@ -83,6 +83,7 @@ stay errors, never aliases, so a script keeps the real command.
 | `YTRACK_HOST` | host or service URL to use (see [auth.md](auth.md#which-host-a-command-uses)) |
 | `YTRACK_TOKEN` | token to use instead of the stored one; never saved |
 | `YTRACK_DEBUG=1` | log HTTP requests to stderr with credentials redacted (same as `--debug`) |
+| `YTRACK_TIMEOUT` | time limit for each HTTP request, a Go duration such as `30s` or `2m` (default `60s`); see [Timeouts and retries](#timeouts-and-retries) |
 | `YTRACK_CONFIG_DIR` | configuration directory |
 | `YTRACK_CACHE_DIR` | cache directory (the project cache) |
 | `YTRACK_BROWSER` | command that opens URLs (then `browser` in `config.yml`, `BROWSER`, the system's) |
@@ -93,6 +94,29 @@ stay errors, never aliases, so a script keeps the real command.
 
 In CI (`CI`, `BUILD_NUMBER` or `RUN_ID` set) ytrack never checks for or
 installs releases.
+
+## Timeouts and retries
+
+- **Each request** gets `YTRACK_TIMEOUT` (default `60s`) to finish, response
+  headers and body included; a request that times out is not retried. An
+  invalid or non-positive value is ignored with a warning. `issue download`
+  uses it as the longest pause in a transfer, not as a limit on the whole
+  file.
+- **A paginated walk** (`issue list`, `api --paginate` and other lists that
+  fetch page by page) stops after 10 times `YTRACK_TIMEOUT` (10 minutes by
+  default), however quick each page is, and exits 1. Raise `YTRACK_TIMEOUT`
+  for a very large export.
+- **Reads are retried, writes never.** A `GET` or `HEAD` that fails before
+  any response (a refused or reset connection) or is answered 429, 502, 503
+  or 504 is sent again, up to 3 attempts in all. ytrack waits as long as the
+  server's `Retry-After` header asks (seconds or a date), or about 0.5 s then
+  1 s otherwise. When `Retry-After` asks for more than 30 s, or the wait would
+  pass the walk's deadline, ytrack stops and reports the answer it got. A
+  `POST`, `PUT` or `DELETE` (creating a work item, a comment, a command) is
+  sent once, so a lost answer can never duplicate it. The error names the last
+  status (`HTTP 503`), and `--debug` logs each retry.
+- **Ctrl-C** (or SIGTERM) cancels the request in flight; ytrack prints
+  `cancelled` and exits 2. A second Ctrl-C ends it at once.
 
 ## Files
 

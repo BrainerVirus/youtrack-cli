@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The agent skill registry now adopts unrecorded ytrack skill copies on every run, not only the first, so a copy installed later (for example by `npx skills add`) is kept up to date; an older ytrack never lowers the synced version unless forced, and saves take the registry lock.
+- Reads (`GET`, `HEAD`) are retried up to 3 attempts on 429, 502, 503, 504 or a connection failure before any response, honoring `Retry-After` up to 30 s, with a jittered backoff otherwise; `--debug` logs each retry. Writes are never retried.
+- Ctrl-C or SIGTERM cancels any command's requests in flight, prints `cancelled` and exits 2 (it was only handled by `issue download`); a second Ctrl-C ends ytrack at once.
 
 ### Fixed
 
@@ -21,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A multi-value `--field` value can contain a comma (`--field "Sprint=Nov 30 – Dec 13, 2026"`): pieces that together name one of the field's values stay one value, and `\,` escapes a comma for fields whose values ytrack can't list (#85).
 - An unknown command names the real one: `ytrack comments list` -> `did you mean 'ytrack issue comment list'?`, `ytrack time` -> `ytrack work-item`, `ytrack log` -> `ytrack work-item add`, `ytrack project list` -> the `ytrack api /admin/projects` call, and typos (`issu list`) the command they are close to, also on `ytrack help <topic>`. Usage errors are one typed error (`clierr.Usage`) carrying the suggestions, so a flag typo still says `did you mean --limit?`; cobra's multi-line `Did you mean this?` block becomes the same one-line form. Found in agent transcripts: agents guessed these verb layouts.
 - The daily release check no longer slows commands down when GitHub is reachable but does not answer: every command used to wait 300 ms for it and try again on the next run. A check still running a few milliseconds after the command is now recorded as the day's check and finished by a detached `ytrack upgrade --refresh`, so the next run reads the result and no run asks again that day.
+- `YTRACK_TIMEOUT` (a Go duration such as `30s` or `2m`, default `60s`) sets the time limit for each HTTP request, including the wait for response headers; a paginated walk stops after 10 times that ([docs/scripting.md](docs/scripting.md#timeouts-and-retries)).
 
 ## [0.8.0] - 2026-11-25
 

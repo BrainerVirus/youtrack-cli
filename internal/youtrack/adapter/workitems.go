@@ -71,7 +71,7 @@ func workItemsPath(issueID string) string {
 
 // ListWorkItems returns all of an issue's work items, in YouTrack's order.
 func ListWorkItems(ctx context.Context, c *transport.Client, issueID string) ([]WorkItem, error) {
-	wire, err := transport.Paginate(0, PageSize, 0, func(skip, top int) ([]wireWorkItem, error) {
+	wire, err := transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]wireWorkItem, error) {
 		var page []wireWorkItem
 		err := c.GetJSON(ctx, fmt.Sprintf("%s?fields=%s&$skip=%d&$top=%d", workItemsPath(issueID), workItemFields, skip, top), &page)
 		return page, err

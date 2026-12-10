@@ -1,6 +1,7 @@
 package transport
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -15,7 +16,7 @@ type collection struct {
 	calls  []string
 }
 
-func (c *collection) fetch(skip, top int) ([]int, error) {
+func (c *collection) fetch(_ context.Context, skip, top int) ([]int, error) {
 	c.calls = append(c.calls, fmt.Sprintf("%d/%d", skip, top))
 	if c.maxTop > 0 {
 		top = min(top, c.maxTop)
@@ -53,7 +54,7 @@ func TestPaginate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run("given "+tt.name+", it fetches "+fmt.Sprint(tt.wantCalls), func(t *testing.T) {
 			c := &collection{items: seq(tt.size), maxTop: tt.maxTop}
-			got, err := Paginate(tt.skip, tt.pageSize, tt.limit, c.fetch)
+			got, err := Paginate(t.Context(), nil, tt.skip, tt.pageSize, tt.limit, c.fetch)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -68,7 +69,7 @@ func TestPaginate(t *testing.T) {
 
 	t.Run("given an empty first page, it returns an empty, non-nil slice", func(t *testing.T) {
 		c := &collection{}
-		got, err := Paginate(0, 10, 0, c.fetch)
+		got, err := Paginate(t.Context(), nil, 0, 10, 0, c.fetch)
 		if err != nil || got == nil || len(got) != 0 {
 			t.Errorf("got %#v, %v", got, err)
 		}
@@ -80,7 +81,7 @@ func TestPaginate(t *testing.T) {
 	t.Run("given a fetch error, it stops and returns it", func(t *testing.T) {
 		boom := errors.New("boom")
 		calls := 0
-		_, err := Paginate(0, 10, 0, func(_, _ int) ([]int, error) {
+		_, err := Paginate(t.Context(), nil, 0, 10, 0, func(_ context.Context, _, _ int) ([]int, error) {
 			calls++
 			if calls == 2 {
 				return nil, boom
