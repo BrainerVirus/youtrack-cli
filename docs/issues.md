@@ -326,8 +326,10 @@ them change in one request. Issue URLs in one call must share a host.
   (`ytrack issue command APP-123 'State Fi' --assist`); with `--json` they
   are in `suggestions`.
 - `--comment` adds a comment with the change; `--silent` skips notifications
-  and needs the *Apply Commands Silently* permission (on a 403, retry
-  without it).
+  and needs the *Apply Commands Silently* permission. Without it YouTrack
+  answers 403 and changes nothing; the error prints the same command without
+  `--silent` to run (watchers are then notified), or ask a project admin for
+  the permission.
 - When YouTrack rejects the command (HTTP 400), the error says nothing was
   changed and prints the `--dry-run` line that shows how each part parses.
   When the command starts with a near miss of one of the issue's fields
