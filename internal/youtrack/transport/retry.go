@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -61,15 +62,20 @@ func transientError(err error) bool {
 	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
-// retryAfter parses a Retry-After header: delay-seconds or an HTTP date.
+// retryAfter parses a Retry-After header: delay-seconds or an HTTP date. A
+// delay too large for a Duration is the longest Duration; a date in the past
+// is no wait. Anything else, a sign included, is not a Retry-After.
 func retryAfter(h string, now time.Time) (time.Duration, bool) {
 	h = strings.TrimSpace(h)
 	if h == "" {
 		return 0, false
 	}
-	if s, err := strconv.Atoi(h); err == nil {
-		if s < 0 {
-			return 0, false
+	if strings.Trim(h, "0123456789") == "" { // delay-seconds: 1*DIGIT
+		s, err := strconv.ParseUint(h, 10, 64)
+		if err != nil || s > uint64(math.MaxInt64/time.Second) {
+			// Too many seconds for a Duration: longer than any cap, never
+			// multiplied, so it cannot wrap round to a short wait.
+			return math.MaxInt64, true
 		}
 		return time.Duration(s) * time.Second, true
 	}
@@ -77,7 +83,7 @@ func retryAfter(h string, now time.Time) (time.Duration, bool) {
 	if err != nil {
 		return 0, false
 	}
-	return max(t.Sub(now), 0), true
+	return max(t.Sub(now), 0), true // Sub saturates for far dates
 }
 
 // backoff is the wait before retry n (1 for the first): retryBase doubled
@@ -135,20 +141,22 @@ func (c *Client) retryWait(ctx context.Context, attempt int, resp *http.Response
 // A GET or HEAD is sent up to MaxAttempts times while it fails before a
 // response or YouTrack answers 429, 502, 503 or 504, waiting Retry-After
 // (up to MaxRetryAfter) or a jittered exponential backoff in between. The
-// last attempt's response or error is returned.
+// last attempt's response or error is returned; an error from the client's
+// own timeout is a *TimeoutError.
 func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	if !retryable(req) {
-		return c.http.Do(req)
+		resp, err := c.http.Do(req)
+		return resp, c.asTimeout(req, err)
 	}
 	ctx := req.Context()
 	for attempt := 1; ; attempt++ {
 		resp, err := c.http.Do(req)
 		if attempt == MaxAttempts {
-			return resp, err
+			return resp, c.asTimeout(req, err)
 		}
 		wait, why, ok := c.retryWait(ctx, attempt, resp, err)
 		if !ok {
-			return resp, err
+			return resp, c.asTimeout(req, err)
 		}
 		if resp != nil {
 			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))

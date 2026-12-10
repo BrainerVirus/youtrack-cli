@@ -136,7 +136,7 @@ func (c *Client) GetJSON(ctx context.Context, path string, v any) error {
 		return err
 	}
 	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
-		return fmt.Errorf("decoding %s response: %w", path, err)
+		return fmt.Errorf("decoding %s response: %w", path, c.asTimeout(req, err))
 	}
 	return nil
 }
@@ -341,7 +341,7 @@ func (c *Client) do(req *http.Request, path string, v any) error {
 		return nil
 	}
 	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
-		return fmt.Errorf("decoding %s response: %w", path, err)
+		return fmt.Errorf("decoding %s response: %w", path, c.asTimeout(req, err))
 	}
 	return nil
 }
