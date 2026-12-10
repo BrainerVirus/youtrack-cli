@@ -260,7 +260,7 @@ var periodPattern = regexp.MustCompile(`^(?i)(\d+\s*[wdhm]\s*)+$`)
 
 // Encode turns raw, the text after "Name=", into a Write. An empty raw clears
 // the field. Multi-value fields take a comma-separated list, which replaces
-// the field's values.
+// the field's values (see splitList for values that contain a comma).
 //
 // Period fields are set with a YouTrack command ("Estimation 1w2d"), so the
 // instance's own work schedule turns days and weeks into minutes; every
@@ -295,7 +295,7 @@ func (d Definition) Encode(raw string, opts EncodeOptions) (Write, error) {
 	}
 	parts := []string{raw}
 	if d.Multi {
-		parts = splitList(raw)
+		parts = d.splitList(raw)
 	}
 	values := make([]any, 0, len(parts))
 	for _, p := range parts {
@@ -316,14 +316,48 @@ func (d Definition) Encode(raw string, opts EncodeOptions) (Write, error) {
 	return w, nil
 }
 
-func splitList(s string) []string {
-	var out []string
-	for p := range strings.SplitSeq(s, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
+// splitList splits a multi-value list on commas. `\,` is a comma inside a
+// value, and adjacent pieces that together name one of the field's values
+// (a version such as "Nov 30 – Dec 13, 2026") stay one value, the longest
+// such run first.
+func (d Definition) splitList(s string) []string {
+	var segs []string
+	var cur strings.Builder
+	for i := 0; i < len(s); i++ {
+		switch {
+		case s[i] == '\\' && i+1 < len(s) && s[i+1] == ',':
+			cur.WriteByte(',')
+			i++
+		case s[i] == ',':
+			segs = append(segs, cur.String())
+			cur.Reset()
+		default:
+			cur.WriteByte(s[i])
 		}
 	}
+	segs = append(segs, cur.String())
+	var out []string
+	for i := 0; i < len(segs); {
+		n := 1
+		for j := len(segs); j > i+1; j-- {
+			if d.names(strings.TrimSpace(strings.Join(segs[i:j], ","))) {
+				n = j - i
+				break
+			}
+		}
+		if p := strings.TrimSpace(strings.Join(segs[i:i+n], ",")); p != "" {
+			out = append(out, p)
+		}
+		i += n
+	}
 	return out
+}
+
+// names reports whether v names one of the field's bundle values or groups,
+// ignoring case.
+func (d Definition) names(v string) bool {
+	match := func(name string) bool { return strings.EqualFold(name, v) }
+	return slices.ContainsFunc(d.Values, match) || slices.ContainsFunc(d.Groups, match)
 }
 
 func (d Definition) encodeOne(v string, opts EncodeOptions) (any, error) {

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - An issue key not found on the host the folder rule or the default host picked, while a logged-in host tied to other folders by `auth paths` may own it, now ends with how to pick another host (`--host <host>` or `ytrack auth paths add '<dir>/**' --host <host>`) instead of only naming the host it tried; the fenced host is still never probed or named.
+- A multi-value `--field` value can contain a comma (`--field "Sprint=Nov 30 – Dec 13, 2026"`): pieces that together name one of the field's values stay one value, and `\,` escapes a comma for fields whose values ytrack can't list (#85).
 
 ## [0.8.0] - 2026-11-25
 
