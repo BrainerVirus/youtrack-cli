@@ -496,7 +496,10 @@ func bundleMembers(def map[string]any, list, key string) []string {
 }
 
 // command parses a YouTrack command for the issues in the body: "for
-// <login|me>", "tag <name>" and "<Field> <value>" for the project's fields.
+// <login|me>", "in <project>" or "Project <project>", "tag <name>" and
+// "<Field> <value>" for the project's fields. With Localized, "for" and "in"
+// are unknown, as on a non-English instance, and a field's localizedName
+// names it too.
 // It applies the command unless preview is set; a command with an
 // unparseable part is a 400, as in YouTrack.
 func (yt *FakeYouTrack) command(w http.ResponseWriter, r *http.Request, preview bool) {
@@ -600,12 +603,21 @@ func (yt *FakeYouTrack) parseCommand(query string, defs []map[string]any) []comm
 		names = append(names, d["field"].(map[string]any)["name"].(string))
 	}
 	// keywordAt returns the field name or keyword starting at word i.
+	keywords := []string{"tag", "vote", "unvote", "star", "unstar", "Project"}
+	if !yt.Localized {
+		keywords = append(keywords, "for", "in")
+	}
 	keywordAt := func(i int) string {
 		best := ""
-		for _, n := range append([]string{"for", "tag", "vote", "unvote", "star", "unstar"}, names...) {
+		for _, n := range append(keywords, names...) {
 			nw := strings.Fields(n)
 			if i+len(nw) <= len(words) && strings.EqualFold(strings.Join(words[i:i+len(nw)], " "), n) && len(n) > len(best) {
 				best = n
+			}
+		}
+		for _, d := range defs {
+			if l, _ := d["field"].(map[string]any)["localizedName"].(string); yt.Localized && l != "" && strings.EqualFold(words[i], l) && best == "" {
+				best = d["field"].(map[string]any)["name"].(string)
 			}
 		}
 		return best
@@ -669,6 +681,15 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 		return commandPart{description: "Assignee: " + login, html: boldHTML("Set Assignee", login), apply: func(is map[string]any) {
 			setField(is, "Assignee", map[string]any{"$type": "SingleUserIssueCustomField", "name": "Assignee", "value": map[string]any{"$type": "User", "login": login, "fullName": login}})
 		}}
+	case "Project", "in":
+		for _, p := range yt.Projects {
+			if strings.EqualFold(fmt.Sprint(p["shortName"]), value) {
+				return commandPart{description: "Move to project " + value, html: boldHTML("Move to project", value), apply: func(is map[string]any) {
+					is["project"] = map[string]any{"$type": "Project", "id": p["id"], "shortName": p["shortName"], "name": p["name"]}
+				}}
+			}
+		}
+		return bad("Unknown project: " + value)
 	case "tag":
 		for _, t := range yt.Tags {
 			if strings.EqualFold(fmt.Sprint(t["name"]), value) {
@@ -682,6 +703,18 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 	}
 	def := findDef(defs, kw)
 	ft := def["field"].(map[string]any)["fieldType"].(map[string]any)["id"].(string)
+	if ft == "user[1]" {
+		login := value
+		if login == "me" {
+			login = yt.Login
+		}
+		if !slices.Contains(bundleMembers(def, "aggregatedUsers", "login"), login) {
+			return bad(kw + ": unknown user " + value)
+		}
+		return commandPart{description: kw + ": " + login, html: boldHTML("Set "+kw, login), apply: func(is map[string]any) {
+			setField(is, kw, map[string]any{"$type": def["issueType"], "name": kw, "value": map[string]any{"$type": "User", "login": login, "fullName": login}})
+		}}
+	}
 	if ft == "period" {
 		if !periodValue.MatchString(value) {
 			return bad(kw + ": invalid period " + value)

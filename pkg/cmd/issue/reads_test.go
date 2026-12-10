@@ -226,6 +226,19 @@ func TestIssueCount(t *testing.T) {
 		}
 	})
 
+	t.Run("given for: on a non-English instance, it counts Assignee: and reports the query sent", func(t *testing.T) {
+		env, yt := withHistory(t)
+		yt.Localized = true
+		mustRun(t, env, "issue", "count", "for: me", "--json", "query,count")
+		got := decodeJSON[map[string]any](t, env.Stdout.Bytes())
+		if !reflect.DeepEqual(got, map[string]any{"query": "Assignee: me", "count": float64(1)}) {
+			t.Errorf("got %v", got)
+		}
+		if !strings.Contains(env.Stderr.String(), `note: searching "Assignee:" for "for:"`) {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+	})
+
 	t.Run("given --json, it prints the query and the count", func(t *testing.T) {
 		env, _ := withHistory(t)
 		mustRun(t, env, "issue", "count", "--json", "query,count")

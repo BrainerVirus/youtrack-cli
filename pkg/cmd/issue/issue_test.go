@@ -86,7 +86,7 @@ func decodeJSON[T any](t *testing.T, b []byte) T {
 func TestIssueList(t *testing.T) {
 	t.Run("given a native query, it sends it URL-encoded and unchanged", func(t *testing.T) {
 		env, yt := loggedIn(t, "")
-		const q = "project: NSR for: me #Unresolved State: {In Progress} summary: a&b=c+d"
+		const q = "project: NSR Assignee: me #Unresolved State: {In Progress} summary: a&b=c+d"
 		mustRun(t, env, "issue", "list", "-q", q)
 
 		reqs := requests(yt, "GET", "/api/issues")
@@ -94,11 +94,34 @@ func TestIssueList(t *testing.T) {
 			t.Fatal("no request")
 		}
 		raw := reqs[0].RawQuery
-		if !strings.Contains(raw, "query=project%3A%20NSR%20for%3A%20me%20%23Unresolved%20State%3A%20%7BIn%20Progress%7D%20summary%3A%20a%26b%3Dc%2Bd&") {
+		if !strings.Contains(raw, "query=project%3A%20NSR%20Assignee%3A%20me%20%23Unresolved%20State%3A%20%7BIn%20Progress%7D%20summary%3A%20a%26b%3Dc%2Bd&") {
 			t.Errorf("query not encoded as expected: %s", raw)
 		}
 		if got := query(t, reqs[0]).Get("query"); got != q {
 			t.Errorf("server decoded query %q, want %q", got, q)
+		}
+	})
+
+	t.Run("given for: on a non-English instance, it searches Assignee: instead and says so", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		yt.Localized = true
+		mustRun(t, env, "issue", "list", "-q", "for: me State: {for sale}", "--json", "idReadable")
+		if got := query(t, yt.LastRequest(t)).Get("query"); got != "Assignee: me State: {for sale}" {
+			t.Errorf("query = %q", got)
+		}
+		if got, want := env.Stdout.String(), `[{"idReadable":"NSR-40"}]`+"\n"; got != want {
+			t.Errorf("stdout = %q, want %q", got, want)
+		}
+		if want := `note: searching "Assignee:" for "for:"`; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr lacks %q: %q", want, env.Stderr)
+		}
+	})
+
+	t.Run("given a query without the keyword, it prints no note", func(t *testing.T) {
+		env, _ := loggedIn(t, "")
+		mustRun(t, env, "issue", "list", "-q", "summary: {ready for review}")
+		if strings.Contains(env.Stderr.String(), "note:") {
+			t.Errorf("stderr = %q", env.Stderr)
 		}
 	})
 

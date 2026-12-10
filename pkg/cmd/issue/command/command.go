@@ -8,11 +8,13 @@ import (
 	"html"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/BrainerVirus/youtrack-cli/internal/clierr"
+	"github.com/BrainerVirus/youtrack-cli/internal/iostreams"
 	"github.com/BrainerVirus/youtrack-cli/internal/output"
 	"github.com/BrainerVirus/youtrack-cli/internal/youtrack/adapter"
 	"github.com/BrainerVirus/youtrack-cli/internal/youtrack/transport"
@@ -81,6 +83,12 @@ dialog in YouTrack does. The last argument is the command; every argument
 before it is an issue, and all of them change in one request. The command
 language is YouTrack's own; see
 https://www.jetbrains.com/help/youtrack/cloud/commands.html.
+
+YouTrack translates the keywords "for" and "in" into the instance's
+language. When it rejects a command with them, ytrack previews it again
+with the fields they stand for ("for jdoe" as "Assignee jdoe", "in APP" as
+"Project APP") and, when YouTrack understands every part, uses that, with
+a note on stderr. A command YouTrack understood is never changed.
 
 --dry-run asks YouTrack how it parses the command for these issues and prints
 each part without changing anything; it exits 1 when a part is not
@@ -183,11 +191,29 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		if res.Commands, res.Suggestions, err = adapter.AssistCommand(ctx, client, c); err != nil {
 			return shared.NotFound(err, idList, host)
 		}
+		if alt, _, ok := rewritten(ctx, client, c, res.Commands); ok {
+			if cmds, sugg, err := adapter.AssistCommand(ctx, client, alt); err == nil {
+				res.Command, res.Commands, res.Suggestions = alt.Query, cmds, sugg
+				noteRewrite(ios, "previewing", alt.Query, opts.query)
+			}
+		}
 	} else if opts.dryRun {
 		if res.Commands, err = adapter.PreviewCommand(ctx, client, c); err != nil {
 			return shared.NotFound(err, idList, host)
 		}
-	} else if res.Commands, err = adapter.ApplyCommand(ctx, client, c); err != nil {
+		if alt, parts, ok := rewritten(ctx, client, c, res.Commands); ok {
+			res.Command, res.Commands = alt.Query, parts
+			noteRewrite(ios, "previewing", alt.Query, opts.query)
+		}
+	} else if res.Commands, err = adapter.ApplyCommand(ctx, client, c); isBadRequest(err) {
+		if alt, _, ok := rewritten(ctx, client, c, nil); ok {
+			if res.Commands, err = adapter.ApplyCommand(ctx, client, alt); err == nil {
+				res.Command = alt.Query
+				noteRewrite(ios, "applying", alt.Query, opts.query)
+			}
+		}
+	}
+	if err != nil {
 		if apiErr, ok := errors.AsType[*transport.APIError](err); ok && opts.silent && apiErr.StatusCode == http.StatusForbidden {
 			return fmt.Errorf("%w\n`--silent` needs the Apply Commands Silently permission in the project; retry without --silent (the change then notifies watchers)", err)
 		}
@@ -218,7 +244,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 			fmt.Fprintf(ios.Out, "%s\t%s\n", t.Issue, t.URL)
 		}
 		if ios.IsStderrTTY() {
-			fmt.Fprintf(ios.ErrOut, "%s Applied %q to %s\n", ios.ErrColorScheme().SuccessIcon(), output.SanitizeCell(opts.query), idList)
+			fmt.Fprintf(ios.ErrOut, "%s Applied %q to %s\n", ios.ErrColorScheme().SuccessIcon(), output.SanitizeCell(res.Command), idList)
 		}
 	}
 	if opts.dryRun {
@@ -235,6 +261,44 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		}
 	}
 	return nil
+}
+
+// rewritten returns the command with the translated keywords "for" and
+// "in" written as the fields they stand for (shared.NormalizeCommand), when
+// YouTrack did not understand the command as written (parts has an error,
+// or is nil after an apply YouTrack rejected) and understands every part
+// of the rewritten one. YouTrack decides: a command it understood is never
+// changed, so a value that contains these words is safe.
+// It also returns YouTrack's preview of the rewritten command.
+func rewritten(ctx context.Context, client *transport.Client, c adapter.Command, parts []adapter.ParsedCommand) (adapter.Command, []adapter.ParsedCommand, bool) {
+	failed := func(p adapter.ParsedCommand) bool { return p.Error }
+	if parts != nil && !slices.ContainsFunc(parts, failed) {
+		return c, nil, false
+	}
+	q, changed := shared.NormalizeCommand(c.Query)
+	if !changed {
+		return c, nil, false
+	}
+	alt := c
+	alt.Query = q
+	check, err := adapter.PreviewCommand(ctx, client, alt)
+	if err != nil || len(check) == 0 || slices.ContainsFunc(check, failed) {
+		return c, nil, false
+	}
+	return alt, check, true
+}
+
+// isBadRequest reports whether err is YouTrack's 400, its answer to a
+// command it cannot parse.
+func isBadRequest(err error) bool {
+	apiErr, ok := errors.AsType[*transport.APIError](err)
+	return ok && apiErr.StatusCode == http.StatusBadRequest
+}
+
+// noteRewrite says on stderr that the command sent is not the one typed.
+func noteRewrite(ios *iostreams.IOStreams, verb, sent, typed string) {
+	fmt.Fprintf(ios.ErrOut, "note: %s %q for %q: YouTrack translates the keywords \"for\" and \"in\" into the instance's language, and understands the field names everywhere\n",
+		verb, output.SanitizeCell(sent), output.SanitizeCell(typed))
 }
 
 // fieldHint is shared.FieldHint on a line of its own, or "".
