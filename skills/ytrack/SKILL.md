@@ -12,25 +12,28 @@ metadata:
 
 `ytrack` is a YouTrack CLI on your PATH: run the commands below yourself with
 your shell tool (this skill only explains them). It is modelled on `gh`, but
-its flags and nouns differ. Never scrape the YouTrack web page or call the
-REST API with curl: use the commands below, and `ytrack api` for anything
-they do not cover.
+its flags and nouns differ. Never scrape the YouTrack web page or curl it
+with a token, even one in a file: comments come from `issue view --comments N`
+or `issue comment list`, files from `issue download`, anything else from
+`ytrack api`.
 
 ## Hosts, auth and exit codes
 
 - Pick a host with the global `--host` flag (`gh auth status --hostname`
   habits fail). `ytrack auth status` lists the logged-in hosts and says which
   one is active and why.
-- An issue URL selects its own host; when `--host` or `YTRACK_HOST` names
-  another, it exits 1 ("the issue URL is on X but --host is Y"): drop
+- Pass an issue URL as is: it selects its own host. When `--host` or
+  `YTRACK_HOST` names another, it exits 1 ("the issue URL is on X but --host is Y"): drop
   `--host` and unset `YTRACK_HOST`, or pass the URL's host.
-- Exit 0 ok, 1 failure (stderr names the bad flag or value and what to run),
+- Exit 0 ok, 1 failure (stderr names the bad flag or value and what to run;
+  run the command a `did you mean` names),
   2 cancelled, 4 not logged in or token rejected: stop and tell the user to
   run `ytrack auth login --host <host>` themselves. Do not retry with another
   host and do not fall back to the web page.
 - Tokens are the user's: never ask for one, never put one in a command line
   or an environment variable, never run `ytrack auth token`.
-- Several hosts, or a key not found:
+- Several hosts, or a key not found: pass the `--host` the error names
+  (`auth paths add` only if the user asks);
   [references/hosts.md](references/hosts.md).
 - An error you cannot explain (token or keyring, host, not found,
   permission) or odd behaviour: run `ytrack doctor --json` and give the user
@@ -43,7 +46,7 @@ they do not cover.
 
 ```sh
 ytrack issue view APP-123 --json summary,state,assignee,customFields,comments
-ytrack issue view https://acme.youtrack.cloud/issue/APP-123 --comments   # latest 10; for more, see --help
+ytrack issue view https://acme.youtrack.cloud/issue/APP-123 --comments 5   # latest 5 (no --limit)
 ytrack issue list -q 'project: APP Assignee: me #Unresolved'
 ytrack issue list --project APP --assignee me --state 'In Progress' --sort 'updated desc'
 ytrack issue list --project APP --all --limit 0 --json idReadable,summary,state
@@ -60,10 +63,9 @@ ytrack query list --json name,query                    # saved searches
   [references/queries.md](references/queries.md). Without `-q` or `--state`
   only unresolved issues are listed; `--all` adds resolved ones. `--limit`
   defaults to 30, `--limit 0` is all.
-- Query keywords such as `for:` are localized; `Assignee: me` (or
-  `--assignee me`), `project:` and `#Unresolved` work on every locale.
 - Unsure of a field name or value? `ytrack issue list -q 'State: ' --query-assist`
-  prints YouTrack's completions instead of issues.
+  prints YouTrack's completions instead of issues. A query rejected with
+  HTTP 400 prints that command for it: run it.
 - `ytrack issue vote APP-123` / `issue unvote` change your vote and
   `issue watch` / `issue unwatch` your star; ask first. Exit 1 means nothing
   changed (see the error).
@@ -91,8 +93,10 @@ ytrack issue attachments APP-123                    # files on the issue and its
   Never pass `--editor` (it waits for a human).
 - `--field 'Name=Value'` sets a custom field by its project field name
   (`ytrack project fields APP` lists names, types, defaults and allowed
-  values). `issue edit` exits 1 naming a field YouTrack did not change; then
-  use `issue command`.
+  values; names from a localized UI work too). A loose match is used with a
+  `note:`; several matches are refused listing them: pick one, never guess.
+  `A,B` is two values; write a comma inside a value as `\,`. `issue edit`
+  exits 1 naming a field YouTrack did not change; then use `issue command`.
 - `--tag` (create) and `--add-tag`/`--remove-tag` (edit) take existing tags
   (`ytrack tag list`); `ytrack tag create <name>` adds a missing one.
 - Once a comment is posted, never run the command again, even after a
@@ -113,10 +117,7 @@ ytrack issue command APP-123 APP-124 'State Fixed' --comment 'Fixed in 2026.3'
 
 - Prefer `issue edit` for fields, tags and the assignee, and `issue link` for
   links. Use a command for several issues at once or what edit cannot do,
-  always with `--dry-run` first.
-- Command keywords are localized (a Spanish instance rejects `for me`);
-  write `<Field name> <value>`, such as `Assignee me` or `State Fixed`.
-  More: [references/commands.md](references/commands.md).
+  always with `--dry-run` first. More: [references/commands.md](references/commands.md).
 
 ## Links between issues
 
@@ -124,14 +125,12 @@ ytrack issue command APP-123 APP-124 'State Fixed' --comment 'Fixed in 2026.3'
 ytrack issue link --list-types                          # each type's two phrases
 ytrack issue link APP-1 APP-2 --type 'depends on'       # APP-1 depends on APP-2
 ytrack issue link APP-1 APP-5 APP-6 --type 'parent for'
-ytrack issue link APP-1 --list --json phrase,issues
+ytrack issue link APP-1 --json phrase,issues           # its links
 ytrack issue unlink APP-1 APP-2 --type 'depends on'
 ```
 
 - Read "APP-1 <phrase> APP-2": `--type` is a phrase `--list-types` prints, and
   it sets the direction. A directed type's name (`Depend`) is refused.
-- Never link with `issue command`: link words in commands are localized, the
-  phrases are not.
 
 ## Time tracking (work items)
 

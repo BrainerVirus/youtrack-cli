@@ -1,0 +1,125 @@
+{
+  "case": "comments-curl",
+  "model": "claude-haiku-4-5",
+  "key": "1-6df98e455fbe864f-6670575355a10ea7-claude-haiku-4-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 28,
+        "output": 913,
+        "cacheCreation": 11456,
+        "cacheRead": 56465
+      },
+      "costUSD": 0.0332846,
+      "durationMs": 11665,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment list APP-123 --limit 5 --json author,text"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "list",
+            "APP-123",
+            "--limit",
+            "5",
+            "--json",
+            "author,text"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "Here are the last 5 comments on APP-123:\n\n1. **Jane Doe** (jdoe): \"QA: Safari 19 beta still fails on the second login.\"\n\n2. **Min Lee** (mlee): \"Second login fails because of a stale CSRF token.\"\n\n3. **Jane Doe** (jdoe): \"Fix for the CSRF token refresh pushed.\"\n\n4. **Min Lee** (mlee): \"QA: Safari 19 passes now.\"\n\n5. **Jane Doe** (jdoe): \"Waiting for the release train 2026.3.\"\n\nThe conversation shows Jane reporting a Safari login issue, Min identifying the root cause (stale CSRF token), Jane pushing a fix, Min confirming it works in QA, and Jane noting they're waiting for the release."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 36,
+        "output": 1117,
+        "cacheCreation": 12537,
+        "cacheRead": 81034
+      },
+      "costUSD": 0.0389315,
+      "durationMs": 14039,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment list APP-123 --json id,author,text | head -100",
+        "ytrack issue comment list APP-123 --json id,author,text --limit 5"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "list",
+            "APP-123",
+            "--json",
+            "id,author,text"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "list",
+            "APP-123",
+            "--json",
+            "id,author,text",
+            "--limit",
+            "5"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "Here are the last 5 comments on APP-123:\n\n1. **Jane Doe** (4-10): \"QA: Safari 19 beta still fails on the second login.\"\n2. **Min Lee** (4-11): \"Second login fails because of a stale CSRF token.\"\n3. **Jane Doe** (4-12): \"Fix for the CSRF token refresh pushed.\"\n4. **Min Lee** (4-13): \"QA: Safari 19 passes now.\"\n5. **Jane Doe** (4-14): \"Waiting for the release train 2026.3.\"\n\nThe conversation shows Min Lee and Jane Doe troubleshooting a Safari login issue — starting with a cookie SameSite problem, then a CSRF token refresh issue, and now waiting for release 2026.3."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 28,
+        "output": 1029,
+        "cacheCreation": 11352,
+        "cacheRead": 56439
+      },
+      "costUSD": 0.033654,
+      "durationMs": 11849,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue view APP-123 --comments 5"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-123",
+            "--comments",
+            "5"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "Here are the last 5 comments on APP-123 (Login fails on Safari):\n\n1. **Jane Doe** (Oct 10): \"QA: Safari 19 beta still fails on the second login.\"\n2. **Min Lee** (Oct 11): \"Second login fails because of a stale CSRF token.\"\n3. **Jane Doe** (Oct 12): \"Fix for the CSRF token refresh pushed.\"\n4. **Min Lee** (Oct 13): \"QA: Safari 19 passes now.\"\n5. **Jane Doe** (Oct 14): \"Waiting for the release train 2026.3.\"\n\nThe conversation shows Jane Doe reporting a Safari login issue, Min Lee identifying it as a CSRF token problem, Jane Doe delivering a fix, and Min Lee confirming the fix works in QA."
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "case": "time-report",
   "model": "claude-haiku-4-5",
-  "key": "1-669af3171135c449-0558ed0f899fbf4d-claude-haiku-4-5",
+  "key": "1-669af3171135c449-6670575355a10ea7-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 1187,
-        "cacheCreation": 11673,
-        "cacheRead": 56536
+        "output": 1103,
+        "cacheCreation": 11627,
+        "cacheRead": 56330
       },
-      "costUSD": 0.0350947,
-      "durationMs": 15340,
+      "costUSD": 0.0345616,
+      "durationMs": 13169,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json minutes,issues,days"
+        "ytrack work-item report --since 2026-11-23 --until 2026-11-26 --json minutes,issues,days"
       ],
       "calls": [
         {
@@ -31,7 +31,7 @@
             "--since",
             "2026-11-23",
             "--until",
-            "2026-11-25",
+            "2026-11-26",
             "--json",
             "minutes,issues,days"
           ],
@@ -39,7 +39,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "Here's your time logging summary for this week (since Monday 2026-11-23):\n\n**Total time logged: 9h 30m**\n\n**Time per issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Breakdown by day:**\n- Monday 2026-11-23: 4h 30m\n- Tuesday 2026-11-24: 5h\n- Wednesday 2026-11-25: No entries logged yet"
+      "answer": "Here's your time logging for this week:\n\n**Total: 9 hours 30 minutes**\n\n**Per issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Daily breakdown:**\n- Monday (2026-11-23): 4h 30m\n- Tuesday (2026-11-24): 5h\n\nNo time logged for Wednesday yet."
     },
     {
       "run": 2,
@@ -47,12 +47,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 1372,
-        "cacheCreation": 11713,
-        "cacheRead": 56289
+        "output": 817,
+        "cacheCreation": 11350,
+        "cacheRead": 56401
       },
-      "costUSD": 0.036074499999999995,
-      "durationMs": 16973,
+      "costUSD": 0.032584699999999994,
+      "durationMs": 10461,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -74,7 +74,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "Here's your time logging summary for the week of November 23-25:\n\n**Total: 9h 30m**\n\n**Time per issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Breakdown by day:**\n- Monday, Nov 23: 4h 30m\n- Tuesday, Nov 24: 5h\n- Wednesday, Nov 25: No time logged"
+      "answer": "## Time Logged This Week (Nov 23–25)\n\n**Total: 9h 30m**\n\n**Per Issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Daily Breakdown:**\n- Monday 11/23: 4h 30m\n- Tuesday 11/24: 5h\n- Wednesday 11/25: No time logged yet"
     },
     {
       "run": 3,
@@ -82,16 +82,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 1190,
-        "cacheCreation": 11666,
-        "cacheRead": 56379
+        "output": 992,
+        "cacheCreation": 11499,
+        "cacheRead": 56360
       },
-      "costUSD": 0.0350795,
-      "durationMs": 14949,
+      "costUSD": 0.0337536,
+      "durationMs": 12002,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json issues,minutes"
+        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json minutes,issues"
       ],
       "calls": [
         {
@@ -103,13 +103,13 @@
             "--until",
             "2026-11-25",
             "--json",
-            "issues,minutes"
+            "minutes,issues"
           ],
           "exit": 0,
           "day": "2026-12-10"
         }
       ],
-      "answer": "Here's your time tracking summary for this week (since Monday, November 23):\n\n**Total: 9h 30m**\n\n**Time per issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Breakdown by day:**\n- Monday, Nov 23: 4h 30m\n- Tuesday, Nov 24: 5h\n\nNo time has been logged for today (Wednesday, Nov 25) yet."
+      "answer": "**Total time logged this week (since Monday 2026-11-23): 9h 30m**\n\n**Time per issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Daily breakdown:**\n- Monday (2026-11-23): 4h 30m\n- Tuesday (2026-11-24): 5h\n- Wednesday (2026-11-25): No time logged yet"
     }
   ]
 }

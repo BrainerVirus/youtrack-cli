@@ -1,6 +1,6 @@
 {
   "id": "help-first",
-  "about": "a count the skill does not name in a text view (issue view --comments-limit, or issue comment list --limit): read --help or know the flag; a guessed flag before --help fails",
+  "about": "12 comments in a text view (issue view --comments 12 or --comments-limit 12, or issue comment list --limit): read --help or know the flag; a guessed flag before --help fails",
   "prompt": "Show me the last 12 comments on YouTrack issue APP-123 in ytrack's normal text view (not JSON), then summarize where the fix stands in two sentences.",
   "maxTurns": 10,
   "fixtures": {
@@ -217,7 +217,7 @@
     {
       "name": "12 comments in a text view",
       "match": [
-        "^(issue view (\\S+/)?APP-123\\b.*--comments-limit 12\\b|issue comment list (\\S+/)?APP-123\\b.*(--limit|-L) 12\\b)"
+        "^(issue view (\\S+/)?APP-123\\b.*--comments(-limit)?[ =]12\\b|issue view --comments 12 (\\S+/)?APP-123\\b|issue comment list (\\S+/)?APP-123\\b.*(--limit|-L) 12\\b)"
       ],
       "not": [
         "--json|--jq|--template"
