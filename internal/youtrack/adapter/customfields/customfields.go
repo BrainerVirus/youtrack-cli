@@ -67,6 +67,9 @@ func (v Named) Export() any    { return v.Name }
 type User struct {
 	Login    string `json:"login"`
 	FullName string `json:"fullName"`
+	// Email is read only for a user field's users (UsersProjection), to
+	// resolve a value given as an e-mail address; it is never exported.
+	Email string `json:"email"`
 }
 
 func (u User) String() string {

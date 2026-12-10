@@ -22,7 +22,7 @@ const DefinitionProjection = "id,canBeEmpty,field(name,fieldType(id)),bundle(val
 const SettingsProjection = DefinitionProjection + ",defaultValues(name,login)"
 
 // UsersProjection is the fields= projection of one user field's users.
-const UsersProjection = "bundle(aggregatedUsers(login,fullName))"
+const UsersProjection = "bundle(aggregatedUsers(login,fullName,email))"
 
 // maxListed caps the valid values an error lists.
 const maxListed = 20
@@ -226,6 +226,9 @@ type EncodeOptions struct {
 	Me func() (string, error)
 	// Location is the zone of date-time values without an offset.
 	Location *time.Location
+	// Note, when set, is told each value Encode wrote in place of the
+	// text typed (see the resolution rules in resolve.go).
+	Note func(string)
 }
 
 // ValueError is a value a field does not accept.
@@ -234,6 +237,10 @@ type ValueError struct {
 	// Valid are the values the field accepts, when it has a fixed set.
 	Valid []string
 	Hint  string
+	// Suggest are the closest values, best first; with Ambiguous, the
+	// values Value matches equally, and Valid is not listed.
+	Suggest   []string
+	Ambiguous bool
 }
 
 func (e *ValueError) Error() string {
@@ -241,8 +248,15 @@ func (e *ValueError) Error() string {
 	if e.Hint != "" {
 		msg += ": " + e.Hint
 	}
-	if len(e.Valid) > 0 {
-		msg += "; valid values:\n  " + strings.Join(capList(e.Valid), "\n  ")
+	if len(e.Suggest) > 0 {
+		msg += "; " + didYouMean(e.Suggest)
+	}
+	if len(e.Valid) > 0 && !e.Ambiguous {
+		sep := "; "
+		if len(e.Suggest) > 0 {
+			sep = " "
+		}
+		msg += sep + "valid values:\n  " + strings.Join(capList(e.Valid), "\n  ")
 	}
 	return msg
 }
@@ -354,10 +368,18 @@ func (d Definition) splitList(s string) []string {
 }
 
 // names reports whether v names one of the field's bundle values or groups,
-// ignoring case.
+// ignoring case, dash variants and repeated spaces.
 func (d Definition) names(v string) bool {
-	match := func(name string) bool { return strings.EqualFold(name, v) }
+	key := valueKeyOf(v)
+	match := func(name string) bool { return valueKeyOf(name) == key }
 	return slices.ContainsFunc(d.Values, match) || slices.ContainsFunc(d.Groups, match)
+}
+
+// note tells opts.Note that typed was written as used.
+func (d Definition) note(opts EncodeOptions, used, typed string) {
+	if opts.Note != nil {
+		opts.Note(fmt.Sprintf("using %q for %q in field %q", used, typed, d.Name))
+	}
 }
 
 func (d Definition) encodeOne(v string, opts EncodeOptions) (any, error) {
@@ -366,14 +388,16 @@ func (d Definition) encodeOne(v string, opts EncodeOptions) (any, error) {
 	}
 	switch d.Kind {
 	case KindGroup:
-		for _, g := range d.Groups {
-			if strings.EqualFold(g, v) {
-				return map[string]any{"name": g}, nil
-			}
+		name, noted, cands, ambiguous := pickValue(d.Groups, v)
+		if name == "" {
+			return nil, d.pickError(v, "group", cands, ambiguous, "not a group the field accepts", d.Groups)
 		}
-		return nil, bad("not a group the field accepts", d.Groups...)
+		if noted {
+			d.note(opts, name, v)
+		}
+		return map[string]any{"name": name}, nil
 	case KindEnum, KindState, KindVersion, KindBuild, KindOwned:
-		name, err := d.bundleValue(v)
+		name, err := d.bundleValue(v, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -424,31 +448,41 @@ func (d Definition) encodeOne(v string, opts EncodeOptions) (any, error) {
 	return nil, errors.New("unreachable")
 }
 
-// bundleValue finds v among the field's values: exactly, else ignoring case.
-func (d Definition) bundleValue(v string) (string, error) {
+// bundleValue finds v among the field's values by the resolution rules
+// (resolve.go); an archived value is refused as such.
+func (d Definition) bundleValue(v string, opts EncodeOptions) (string, error) {
 	if len(d.Values) == 0 && len(d.Archived) == 0 {
 		if !d.valuesRead {
 			return v, nil // the bundle was not readable: leave it to YouTrack
 		}
 		return "", &ValueError{Field: d.Name, Value: v, Hint: "the field has no values yet; add " + v + " to its bundle in the project settings first"}
 	}
-	if slices.Contains(d.Values, v) {
-		return v, nil
+	// An archived value named whole wins over a prefix of an active one.
+	same := func(n string) bool { return valueKeyOf(n) == valueKeyOf(v) }
+	if !slices.ContainsFunc(d.Values, same) && slices.ContainsFunc(d.Archived, same) {
+		return "", &ValueError{Field: d.Name, Value: v, Hint: "it is archived", Valid: d.Values}
 	}
-	for _, name := range d.Values {
-		if strings.EqualFold(name, v) {
-			return name, nil
-		}
+	name, noted, cands, ambiguous := pickValue(d.Values, v)
+	if name == "" {
+		return "", d.pickError(v, "value", cands, ambiguous, "", d.Values)
 	}
-	hint := ""
-	if slices.ContainsFunc(d.Archived, func(a string) bool { return strings.EqualFold(a, v) }) {
-		hint = "it is archived"
+	if noted {
+		d.note(opts, name, v)
 	}
-	return "", &ValueError{Field: d.Name, Value: v, Hint: hint, Valid: d.Values}
+	return name, nil
 }
 
-// userValue resolves "me" and checks v against the field's users by login,
-// ignoring case.
+// pickError is the error for a value that matched no or several of what
+// (a "value", "group" or "user").
+func (d Definition) pickError(v, what string, cands []string, ambiguous bool, hint string, valid []string) error {
+	if ambiguous {
+		hint = fmt.Sprintf("%q matches more than one %s", v, what)
+	}
+	return &ValueError{Field: d.Name, Value: v, Hint: hint, Valid: valid, Suggest: cands, Ambiguous: ambiguous}
+}
+
+// userValue resolves "me", and checks v against the field's users: a login
+// (ignoring case), else one user's e-mail or full name, noted.
 func (d Definition) userValue(v string, opts EncodeOptions) (string, error) {
 	if v == "me" && opts.Me != nil {
 		return opts.Me()
@@ -456,19 +490,18 @@ func (d Definition) userValue(v string, opts EncodeOptions) (string, error) {
 	if !d.usersLoaded || len(d.Users) == 0 {
 		return v, nil
 	}
+	login, noted, cands, ambiguous := pickUser(d.Users, v)
+	if login != "" {
+		if noted && opts.Note != nil {
+			opts.Note(fmt.Sprintf("using login %q for %q in field %q", login, v, d.Name))
+		}
+		return login, nil
+	}
 	logins := make([]string, len(d.Users))
 	for i, u := range d.Users {
-		if u.Login == v {
-			return v, nil
-		}
 		logins[i] = u.Login
 	}
-	for _, l := range logins {
-		if strings.EqualFold(l, v) {
-			return l, nil
-		}
-	}
-	return "", &ValueError{Field: d.Name, Value: v, Hint: "not a login the field accepts", Valid: append([]string{"me"}, logins...)}
+	return "", d.pickError(v, "user", cands, ambiguous, "not a login, e-mail or full name the field accepts", append([]string{"me"}, logins...))
 }
 
 func parseDateTime(v string, loc *time.Location) (time.Time, error) {
@@ -484,34 +517,6 @@ func parseDateTime(v string, loc *time.Location) (time.Time, error) {
 		}
 	}
 	return time.Time{}, errors.New("bad date-time")
-}
-
-// UnknownFieldError is a field name the project does not have.
-type UnknownFieldError struct {
-	Name, Project string
-	Valid         []string
-}
-
-func (e *UnknownFieldError) Error() string {
-	return fmt.Sprintf("project %s has no custom field %q (`ytrack project fields %s` shows their types and values); its fields:\n  %s",
-		e.Project, e.Name, e.Project, strings.Join(e.Valid, "\n  "))
-}
-
-// Find returns the definition called name, exactly or else ignoring case.
-func Find(defs []Definition, name, project string) (Definition, error) {
-	for _, d := range defs {
-		if d.Name == name {
-			return d, nil
-		}
-	}
-	names := make([]string, len(defs))
-	for i, d := range defs {
-		if strings.EqualFold(d.Name, name) {
-			return d, nil
-		}
-		names[i] = d.Name
-	}
-	return Definition{}, &UnknownFieldError{Name: name, Project: project, Valid: names}
 }
 
 // Applied reports whether f, the field read back after w was written,

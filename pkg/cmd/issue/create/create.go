@@ -102,7 +102,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	if err != nil {
 		return err
 	}
-	w := &shared.FieldWriter{Client: client, Project: project, Zone: zone}
+	w := &shared.FieldWriter{Client: client, Project: project, Zone: zone, Notes: ios.ErrOut}
 	fields, commands, err := w.Encode(ctx, opts.assigns)
 	if err != nil {
 		return err

@@ -196,19 +196,6 @@ func TestEncode(t *testing.T) {
 	})
 }
 
-func TestFind(t *testing.T) {
-	defs := []Definition{{Name: "Priority"}, {Name: "priority"}, {Name: "Fix versions"}}
-	if d, err := Find(defs, "priority", "APP"); err != nil || d.Name != "priority" {
-		t.Errorf("an exact match should win: %v %v", d, err)
-	}
-	if d, err := Find(defs, "FIX VERSIONS", "APP"); err != nil || d.Name != "Fix versions" {
-		t.Errorf("case-insensitive match: %v %v", d, err)
-	}
-	if _, err := Find(defs, "Severity", "APP"); err == nil || !strings.Contains(err.Error(), "project APP has no custom field \"Severity\"") {
-		t.Errorf("err = %v", err)
-	}
-}
-
 func TestWriteApplied(t *testing.T) {
 	noon := time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC).UnixMilli()
 	write := func(typ string, value any) Write {
