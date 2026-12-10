@@ -14,7 +14,7 @@
 
 <!-- Evidence, not claims: paste command output. -->
 
-- [ ] `make lint` (go vet, golangci-lint, go mod tidy, deadcode) and `gofmt -l .` clean
+- [ ] `make lint` (CI's lint job: go vet, golangci-lint with gofumpt/goimports, go mod tidy, deadcode)
 - [ ] `make test` (`go test -race ./...`)
 - [ ] `make vulncheck` if dependencies changed
 - [ ] Tried the command against a real YouTrack (or `make it`), if it calls a new endpoint

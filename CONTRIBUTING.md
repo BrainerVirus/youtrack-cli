@@ -7,7 +7,7 @@ layout and conventions; this page is the short version.
 ## Set up
 
 You need Go (the version in `go.mod`; `GOTOOLCHAIN=auto` fetches the pinned
-toolchain) and, for `make lint`, [golangci-lint](https://golangci-lint.run/) v2.
+toolchain). Nothing else.
 
 ```sh
 git clone https://github.com/BrainerVirus/youtrack-cli.git
@@ -15,8 +15,9 @@ cd youtrack-cli
 make build        # bin/ytrack
 ```
 
-Development tools (govulncheck, deadcode) are pinned in `tools/go.mod` and run
-with `go tool -modfile=tools/go.mod <name>`; no separate install needed.
+Development tools (golangci-lint, deadcode, govulncheck) are pinned in
+`tools/go.mod` and run with `go tool -modfile=tools/go.mod <name>`; no
+separate install needed (the first `make lint` builds them).
 
 ## Make a change
 
@@ -37,10 +38,16 @@ with `go tool -modfile=tools/go.mod <name>`; no separate install needed.
 
    ```sh
    make fmt          # gofumpt + goimports
-   make lint         # go vet, golangci-lint, go mod tidy, deadcode
+   make lint         # exactly CI's lint job: go vet, golangci-lint, go mod tidy, deadcode
    make test         # go test -race ./...
    make vulncheck    # if you changed dependencies
    ```
+
+   `make lint` is the only lint definition: CI's lint job runs it and nothing
+   else, so a local pass is a CI pass. A new lint step goes in the Makefile,
+   never in a workflow alone; a test fails otherwise. `make lint-workflows`
+   (actionlint, plus zizmor when it is on your PATH) is the workflow lint
+   when you change `.github/`.
 
    `make test` includes the drift tests: every `ytrack` command and flag
    named in the skill, the README and `docs/` must exist in the command tree.
