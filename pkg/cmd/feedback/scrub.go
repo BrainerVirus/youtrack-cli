@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -53,29 +54,37 @@ type Scrubber struct {
 	Dirs []string
 }
 
+// The patterns compile on first use, not at package init: init runs on every
+// ytrack command, and these (\p{L} classes above all) cost more to compile
+// than any other package's init.
 var (
-	tokenRe  = regexp.MustCompile(`\bperm[:-][A-Za-z0-9+/=._:-]+`)
-	bearerRe = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9+/=._~-]+`)
-	secretKV = regexp.MustCompile(`(?i)\b(token|password|passwd|secret|api[_-]?key)(["']?\s*[:=]\s*["']?)[^\s"',&]+`)
-	longRe   = regexp.MustCompile(`[A-Za-z0-9_+=-]{32,}`)
-	urlRe    = regexp.MustCompile("\\b[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>()\\[\\]{}`]+")
-	queryRe  = regexp.MustCompile("\\?[A-Za-z0-9_.%~+\\[\\]-]+=[^\\s\"'<>()`]*")
-	cloudRe  = regexp.MustCompile(`(?i)\b[a-z0-9][a-z0-9-]*\.(youtrack\.cloud|myjetbrains\.com)\b`)
+	tokenRe  = lazyRegexp(`\bperm[:-][A-Za-z0-9+/=._:-]+`)
+	bearerRe = lazyRegexp(`(?i)\b(bearer|basic)\s+[A-Za-z0-9+/=._~-]+`)
+	secretKV = lazyRegexp(`(?i)\b(token|password|passwd|secret|api[_-]?key)(["']?\s*[:=]\s*["']?)[^\s"',&]+`)
+	longRe   = lazyRegexp(`[A-Za-z0-9_+=-]{32,}`)
+	urlRe    = lazyRegexp("\\b[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>()\\[\\]{}`]+")
+	queryRe  = lazyRegexp("\\?[A-Za-z0-9_.%~+\\[\\]-]+=[^\\s\"'<>()`]*")
+	cloudRe  = lazyRegexp(`(?i)\b[a-z0-9][a-z0-9-]*\.(youtrack\.cloud|myjetbrains\.com)\b`)
 	// emailRe ends in a label that starts with a letter, so user@192.0.2.1
 	// is an address, not an e-mail.
-	emailRe = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}[\p{L}\p{N}-]*`)
+	emailRe = lazyRegexp(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}[\p{L}\p{N}-]*`)
 	// remoteRe is an scp-style git remote: user@host:path with a / or .git,
 	// so a check id such as token@host:8080 is not one.
-	remoteRe = regexp.MustCompile(`\b[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:([A-Za-z0-9._~-]+/[A-Za-z0-9._~/-]+|[A-Za-z0-9._~-]+\.git\b)`)
+	remoteRe = lazyRegexp(`\b[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:([A-Za-z0-9._~-]+/[A-Za-z0-9._~/-]+|[A-Za-z0-9._~-]+\.git\b)`)
 	// mangledRe is any user's home folder mangled into one name, with
 	// what follows it: -home-x-…, -Users-x-…, C--Users-x-….
-	mangledRe = regexp.MustCompile(`(?i)(^|[^A-Za-z0-9._-])(?:[a-z]-)?-(?:home|Users)-[A-Za-z0-9._]+(-[A-Za-z0-9._-]*)?`)
-	homesRe   = regexp.MustCompile(`(?i)(/home/|/Users/|\b[A-Z]:[\\/]Users[\\/])[^/\\\s"'` + "`" + `]+`)
-	ipv4Re    = regexp.MustCompile(`\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b`)
-	ipv6Re    = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
-	tokenSep  = regexp.MustCompile("[^\\s\"'`()<>\\[\\]{},;]+")
-	issueIDRe = regexp.MustCompile(`(?i)\b([A-Z][A-Z0-9_]+)-[0-9]+\b`)
+	mangledRe = lazyRegexp(`(?i)(^|[^A-Za-z0-9._-])(?:[a-z]-)?-(?:home|Users)-[A-Za-z0-9._]+(-[A-Za-z0-9._-]*)?`)
+	homesRe   = lazyRegexp(`(?i)(/home/|/Users/|\b[A-Z]:[\\/]Users[\\/])[^/\\\s"'` + "`" + `]+`)
+	ipv4Re    = lazyRegexp(`\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b`)
+	ipv6Re    = lazyRegexp(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
+	tokenSep  = lazyRegexp("[^\\s\"'`()<>\\[\\]{},;]+")
+	issueIDRe = lazyRegexp(`(?i)\b([A-Z][A-Z0-9_]+)-[0-9]+\b`)
 )
+
+// lazyRegexp returns a func that compiles expr once, on its first call.
+func lazyRegexp(expr string) func() *regexp.Regexp {
+	return sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(expr) })
+}
 
 // ownRepo is the only URL kept as is: a link into ytrack's own repository.
 const ownRepo = "https://github.com/BrainerVirus/youtrack-cli"
@@ -99,30 +108,30 @@ func (sc Scrubber) Scrub(s string) string {
 		return "\x00" + strconv.Itoa(len(marks)-1) + "\x00"
 	}
 	s = strings.ReplaceAll(s, "\x00", "")
-	s = tokenRe.ReplaceAllStringFunc(s, func(string) string { return mark("<token>") })
-	s = bearerRe.ReplaceAllStringFunc(s, func(m string) string {
-		return bearerRe.FindStringSubmatch(m)[1] + " " + mark("<token>")
+	s = tokenRe().ReplaceAllStringFunc(s, func(string) string { return mark("<token>") })
+	s = bearerRe().ReplaceAllStringFunc(s, func(m string) string {
+		return bearerRe().FindStringSubmatch(m)[1] + " " + mark("<token>")
 	})
-	s = secretKV.ReplaceAllStringFunc(s, func(m string) string {
-		g := secretKV.FindStringSubmatch(m)
+	s = secretKV().ReplaceAllStringFunc(s, func(m string) string {
+		g := secretKV().FindStringSubmatch(m)
 		return g[1] + g[2] + mark("<secret>")
 	})
-	s = longRe.ReplaceAllStringFunc(s, func(m string) string {
+	s = longRe().ReplaceAllStringFunc(s, func(m string) string {
 		if secretLike(m) {
 			return mark("<secret>")
 		}
 		return m
 	})
 	hosts := sc.hostNames()
-	s = urlRe.ReplaceAllStringFunc(s, func(m string) string { return scrubURL(m, hosts, mark) })
-	s = remoteRe.ReplaceAllStringFunc(s, func(m string) string {
+	s = urlRe().ReplaceAllStringFunc(s, func(m string) string { return scrubURL(m, hosts, mark) })
+	s = remoteRe().ReplaceAllStringFunc(s, func(m string) string {
 		if strings.Contains(m, ":BrainerVirus/youtrack-cli") {
 			return mark(m) // kept, and safe from the e-mail rule
 		}
 		return mark("<remote>")
 	})
-	s = queryRe.ReplaceAllStringFunc(s, func(string) string { return "?" + mark("<query>") })
-	s = emailRe.ReplaceAllStringFunc(s, func(string) string { return mark("<user>") })
+	s = queryRe().ReplaceAllStringFunc(s, func(string) string { return "?" + mark("<query>") })
+	s = emailRe().ReplaceAllStringFunc(s, func(string) string { return mark("<user>") })
 	for _, h := range homeForms(sc.Home) {
 		if strings.ContainsAny(h, `/\`) {
 			s = replaceFold(s, h, "~")
@@ -134,9 +143,9 @@ func (sc Scrubber) Scrub(s string) string {
 			return mangledTail(g[1], mark) + g[2]
 		})
 	}
-	s = homesRe.ReplaceAllString(s, "~")
-	s = mangledRe.ReplaceAllStringFunc(s, func(m string) string {
-		g := mangledRe.FindStringSubmatch(m)
+	s = homesRe().ReplaceAllString(s, "~")
+	s = mangledRe().ReplaceAllStringFunc(s, func(m string) string {
+		g := mangledRe().FindStringSubmatch(m)
 		return g[1] + mangledTail(g[2], mark)
 	})
 	s = sc.scrubDirPaths(s, mark)
@@ -148,15 +157,15 @@ func (sc Scrubber) Scrub(s string) string {
 			s = replaceFold(s, h.name, mark(h.placeholder))
 		}
 	}
-	s = cloudRe.ReplaceAllStringFunc(s, func(string) string { return mark("<host>") })
+	s = cloudRe().ReplaceAllStringFunc(s, func(string) string { return mark("<host>") })
 	ip := func(m string) string {
 		if t := strings.Trim(m, ".:"); len(t) >= 3 && net.ParseIP(t) != nil {
 			return strings.Replace(m, t, mark("<ip>"), 1)
 		}
 		return m
 	}
-	s = ipv4Re.ReplaceAllStringFunc(s, ip)
-	s = ipv6Re.ReplaceAllStringFunc(s, ip)
+	s = ipv4Re().ReplaceAllStringFunc(s, ip)
+	s = ipv6Re().ReplaceAllStringFunc(s, ip)
 	people := slices.Clone(sc.People)
 	slices.SortFunc(people, func(a, b string) int { return len(b) - len(a) })
 	for _, p := range people {
@@ -176,8 +185,8 @@ func (sc Scrubber) Scrub(s string) string {
 	known := func(key string) bool {
 		return slices.ContainsFunc(projects, func(p string) bool { return strings.EqualFold(p, key) })
 	}
-	s = issueIDRe.ReplaceAllStringFunc(s, func(m string) string {
-		key := issueIDRe.FindStringSubmatch(m)[1]
+	s = issueIDRe().ReplaceAllStringFunc(s, func(m string) string {
+		key := issueIDRe().FindStringSubmatch(m)[1]
 		if notIssue[strings.ToLower(key)] && !known(key) {
 			return m
 		}
@@ -232,7 +241,7 @@ func (sc Scrubber) scrubDirPaths(s string, mark func(string) string) string {
 			continue
 		}
 		low := strings.ToLower(d)
-		s = tokenSep.ReplaceAllStringFunc(s, func(w string) string {
+		s = tokenSep().ReplaceAllStringFunc(s, func(w string) string {
 			lw := strings.ToLower(w)
 			if !strings.Contains(lw, low) || strings.Contains(lw, "brainervirus/youtrack-cli") ||
 				(!strings.ContainsAny(w, `/\`) && !strings.HasPrefix(w, "-")) {
@@ -375,7 +384,7 @@ func (sc Scrubber) hostNames() []hostName {
 		if host, _, _ := strings.Cut(name, ":"); host != name {
 			out = append(out, hostName{host, ph, false})
 		}
-		if inst, _, ok := strings.Cut(name, "."); ok && cloudRe.MatchString(name) && len(inst) >= 3 {
+		if inst, _, ok := strings.Cut(name, "."); ok && cloudRe().MatchString(name) && len(inst) >= 3 {
 			out = append(out, hostName{inst, ph, true})
 		}
 	}
