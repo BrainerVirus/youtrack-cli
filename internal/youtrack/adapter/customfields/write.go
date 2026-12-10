@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // DefinitionProjection is the fields= projection of a project custom field
@@ -334,11 +335,16 @@ func (d Definition) Encode(raw string, opts EncodeOptions) (Write, error) {
 }
 
 // splitList splits a multi-value list on commas. `\,` is a comma inside a
-// value, and adjacent pieces that together name one of the field's values
-// (a version such as "Nov 30 – Dec 13, 2026", or a user's full name such as
-// "Doe, Zed") stay one value, the longest such run first.
+// value. Adjacent pieces that together name one of the field's values stay
+// one value, the longest such run first: for bundle values and groups only
+// across a comma followed by a space ("Nov 30 – Dec 13, 2026"), so "A,B" is
+// always two values; for users across any comma, since a full name or
+// e-mail such as "Doe, Zed" may be typed "Doe,Zed", unless every piece is
+// exactly a login and no comma is followed by a space ("doe,zed").
 func (d Definition) splitList(s string) ([]string, error) {
 	var segs []string
+	// spaced[k] is whether the comma after segs[k] is followed by a space.
+	var spaced []bool
 	var cur strings.Builder
 	for i := 0; i < len(s); i++ {
 		switch {
@@ -347,6 +353,7 @@ func (d Definition) splitList(s string) ([]string, error) {
 			i++
 		case s[i] == ',':
 			segs = append(segs, cur.String())
+			spaced = append(spaced, i+1 < len(s) && unicode.IsSpace(rune(s[i+1])))
 			cur.Reset()
 		default:
 			cur.WriteByte(s[i])
@@ -357,7 +364,7 @@ func (d Definition) splitList(s string) ([]string, error) {
 	for i := 0; i < len(segs); {
 		n := 1
 		for j := len(segs); j > i+1; j-- {
-			if d.names(strings.TrimSpace(strings.Join(segs[i:j], ","))) {
+			if d.joins(segs[i:j], spaced[i:j-1]) && d.names(strings.TrimSpace(strings.Join(segs[i:j], ","))) {
 				n = j - i
 				break
 			}
@@ -376,15 +383,31 @@ func (d Definition) splitList(s string) ([]string, error) {
 	return out, nil
 }
 
+// joins reports whether pieces, separated by commas that spaced says are
+// followed by a space or not, may be rejoined into one value (splitList).
+func (d Definition) joins(pieces []string, spaced []bool) bool {
+	if d.Kind != KindUser {
+		return !slices.Contains(spaced, false)
+	}
+	if slices.Contains(spaced, true) {
+		return true
+	}
+	return slices.ContainsFunc(pieces, func(p string) bool {
+		p = strings.TrimSpace(p)
+		return !slices.ContainsFunc(d.Users, func(u User) bool { return u.Login == p })
+	})
+}
+
 // names reports whether v names one of the field's bundle values, archived
-// ones included (so they are refused whole, as archived), groups, or users'
-// full names or e-mail addresses, ignoring case, dash variants, repeated
-// spaces and the spaces around a comma (valueKeyOf).
+// ones included (so they are refused whole, as archived), or groups,
+// ignoring case, dash variants, repeated spaces and the spaces before a
+// comma (valueKeyOf); or users' full names or e-mail addresses (userKeyOf).
 func (d Definition) names(v string) bool {
 	key := valueKeyOf(v)
 	match := func(name string) bool { return name != "" && valueKeyOf(name) == key }
+	user := func(name string) bool { return name != "" && userKeyOf(name) == userKeyOf(v) }
 	return slices.ContainsFunc(d.Values, match) || slices.ContainsFunc(d.Archived, match) || slices.ContainsFunc(d.Groups, match) ||
-		slices.ContainsFunc(d.Users, func(u User) bool { return match(u.FullName) || match(u.Email) })
+		slices.ContainsFunc(d.Users, func(u User) bool { return user(u.FullName) || user(u.Email) })
 }
 
 // loginsToo refuses run, pieces of a user list rejoined as one full name or
@@ -395,10 +418,11 @@ func (d Definition) loginsToo(run string, pieces []string) error {
 	}
 	var cands []string
 	for _, u := range d.Users {
-		if valueKeyOf(u.FullName) == valueKeyOf(run) || (u.Email != "" && strings.EqualFold(u.Email, run)) {
+		if userKeyOf(u.FullName) == userKeyOf(run) || (u.Email != "" && strings.EqualFold(u.Email, run)) {
 			cands = append(cands, u.Login)
 		}
 	}
+	logins := make([]string, 0, len(pieces))
 	for _, p := range pieces {
 		p = strings.TrimSpace(p)
 		i := slices.IndexFunc(d.Users, func(u User) bool { return u.Login == p })
@@ -408,13 +432,15 @@ func (d Definition) loginsToo(run string, pieces []string) error {
 		if i < 0 {
 			return nil
 		}
-		if l := d.Users[i].Login; !slices.Contains(cands, l) {
+		l := d.Users[i].Login
+		logins = append(logins, l)
+		if !slices.Contains(cands, l) {
 			cands = append(cands, l)
 		}
 	}
 	return &ValueError{
 		Field: d.Name, Value: run, Ambiguous: true, Suggest: cands,
-		Hint: fmt.Sprintf(`%q is a full name and also a list of logins; write logins, or the comma in the name as \,`, run),
+		Hint: fmt.Sprintf(`%q is a full name and also a list of logins; write %s for the logins, or the comma in the name as \,`, run, strings.Join(logins, ",")),
 	}
 }
 

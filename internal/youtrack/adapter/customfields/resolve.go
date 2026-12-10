@@ -17,7 +17,7 @@ import (
 //  2. ignoring case;
 //  3. for field names, ignoring separators (space, -, _, .) and a plural
 //     "s", "es" or "ies" ending; for values, ignoring dash variants (– — -),
-//     repeated spaces and the spaces around a comma, then as a whole-word
+//     repeated spaces and the spaces before a comma, then as a whole-word
 //     prefix ("Nov 30 – Dec 13" of "Nov 30 – Dec 13, 2026", never "Nov 1"
 //     of "Nov 16" nor "2.1" of "2.1.5" or "2.1 – 2.2"; see wordPrefix);
 //     for users,
@@ -130,21 +130,25 @@ func pluralOf(p, s string) bool {
 func isDash(r rune) bool { return r == '-' || unicode.Is(unicode.Pd, r) || r == '−' }
 
 // valueKeyOf normalises a value: lower case, every dash a hyphen, runs of
-// spaces one space, and a comma followed by one space and none before it
-// ("Doe,Zed" and "Doe , Zed" are "doe, zed").
+// spaces one space and no space before a comma. A comma keeps whether a
+// space follows it: "Q3 , 2026" is "q3, 2026", but "Q3,2026" stays "q3,2026",
+// since in a list an unspaced comma separates two values (splitList).
 func valueKeyOf(s string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(s) {
-		switch {
-		case isDash(r):
-			b.WriteRune('-')
-		case r == ',':
-			b.WriteString(" , ")
-		default:
-			b.WriteRune(r)
+		if isDash(r) {
+			r = '-'
 		}
+		b.WriteRune(r)
 	}
 	return strings.ReplaceAll(strings.Join(strings.Fields(b.String()), " "), " ,", ",")
+}
+
+// userKeyOf is valueKeyOf for users' full names and e-mail addresses, with a
+// comma always followed by one space: "Doe,Zed" and "Doe , Zed" are both
+// "doe, zed", since a list of logins never contains a comma.
+func userKeyOf(s string) string {
+	return valueKeyOf(strings.ReplaceAll(s, ",", ", "))
 }
 
 // versionLike matches a normalised typed value that reads as a version
@@ -274,7 +278,7 @@ func pickUser(users []User, v string) (login string, noted bool, cands []string,
 		func(u User) bool { return u.Login == v },
 		func(u User) bool { return strings.EqualFold(u.Login, v) },
 		func(u User) bool { return u.Email != "" && strings.EqualFold(u.Email, v) },
-		func(u User) bool { return u.FullName != "" && valueKeyOf(u.FullName) == valueKeyOf(v) },
+		func(u User) bool { return u.FullName != "" && userKeyOf(u.FullName) == userKeyOf(v) },
 	}
 	for i, step := range steps {
 		var found []string
@@ -290,12 +294,12 @@ func pickUser(users []User, v string) (login string, noted bool, cands []string,
 			return "", false, found, true
 		}
 	}
-	key := valueKeyOf(v)
+	key := userKeyOf(v)
 	for _, u := range users {
 		if len(cands) == maxSuggested {
 			break
 		}
-		if key != "" && (strings.Contains(strings.ToLower(u.Login), key) || strings.Contains(valueKeyOf(u.FullName), key)) {
+		if key != "" && (strings.Contains(strings.ToLower(u.Login), key) || strings.Contains(userKeyOf(u.FullName), key)) {
 			cands = append(cands, u.Login)
 		}
 	}

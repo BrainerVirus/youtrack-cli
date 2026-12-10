@@ -126,20 +126,30 @@ name. The value is checked against the project's field definitions, which
 
 A multi-value field takes a comma-separated list, which replaces its values;
 to add or remove one value, use `issue command` with `add` or `remove`.
-Commas that are part of an element name need nothing special: adjacent
-pieces that together name one of the field's values stay one value, so
-`--field 'Iteration=Nov 16 – 29, 2026,Nov 30 – Dec 13, 2026'` sets two
-sprints. A user's full name or e-mail with a comma (`Doe, Zed`, or `Doe,Zed`
-without the space) stays one user too, unless each piece is also a login
-(`doe` and `zed`): then nothing is sent, and `Doe\, Zed` names the user.
-Where ytrack cannot read the field's values, write a comma inside a
-value as `\,`: `--field 'Iteration=Nov 30 – Dec 13\, 2026'`.
+Commas in such a list follow these rules:
+
+- For element names and groups, a comma with no space after it always
+  separates two values. A comma followed by a space separates them too,
+  unless the pieces around it together name one of the field's values: then
+  they stay one value. So with the values `A`, `B` and `A, B`, `A,B` sets
+  `A` and `B` and `A, B` sets `A, B`;
+  `--field 'Iteration=Nov 16 – 29, 2026,Nov 30 – Dec 13, 2026'` sets two
+  sprints.
+- For users, any comma can be part of a full name or e-mail: `Doe, Zed`
+  and `Doe,Zed` both name the user called *Doe, Zed*. When each piece is
+  also a login (`doe` and `zed`), nothing is sent: write the logins exactly
+  as they are, without spaces (`doe,zed`), for those two users, or
+  `Doe\, Zed` for the one.
+- `\,` is always a comma inside a value. Use it for a value whose own
+  comma has no space after it (`C\,D`), and where ytrack cannot read the
+  field's values: `--field 'Iteration=Nov 30 – Dec 13\, 2026'`.
 Names and values are matched in steps, and the first step with a match
 decides: exactly, then ignoring case, then loosely. Loosely means, for a
 field name, ignoring separators and a plural ending (`Assignee` for the
 field `Assignees`, `due_date` for `Due Date`); for a value, ignoring dash
-variants, repeated spaces and the spaces around a comma
-(`Nov 30 - Dec 13,2026`), then a prefix that ends at a word boundary: the
+variants, repeated spaces and a space before a comma
+(`Nov 30 - Dec 13 , 2026`; a comma without a space after it never matches
+one with a space, so `Q3,2026` is not `Q3, 2026`), then a prefix that ends at a word boundary: the
 value must go on with a space, a dash with a space on each side
 (` – `, ` - `, ` — `) or a comma and a space, and then a letter or a digit
 (`Nov 30 – Dec 13` for `Nov 30 – Dec 13, 2026`, `Sprint 1` for
