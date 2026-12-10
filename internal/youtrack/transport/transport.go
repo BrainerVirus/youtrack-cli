@@ -32,13 +32,21 @@ type Options struct {
 	// DebugLog, when non-nil, receives a trace of every request and response
 	// with credentials redacted.
 	DebugLog io.Writer
-	// Timeout bounds each request. Zero means 60s.
+	// Timeout bounds each request: each attempt of a retried request, each
+	// page of a paginated one, and the wait for response headers. Zero means
+	// DefaultTimeout.
 	Timeout time.Duration
 	// RoundTripper overrides the underlying transport (tests).
 	RoundTripper http.RoundTripper
 	// Origin, when non-nil, is attached to every *APIError the client returns.
 	Origin *Origin
+	// Sleep and Now replace the wait between retries and the clock (tests).
+	Sleep func(context.Context, time.Duration) error
+	Now   func() time.Time
 }
+
+// DefaultTimeout bounds each request when Options.Timeout is zero.
+const DefaultTimeout = 60 * time.Second
 
 // Client sends authenticated requests to one YouTrack host.
 type Client struct {
@@ -46,13 +54,22 @@ type Client struct {
 	http    *http.Client
 	origin  *Origin
 	timeout time.Duration
+	debug   *debugTransport
+	sleep   func(context.Context, time.Duration) error
+	now     func() time.Time
 }
 
 // New returns a Client for opts.BaseURL.
 func New(opts Options) *Client {
+	timeout := opts.Timeout
+	if timeout <= 0 {
+		timeout = DefaultTimeout
+	}
 	rt := opts.RoundTripper
 	if rt == nil {
-		rt = http.DefaultTransport
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.ResponseHeaderTimeout = timeout
+		rt = t
 	}
 	ua := opts.UserAgent
 	if ua == "" {
@@ -62,17 +79,26 @@ func New(opts Options) *Client {
 	base, _ := url.Parse(baseURL)
 	auth := &authTransport{next: rt, token: opts.Token, userAgent: ua, base: base}
 	rt = auth
+	var debug *debugTransport
 	if opts.DebugLog != nil {
-		rt = &debugTransport{next: rt, w: opts.DebugLog, secret: opts.Token}
+		debug = &debugTransport{next: rt, w: opts.DebugLog, secret: opts.Token}
+		rt = debug
 	}
-	timeout := opts.Timeout
-	if timeout == 0 {
-		timeout = 60 * time.Second
+	sleep := opts.Sleep
+	if sleep == nil {
+		sleep = sleepContext
+	}
+	now := opts.Now
+	if now == nil {
+		now = time.Now
 	}
 	return &Client{
 		origin:  opts.Origin,
 		baseURL: baseURL,
 		timeout: timeout,
+		debug:   debug,
+		sleep:   sleep,
+		now:     now,
 		http: &http.Client{
 			Transport:     rt,
 			Timeout:       timeout,
@@ -83,12 +109,6 @@ func New(opts Options) *Client {
 
 // URL joins the service URL with a path that already starts with /api.
 func (c *Client) URL(path string) string { return c.baseURL + path }
-
-// Do sends req as is. Callers inspect the status code themselves; use
-// the client's CheckResponse to convert error statuses.
-func (c *Client) Do(req *http.Request) (*http.Response, error) {
-	return c.http.Do(req)
-}
 
 // CheckResponse is the package's CheckResponse, with the client's Origin on
 // the *APIError.

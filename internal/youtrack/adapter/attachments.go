@@ -53,7 +53,7 @@ type wireIssueAttachment struct {
 // ListAttachments returns every attachment of an issue, those on its
 // comments included.
 func ListAttachments(ctx context.Context, c *transport.Client, issueID string) ([]IssueAttachment, error) {
-	wire, err := transport.Paginate(0, PageSize, 0, func(skip, top int) ([]wireIssueAttachment, error) {
+	wire, err := transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]wireIssueAttachment, error) {
 		var page []wireIssueAttachment
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/issues/%s/attachments?fields=%s&$skip=%d&$top=%d", url.PathEscape(issueID), issueAttachmentFields, skip, top), &page)
 		return page, err

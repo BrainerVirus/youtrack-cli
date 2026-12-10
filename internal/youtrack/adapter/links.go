@@ -68,7 +68,7 @@ const (
 
 // ListLinkTypes returns the link types of the instance.
 func ListLinkTypes(ctx context.Context, c *transport.Client) ([]LinkType, error) {
-	return transport.Paginate(0, PageSize, 0, func(skip, top int) ([]LinkType, error) {
+	return transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]LinkType, error) {
 		var page []LinkType
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/issueLinkTypes?fields=%s&$skip=%d&$top=%d", linkTypeFields, skip, top), &page)
 		return page, err
@@ -86,7 +86,7 @@ func ListIssueLinks(ctx context.Context, c *transport.Client, issueID string) ([
 			IDReadable string `json:"idReadable"`
 		} `json:"issues"`
 	}
-	ws, err := transport.Paginate(0, PageSize, 0, func(skip, top int) ([]wire, error) {
+	ws, err := transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]wire, error) {
 		var page []wire
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/issues/%s/links?fields=%s&$skip=%d&$top=%d", url.PathEscape(issueID), issueLinkFields, skip, top), &page)
 		return page, err
@@ -139,7 +139,7 @@ type LinkedIssue struct {
 // LinkedIssues returns the issues linked to an issue through the link with
 // that ID (see LinkEnd.LinkID).
 func LinkedIssues(ctx context.Context, c *transport.Client, issueID, linkID string) ([]LinkedIssue, error) {
-	return transport.Paginate(0, PageSize, 0, func(skip, top int) ([]LinkedIssue, error) {
+	return transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]LinkedIssue, error) {
 		var page []LinkedIssue
 		err := c.GetJSON(ctx, fmt.Sprintf("%s?fields=id,idReadable&$skip=%d&$top=%d", linkIssuesPath(issueID, linkID), skip, top), &page)
 		return page, err
