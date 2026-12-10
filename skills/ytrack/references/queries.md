@@ -53,11 +53,6 @@ ytrack issue list -q 'project: APP #Unresolved' --limit 0 --json idReadable,summ
 these terms for you: `--project APP --assignee me --state 'In Progress'`
 becomes `project: APP Assignee: <your login> State: {In Progress}`.
 
-Keywords such as `for:`, `by:`, `tag:` and `has:` are translated into the
-instance's language (a Spanish instance does not know `for:` and matches
-nothing). Field names (`Assignee:`, `State:`), `project:`, `#Unresolved` and
-`sort by:` work on every locale; prefer them.
-
 When a query returns nothing or fails, check the field and value names on a
 real issue (`ytrack issue view APP-123 --json customFields`): on a
-non-English instance or a customized project, `State` may have another name.
+customized project, `State` may have another name.

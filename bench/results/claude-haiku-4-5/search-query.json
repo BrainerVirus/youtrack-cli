@@ -1,7 +1,7 @@
 {
   "case": "search-query",
   "model": "claude-haiku-4-5",
-  "key": "1-618b93a1905fddff-0558ed0f899fbf4d-claude-haiku-4-5",
+  "key": "1-618b93a1905fddff-6670575355a10ea7-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 773,
-        "cacheCreation": 11189,
-        "cacheRead": 56350
+        "output": 651,
+        "cacheCreation": 11147,
+        "cacheRead": 56271
       },
-      "costUSD": 0.032035600000000004,
-      "durationMs": 12331,
+      "costUSD": 0.031333700000000006,
+      "durationMs": 9632,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -45,12 +45,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 509,
-        "cacheCreation": 10922,
-        "cacheRead": 56334
+        "output": 761,
+        "cacheCreation": 11198,
+        "cacheRead": 56311
       },
-      "costUSD": 0.030180000000000002,
-      "durationMs": 11047,
+      "costUSD": 0.031989699999999996,
+      "durationMs": 9408,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -70,7 +70,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "The unresolved regression issues in project APP are:\n\n- **APP-201**\n- **APP-207**"
+      "answer": "The unresolved YouTrack issues in project APP tagged with regression are:\n\n- **APP-201**\n- **APP-207**"
     },
     {
       "run": 3,
@@ -78,16 +78,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 690,
-        "cacheCreation": 11152,
-        "cacheRead": 56240
+        "output": 989,
+        "cacheCreation": 11413,
+        "cacheRead": 56307
       },
-      "costUSD": 0.0315361,
-      "durationMs": 12040,
+      "costUSD": 0.0335593,
+      "durationMs": 12976,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list -q 'project: APP tag: regression' --json idReadable"
+        "ytrack issue list -q 'project: APP tag: regression #Unresolved' --json idReadable"
       ],
       "calls": [
         {
@@ -95,7 +95,7 @@
             "issue",
             "list",
             "-q",
-            "project: APP tag: regression",
+            "project: APP tag: regression #Unresolved",
             "--json",
             "idReadable"
           ],
@@ -103,7 +103,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "The unresolved YouTrack issues in project APP tagged with \"regression\" are:\n\n- **APP-201**\n- **APP-207**"
+      "answer": "The unresolved YouTrack issues in project APP tagged as \"regression\" are:\n\n- **APP-201**\n- **APP-207**"
     }
   ]
 }

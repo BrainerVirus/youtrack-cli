@@ -1,7 +1,7 @@
 {
   "case": "meeting-time",
   "model": "claude-haiku-4-5",
-  "key": "1-55945961b1404590-0558ed0f899fbf4d-claude-haiku-4-5",
+  "key": "1-55945961b1404590-6670575355a10ea7-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 921,
-        "cacheCreation": 11324,
-        "cacheRead": 56237
+        "output": 790,
+        "cacheCreation": 11213,
+        "cacheRead": 56220
       },
-      "costUSD": 0.0330359,
-      "durationMs": 11392,
+      "costUSD": 0.0321572,
+      "durationMs": 10692,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration '1h 30m' --date 2026-12-10 --meeting"
+        "ytrack work-item add APP-123 --duration '1h 30m' --meeting"
       ],
       "calls": [
         {
@@ -31,6 +31,72 @@
             "APP-123",
             "--duration",
             "1h 30m",
+            "--meeting"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today (2026-12-10). The work item ID is 115-3."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 28,
+        "output": 603,
+        "cacheCreation": 11015,
+        "cacheRead": 56221
+      },
+      "costUSD": 0.0308263,
+      "durationMs": 8393,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item add APP-123 --duration '1h 30m' --meeting"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "1h 30m",
+            "--meeting"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        }
+      ],
+      "answer": "Done! I've logged 1h 30m as meeting time on APP-123 for today. The work item ID is `115-3`."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 28,
+        "output": 497,
+        "cacheCreation": 10927,
+        "cacheRead": 56248
+      },
+      "costUSD": 0.030122999999999997,
+      "durationMs": 7378,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-10 --meeting"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "1h30m",
             "--date",
             "2026-12-10",
             "--meeting"
@@ -39,73 +105,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today. The work item ID is `115-3`."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 28,
-        "output": 591,
-        "cacheCreation": 10986,
-        "cacheRead": 56236
-      },
-      "costUSD": 0.030709800000000002,
-      "durationMs": 8901,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --meeting"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "work-item",
-            "add",
-            "APP-123",
-            "--duration",
-            "1h30m",
-            "--meeting"
-          ],
-          "exit": 0,
-          "day": "2026-12-10"
-        }
-      ],
-      "answer": "Done! Logged 1h 30m meeting time on APP-123 for today (work item ID: 115-3)."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 28,
-        "output": 630,
-        "cacheCreation": 11012,
-        "cacheRead": 56249
-      },
-      "costUSD": 0.0309581,
-      "durationMs": 8977,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --meeting"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "work-item",
-            "add",
-            "APP-123",
-            "--duration",
-            "1h30m",
-            "--meeting"
-          ],
-          "exit": 0,
-          "day": "2026-12-10"
-        }
-      ],
-      "answer": "Done! I've logged 1h 30m as meeting time on APP-123 for today (2026-12-10). The work item ID is 115-3."
+      "answer": "Done! Logged 1h 30m as a meeting on APP-123 for today (2026-12-10). Work item ID: 115-3."
     }
   ]
 }

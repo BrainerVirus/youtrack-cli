@@ -19,6 +19,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
+	"github.com/BrainerVirus/youtrack-cli/internal/clierr"
 	"github.com/BrainerVirus/youtrack-cli/internal/config"
 	"github.com/BrainerVirus/youtrack-cli/internal/iostreams"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/root"
@@ -125,9 +126,23 @@ func fakeYtrack(c *Case, args []string, cwd, stdin string) (string, string, int)
 	cmd.SetArgs(args)
 	ran, err := cmd.ExecuteC()
 	if err != nil {
+		// As root.Execute prints it: the error, ytrack's "did you mean" line,
+		// then where to read the usage.
 		msg := "ytrack: " + err.Error() + "\n"
+		help := ""
 		if ran != nil {
-			msg += fmt.Sprintf("Run '%s --help' for usage.\n", ran.CommandPath())
+			help = ran.CommandPath()
+		}
+		if u, ok := errors.AsType[*clierr.Usage](err); ok {
+			if u.Help != "" {
+				help = u.Help
+			}
+			if g := u.Guidance(); g != "" {
+				msg += g + "\n"
+			}
+		}
+		if help != "" {
+			msg += fmt.Sprintf("Run '%s --help' for usage.\n", help)
 		}
 		return out.String(), errOut.String() + msg, 1
 	}
@@ -219,6 +234,9 @@ func remember(c *Case, p parsed, stdin string) {
 			return str(m["id"]) == p.args[1]
 		})
 	case "issue link":
+		if !p.has("type") {
+			return // a listing
+		}
 		links, _ := issue["links"].([]any)
 		issue["links"] = append(links, map[string]any{"phrase": strings.ToLower(p.flag("type")), "issues": p.args[1:]})
 	case "issue attach":
@@ -426,6 +444,9 @@ func str(v any) string {
 
 func viewIssue(c *Case, p parsed) (string, string, int) {
 	id := issueID(p.args[0])
+	if len(p.args) == 2 && isNumber(p.args[0]) { // --comments 12 APP-123
+		id = issueID(p.args[1])
+	}
 	issue, ok := c.Fixtures.Issues[id]
 	for _, is := range c.Fixtures.List {
 		if !ok && str(is["idReadable"]) == id {
@@ -435,20 +456,24 @@ func viewIssue(c *Case, p parsed) (string, string, int) {
 	if !ok {
 		return fail("issue %s not found on %s", id, fakeHost)
 	}
+	limit, limited := commentsLimit(p)
+	comments, _ := issue["comments"].([]any)
+	if limited && len(comments) > limit {
+		comments = comments[len(comments)-limit:]
+	}
 	if p.wantsJSON() {
+		if limited {
+			issue = maps.Clone(issue)
+			issue["comments"] = comments
+		}
 		return toJSON(pick(issue, p.flag("json"))), "", 0
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s\n", id, str(issue["summary"]))
 	fmt.Fprintf(&b, "State: %s  Assignee: %s  Priority: %s\n\n%s\n", str(issue["state"]), str(issue["assignee"]), str(issue["priority"]), str(issue["description"]))
 	if p.has("comments") {
-		comments, _ := issue["comments"].([]any)
-		limit := 10
-		if v := p.flag("comments-limit"); v != "" {
-			_, _ = fmt.Sscan(v, &limit)
-		}
-		if len(comments) > limit {
-			comments = comments[len(comments)-limit:]
+		if !limited && len(comments) > 10 {
+			comments = comments[len(comments)-10:]
 		}
 		for _, cm := range comments {
 			m, _ := cm.(map[string]any)
@@ -456,6 +481,27 @@ func viewIssue(c *Case, p parsed) (string, string, int) {
 		}
 	}
 	return b.String(), "", 0
+}
+
+// commentsLimit is how many of the latest comments issue view shows:
+// --comments N (or --comments=N), else --comments-limit; limited is false
+// when neither names a number.
+func commentsLimit(p parsed) (n int, limited bool) {
+	if v := p.flag("comments"); isNumber(v) {
+		_, _ = fmt.Sscan(v, &n)
+		return n, true
+	}
+	if v := p.flag("comments-limit"); v != "" {
+		_, _ = fmt.Sscan(v, &n)
+		return n, true
+	}
+	return 0, false
+}
+
+func isNumber(s string) bool {
+	var n int
+	_, err := fmt.Sscan(s, &n)
+	return err == nil && fmt.Sprint(n) == s
 }
 
 func listIssues(c *Case, p parsed) (string, string, int) {
@@ -557,21 +603,25 @@ func link(c *Case, p parsed) (string, string, int) {
 		}
 		return b.String(), "", 0
 	}
-	if p.has("list") {
+	note := ""
+	if len(p.args) == 2 && p.args[0] == "list" && !p.has("type") { // issue link list APP-1
+		p.args, note = p.args[1:], "ytrack: listing links; next time run 'ytrack issue link "+p.args[1]+"'\n"
+	}
+	if p.has("list") || len(p.args) == 1 && !p.has("type") {
 		issue := c.Fixtures.Issues[issueID(p.args[0])]
 		links, _ := issue["links"].([]any)
 		if len(links) == 0 {
-			return "", issueID(p.args[0]) + " has no links\n", 0
+			return "", note + issueID(p.args[0]) + " has no links\n", 0
 		}
 		if p.wantsJSON() {
-			return toJSON(links), "", 0
+			return toJSON(links), note, 0
 		}
 		var b strings.Builder
 		for _, l := range links {
 			m, _ := l.(map[string]any)
 			fmt.Fprintf(&b, "%s\t%v\n", m["phrase"], m["issues"])
 		}
-		return b.String(), "", 0
+		return b.String(), note, 0
 	}
 	if len(p.args) < 2 || !p.has("type") {
 		return fail("give the issue, the issues to link and --type <phrase>")

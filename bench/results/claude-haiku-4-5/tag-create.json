@@ -1,7 +1,7 @@
 {
   "case": "tag-create",
   "model": "claude-haiku-4-5",
-  "key": "1-e3b3d70a3eb96c23-0558ed0f899fbf4d-claude-haiku-4-5",
+  "key": "1-e3b3d70a3eb96c23-6670575355a10ea7-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,33 +9,21 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 5,
+      "turns": 4,
       "tokens": {
-        "input": 36,
-        "output": 667,
-        "cacheCreation": 11173,
-        "cacheRead": 79814
+        "input": 28,
+        "output": 610,
+        "cacheCreation": 10981,
+        "cacheRead": 56196
       },
-      "costUSD": 0.0338274,
-      "durationMs": 10792,
+      "costUSD": 0.0307886,
+      "durationMs": 8649,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue edit APP-123 --add-tag safari-19",
-        "ytrack tag create safari-19 \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19"
+        "ytrack tag create safari-19 2\u003e/dev/null || true \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19"
       ],
       "calls": [
-        {
-          "argv": [
-            "issue",
-            "edit",
-            "APP-123",
-            "--add-tag",
-            "safari-19"
-          ],
-          "exit": 1,
-          "day": "2026-12-10"
-        },
         {
           "argv": [
             "tag",
@@ -57,25 +45,26 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "Done! I created the \"safari-19\" tag and added it to issue APP-123."
+      "answer": "Done. Added the `safari-19` tag to APP-123."
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 5,
+      "turns": 6,
       "tokens": {
-        "input": 36,
-        "output": 776,
-        "cacheCreation": 11231,
-        "cacheRead": 79897
+        "input": 44,
+        "output": 634,
+        "cacheCreation": 11306,
+        "cacheRead": 103641
       },
-      "costUSD": 0.0345002,
-      "durationMs": 10517,
+      "costUSD": 0.03631909999999999,
+      "durationMs": 9184,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
         "ytrack issue edit APP-123 --add-tag safari-19",
-        "ytrack tag create safari-19 \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19"
+        "ytrack tag create safari-19",
+        "ytrack issue edit APP-123 --add-tag safari-19"
       ],
       "calls": [
         {
@@ -110,7 +99,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "Done! I created the \"safari-19\" tag and added it to APP-123. The issue is now tagged at https://acme.youtrack.cloud/issue/APP-123."
+      "answer": "Done. Created the tag \"safari-19\" and added it to issue APP-123."
     },
     {
       "run": 3,
@@ -118,12 +107,12 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 687,
-        "cacheCreation": 11201,
-        "cacheRead": 80015
+        "output": 716,
+        "cacheCreation": 11270,
+        "cacheRead": 79946
       },
-      "costUSD": 0.034003500000000006,
-      "durationMs": 12265,
+      "costUSD": 0.0342796,
+      "durationMs": 10370,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -163,7 +152,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "Done. I created the tag `safari-19` and added it to issue APP-123."
+      "answer": "Done. I created the tag \"safari-19\" and added it to APP-123."
     }
   ]
 }

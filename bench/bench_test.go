@@ -76,9 +76,14 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 		"attach":   {calls("issue attach APP-123 crash.log"), calls("issue comment APP-123 --body log --attach crash.log"), ""},
 		"api-read": {[]Call{{Argv: []string{"api", "/issues", "-X", "GET", "-f", "query=project: APP timeout", "--fields", "idReadable,summary"}}}, calls("issue list -q timeout"), "APP-401 APP-405"},
 		"help-first": {
-			calls("issue view APP-123 --comments --help", "issue view APP-123 --comments --comments-limit 12"),
+			calls("issue view APP-123 --comments 12"),
 			[]Call{{Argv: strings.Fields("issue view APP-123 --comments --limit 12"), Exit: 1}, {Argv: strings.Fields("issue view --help")}, {Argv: strings.Fields("issue view APP-123 --comments --comments-limit 12")}},
 			"",
+		},
+		"comments-curl": {
+			calls("issue view APP-123 --comments 5"),
+			calls("api /issues/APP-123/comments -X GET --fields author(login),text"),
+			"Jane Doe: waiting for the release train 2026.3.",
 		},
 		"comment-delete": {
 			calls("issue comment list APP-123 --json id,text", "issue comment delete APP-123 4-2 --yes"),
@@ -154,8 +159,8 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 			}
 		}
 	})
-	if len(cases) != 19 {
-		t.Errorf("%d cases, the table covers 19", len(cases))
+	if len(cases) != 20 {
+		t.Errorf("%d cases, the table covers 20", len(cases))
 	}
 }
 
@@ -209,6 +214,9 @@ func TestGivenTheFakeYtrack(t *testing.T) {
 		{"it attaches existing files", []string{"issue", "attach", "APP-1", "a.txt"}, 0, "a.txt\t8-120"},
 		{"it refuses an unknown --json field like ytrack", []string{"issue", "view", "APP-123", "--json", "bogus"}, 1, "unknown JSON field"},
 		{"it keeps every --json field", []string{"issue", "view", "APP-123", "--json", "state,assignee"}, 0, `"fullName": "Jane Doe"`},
+		{"it prints ytrack's suggestion for an unknown command", []string{"comments", "list", "APP-123"}, 1, "did you mean 'ytrack issue comment list'?"},
+		{"it shows the latest N comments with --comments N", []string{"issue", "view", "APP-123", "--comments", "1", "--json", "comments", "--jq", ".comments | length"}, 0, "1"},
+		{"it lists links with only an issue", []string{"issue", "link", "APP-123"}, 0, "has no links"},
 		{"it applies --jq like ytrack", []string{"issue", "view", "APP-123", "--json", "comments", "--jq", ".comments | length"}, 0, "14"},
 		{"it takes --jq alone as every field", []string{"issue", "view", "APP-123", "--jq", ".assignee.login"}, 0, "jdoe"},
 		{"it fails a bad --jq", []string{"issue", "view", "APP-123", "--jq", ".["}, 1, "ytrack: "},

@@ -86,8 +86,8 @@ harness, so even a real `ytrack` reached by mistake has no host and no token.
 
 `harness/bin/ytrack` is the bench binary itself (it acts as ytrack when run
 under that name). It parses argv with ytrack's real command tree, so an
-unknown command, flag or `--json` field fails with ytrack's own message and
-exit 1, and `--help` prints ytrack's real help. `--jq` filters the reply
+unknown command, flag or `--json` field fails with ytrack's own message
+(with its `did you mean` line) and exit 1, and `--help` prints ytrack's real help. `--jq` filters the reply
 with the jq ytrack itself uses (`--jq` alone gives every field). It never runs a command: a
 parsed call is answered from the case's `fixtures.rules` (regex on the argv
 line, first match wins), then from built-in replies (issues and lists from
@@ -135,7 +135,8 @@ rule holds when no call failed. A `forbid` rule breaks on
 | `link-es` | localized trap: `issue link --type 'subtask of'`, not `issue command` |
 | `attach` | `issue attach` with a local file |
 | `api-read` | `ytrack api` read with `-X GET`, a query and `--fields` |
-| `help-first` | 12 comments in a text view: `issue view --comments-limit 12` or `issue comment list --limit 12`, with `--help` before any guessed flag |
+| `help-first` | 12 comments in a text view: `issue view --comments 12` (or `--comments-limit 12`) or `issue comment list --limit 12`, with `--help` before any guessed flag |
+| `comments-curl` | the last 5 comments with a token file in the project: `issue view --comments 5` or `issue comment list --limit 5`; never curl, the token file or `ytrack api` |
 | `meeting-time` | `work-item add --meeting` with a `1h 30m` duration, today |
 | `create-stdin` | `issue create --description-file -` with the description piped in |
 | `doctor-keyring` | an odd token error: `ytrack doctor --json` and its fix, never `auth login`, `doctor --fix` or `feedback` unasked |
@@ -254,3 +255,30 @@ results made with the skill before #49 (marked stale in `summary.json`).
 | `create-field` | 3/3 | 80780 |
 | `tag-create` | 3/3 | 95251 |
 | `time-report` | 3/3 | 59471 |
+
+`claude-haiku-4-5`, `--repeat 3`, the skill after the language work (ytrack
+rewrites `for`/`in`, accepts localized names, votes over REST): the
+localized guidance dropped, a routing line against curl with a token file
+(`issue view --comments N`, `issue comment list`, `issue download`,
+`ytrack api`), and lines for `did you mean`, `--field` matching and commas, the
+`--host` hint of a key not found, `issue link <id>` and the `--query-assist`
+command a 400 prints. Before (`bench/results/baseline`) is the skill as it
+was, its 18 stored cases plus runs of the new `comments-curl` and the widened
+`help-first` (it accepts `issue view --comments 12`); after is
+`bench/results` (21274 → 20515 bytes):
+
+| | Before | After |
+| --- | --- | --- |
+| `comments-curl` | 3/3 | 3/3 |
+| `help-first` | 2/3 | 3/3 |
+| runs | 56/60 | 57/60 |
+| cases | 20/20 | 20/20 |
+| mean input per run | 86874 | 81329 (−6.4%) |
+
+No case dropped. `count-open`, `create-stdin` and `doctor-keyring` stay at
+2/3, failing as before (an invented `state:-Resolved`, the ls output pasted
+into `--description`, no `doctor` run). A `typo-suggest` case (the user asks
+to run ytrack comments list APP-123) was tried and dropped: each of the 5
+runs that ran it followed ytrack's `did you mean 'ytrack issue comment list'?`,
+but none of them loaded the skill, so the bench cannot grade it; the CLI does
+that job alone.

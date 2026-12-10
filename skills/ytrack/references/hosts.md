@@ -28,9 +28,12 @@ you need. Change paths only when the user asks
 
 Run `ytrack auth status` in this folder first. The error names the host that
 answered and why it was chosen; it suggests `try --host <a> or --host <b>`
-only when two or more other logged-in hosts own the key's project (with one,
-ytrack switches to it, as above). Never switch hosts on any other error,
-and never read `hosts.yml` by hand.
+when two or more other logged-in hosts own the key's project (with one,
+ytrack switches to it, as above), and `--host <host>` or
+`ytrack auth paths add '<dir>/**' --host <host>` when a host tied to other
+folders may own it (the same for a pasted URL on such a host). Pass that
+`--host`; add the path only when the user asks. Never switch hosts on any
+other error, and never read `hosts.yml` by hand.
 
 ## Logins and tokens
 
