@@ -72,10 +72,14 @@ jobs:
       # the step that holds HOMEBREW_TAP_GITHUB_TOKEN.
       - name: Generate shell completions
         run: make completions
+      # The ytrack-verify helper that every ytrack embeds to verify upgrades
+      # (docs/design/upgrade-verifier.md); same reason as the completions.
+      - name: Build the upgrade verifier helpers
+        run: make verifier-blobs
       # goreleaser's `signs` runs cosign on the checksums file. The certificate
       # identity is https://github.com/BrainerVirus/youtrack-cli/.github/workflows/release.yml@<ref>
       # (issuer https://token.actions.githubusercontent.com), which
-      # internal/upgrade.ReleaseIdentity and the install scripts pin.
+      # internal/sigverify.ReleaseIdentity and the install scripts pin.
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
         with:
           cosign-release: v3.1.4

@@ -5,3 +5,4 @@ coverage.out
 /completions/
 /dist/
 /bench/.transcripts/
+/internal/upgrade/verifierblob/*.gz
