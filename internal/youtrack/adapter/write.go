@@ -28,7 +28,7 @@ func ListProjects(ctx context.Context, c *transport.Client) ([]ProjectInfo, erro
 		Name      string `json:"name"`
 		Archived  bool   `json:"archived"`
 	}
-	ws, err := transport.Paginate(0, PageSize, 0, func(skip, top int) ([]wire, error) {
+	ws, err := transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]wire, error) {
 		var page []wire
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/admin/projects?fields=id,shortName,name,archived&$skip=%d&$top=%d", skip, top), &page)
 		return page, err
@@ -45,7 +45,7 @@ func ListProjects(ctx context.Context, c *transport.Client) ([]ProjectInfo, erro
 // list with fields=shortName and stops at the first match.
 func HasProject(ctx context.Context, c *transport.Client, shortName string) (bool, error) {
 	found := false
-	_, err := transport.Paginate(0, PageSize, 0, func(skip, top int) ([]struct{}, error) {
+	_, err := transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]struct{}, error) {
 		var page []struct {
 			ShortName string `json:"shortName"`
 		}
@@ -66,7 +66,7 @@ func HasProject(ctx context.Context, c *transport.Client, shortName string) (boo
 // ProjectFields returns the custom field definitions of a project, by
 // database ID.
 func ProjectFields(ctx context.Context, c *transport.Client, projectID string) ([]customfields.Definition, error) {
-	return transport.Paginate(0, PageSize, 0, func(skip, top int) ([]customfields.Definition, error) {
+	return transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]customfields.Definition, error) {
 		var page []customfields.Definition
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/admin/projects/%s/customFields?fields=%s&$skip=%d&$top=%d",
 			url.PathEscape(projectID), customfields.DefinitionProjection, skip, top), &page)
@@ -78,7 +78,7 @@ func ProjectFields(ctx context.Context, c *transport.Client, projectID string) (
 // by database ID, with their default values (see
 // customfields.SettingsProjection).
 func ProjectFieldSettings(ctx context.Context, c *transport.Client, projectID string) ([]customfields.Definition, error) {
-	return transport.Paginate(0, PageSize, 0, func(skip, top int) ([]customfields.Definition, error) {
+	return transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]customfields.Definition, error) {
 		var page []customfields.Definition
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/admin/projects/%s/customFields?fields=%s&$skip=%d&$top=%d",
 			url.PathEscape(projectID), customfields.SettingsProjection, skip, top), &page)
@@ -177,7 +177,7 @@ func (w wireTag) tag() Tag {
 
 // ListTags returns the tags the user can see.
 func ListTags(ctx context.Context, c *transport.Client) ([]Tag, error) {
-	ws, err := transport.Paginate(0, PageSize, 0, func(skip, top int) ([]wireTag, error) {
+	ws, err := transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]wireTag, error) {
 		var page []wireTag
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/tags?fields=%s&$skip=%d&$top=%d", tagFields, skip, top), &page)
 		return page, err

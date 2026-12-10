@@ -230,7 +230,7 @@ func ListIssues(ctx context.Context, c *transport.Client, opts IssueListOptions)
 	for _, n := range cfNames {
 		base += "&customFields=" + escape(n)
 	}
-	wire, err := transport.Paginate(0, PageSize, opts.Limit, func(skip, top int) ([]wireIssue, error) {
+	wire, err := transport.Paginate(ctx, c, 0, PageSize, opts.Limit, func(ctx context.Context, skip, top int) ([]wireIssue, error) {
 		var page []wireIssue
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/issues?%s&$skip=%d&$top=%d", base, skip, top), &page)
 		return page, err
@@ -299,7 +299,7 @@ func (w wireComment) domain() Comment {
 // limit 0 returns all of them. Deleted comments are left out, so fewer than
 // limit may come back.
 func ListComments(ctx context.Context, c *transport.Client, issueID string, skip, limit int) ([]Comment, error) {
-	wire, err := transport.Paginate(skip, PageSize, limit, func(skip, top int) ([]wireComment, error) {
+	wire, err := transport.Paginate(ctx, c, skip, PageSize, limit, func(ctx context.Context, skip, top int) ([]wireComment, error) {
 		var page []wireComment
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/issues/%s/comments?fields=%s&$skip=%d&$top=%d", url.PathEscape(issueID), commentFields, skip, top), &page)
 		return page, err

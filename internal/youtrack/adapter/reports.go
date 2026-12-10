@@ -48,7 +48,7 @@ func SearchWorkItems(ctx context.Context, c *transport.Client, q WorkItemQuery) 
 	if p := q.params(); p != "" {
 		base += "&" + p
 	}
-	wire, err := transport.Paginate(0, PageSize, 0, func(skip, top int) ([]wireWorkItem, error) {
+	wire, err := transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]wireWorkItem, error) {
 		var page []wireWorkItem
 		err := c.GetJSON(ctx, fmt.Sprintf("%s&$skip=%d&$top=%d", base, skip, top), &page)
 		return page, err
@@ -158,7 +158,7 @@ func ListSavedQueries(ctx context.Context, c *transport.Client) ([]SavedQuery, e
 		Query string    `json:"query"`
 		Owner *wireUser `json:"owner"`
 	}
-	ws, err := transport.Paginate(0, PageSize, 0, func(skip, top int) ([]wire, error) {
+	ws, err := transport.Paginate(ctx, c, 0, PageSize, 0, func(ctx context.Context, skip, top int) ([]wire, error) {
 		var page []wire
 		err := c.GetJSON(ctx, fmt.Sprintf("/api/savedQueries?fields=id,name,query,owner(login)&$skip=%d&$top=%d", skip, top), &page)
 		return page, err
@@ -224,7 +224,7 @@ type ActivityQuery struct {
 func ListActivities(ctx context.Context, c *transport.Client, issueID string, q ActivityQuery) ([]Activity, error) {
 	base := "/api/issues/" + url.PathEscape(issueID) + "/activities?fields=" + activityFields +
 		"&categories=" + url.QueryEscape(strings.Join(q.Categories, ","))
-	ws, err := transport.Paginate(0, PageSize, q.Limit, func(skip, top int) ([]wireActivity, error) {
+	ws, err := transport.Paginate(ctx, c, 0, PageSize, q.Limit, func(ctx context.Context, skip, top int) ([]wireActivity, error) {
 		var page []wireActivity
 		err := c.GetJSON(ctx, fmt.Sprintf("%s&$skip=%d&$top=%d", base, skip, top), &page)
 		return page, err
