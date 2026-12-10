@@ -76,7 +76,7 @@ func refreshSkills(cmd *cobra.Command) {
 // equal to it with a managed copy older than it.
 func syncDue(reg *skill.Registry) bool {
 	v := build.Version
-	if len(reg.Dirs) == 0 || !isReleaseBuild(v) {
+	if len(reg.Dirs) == 0 || !update.IsRelease(v) {
 		return false
 	}
 	stamped := update.IsRelease(reg.Synced)
@@ -95,7 +95,3 @@ func syncDue(reg *skill.Registry) bool {
 	}
 	return older > 0 || (stamped && update.Newer(v, reg.Synced))
 }
-
-// isReleaseBuild reports whether v is a release version (see
-// update.IsReleaseBuild).
-func isReleaseBuild(v string) bool { return update.IsReleaseBuild(v) }

@@ -22,7 +22,7 @@ import (
 // a copy in a repository is the repository's and is only reported.
 func checkSkill(version string) Check {
 	c := Check{ID: "skill", Status: Pass}
-	if !update.IsReleaseBuild(version) {
+	if !update.IsRelease(version) {
 		c.Summary = "development build: skill copies not compared"
 		return c
 	}

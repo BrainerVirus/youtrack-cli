@@ -75,7 +75,10 @@ through the GitHub API instead, with the same checks.
 When Homebrew, Scoop or WinGet installed ytrack, upgrade prints that package
 manager's command instead and changes nothing. A binary built from source
 (` + "`go install`" + `, ` + "`go build`" + `) carries no release verifier;
-upgrade prints the ` + "`go install`" + ` command instead.`,
+upgrade prints the ` + "`go install`" + ` command instead. A development build
+(` + "`make build`" + ` off a release tag, such as 0.8.0-3-gabc1234 or 0.8.0-dirty)
+is never upgraded in the background, and upgrade replaces it only with the
+release --version names.`,
 		Example: `  $ ytrack upgrade
   $ ytrack upgrade --check
   $ ytrack upgrade --version v0.3.0`,
@@ -148,6 +151,12 @@ func run(ctx context.Context, f *cmdutil.Factory, o *Options, check bool, versio
 		fmt.Fprintf(out, "%s\n", m.Command)
 		return nil
 	}
+	// A development build (make build between releases, a modified
+	// checkout) is replaced only by a release the user names.
+	if version == "" && !check && !update.IsRelease(f.AppVersion) {
+		return fmt.Errorf("ytrack %s is a development build; not replacing it with the latest release. "+
+			"Rebuild it from your checkout, or install a release over it with `ytrack upgrade --version vX.Y.Z`", f.AppVersion)
+	}
 	upgrade.RemoveOld(resolved)
 
 	client := &update.Client{HTTP: o.HTTP, APIURL: o.APIURL, UserAgent: "ytrack/" + f.AppVersion}
@@ -168,10 +177,10 @@ func run(ctx context.Context, f *cmdutil.Factory, o *Options, check bool, versio
 	latest := rel.Version()
 	if check {
 		switch {
-		case update.Newer(latest, current):
-			fmt.Fprintf(out, "ytrack %s is available (installed: %s)\n%s\nRun `ytrack upgrade` to install it.\n", latest, current, rel.URL)
 		case !update.IsRelease(current):
 			fmt.Fprintf(out, "the latest release is %s (installed: %s, a development build)\n", latest, current)
+		case update.Newer(latest, current):
+			fmt.Fprintf(out, "ytrack %s is available (installed: %s)\n%s\nRun `ytrack upgrade` to install it.\n", latest, current, rel.URL)
 		default:
 			fmt.Fprintf(out, "ytrack %s is up to date\n", current)
 		}
@@ -293,6 +302,10 @@ func runAuto(ctx context.Context, f *cmdutil.Factory, o *Options) error {
 	}
 	if m := update.DetectManager(exe, resolved); m != nil {
 		fmt.Fprintf(errOut, "ytrack was installed with %s; not upgrading in the background\n", m.Name)
+		return nil
+	}
+	if !update.IsRelease(f.AppVersion) {
+		fmt.Fprintf(errOut, "ytrack %s is a development build; not upgrading in the background\n", f.AppVersion)
 		return nil
 	}
 	if o.Verifier == nil && !upgrade.HasVerifier() {

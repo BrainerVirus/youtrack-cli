@@ -1,6 +1,7 @@
 package update
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -39,11 +40,21 @@ func parseVersion(s string) (version, bool) {
 	return v, true
 }
 
-// IsRelease reports whether s is a semantic version (with or without "v").
-// Development builds ("dev", "test", a git describe string) are not.
+// devBuild matches the versions of builds made between releases, which
+// parse as semantic versions: the suffix `git describe --tags --dirty` adds
+// (make build), and the Go pseudo-version `go build` or `go install` stamps
+// at a commit (0.7.3-0.20261125120000-de37268abcd1, or
+// 0.0.0-20261125120000-de37268abcd1).
+var devBuild = regexp.MustCompile(`-[0-9]+-g[0-9a-f]+(-dirty)?$|-dirty$|[-.][0-9]{14}-[0-9a-f]{12}$`)
+
+// IsRelease reports whether s is a release version: X.Y.Z with or without
+// "v", optionally with a prerelease (-rc.1). Development builds are not:
+// "dev", a git describe string (0.8.0-12-gabc1234, 0.8.0-dirty), build
+// metadata (Go stamps "+dirty" on a build of a modified checkout) and Go
+// pseudo-versions. Such a build never checks for or installs releases.
 func IsRelease(s string) bool {
 	_, ok := parseVersion(s)
-	return ok
+	return ok && !strings.Contains(s, "+") && !devBuild.MatchString(s)
 }
 
 // Newer reports whether version a is newer than b. It is false when either

@@ -10,6 +10,42 @@ import (
 	"github.com/BrainerVirus/youtrack-cli/internal/upgrade/upgradetest"
 )
 
+func TestIsRelease(t *testing.T) {
+	for v, want := range map[string]bool{
+		"0.8.0":       true,
+		"v0.8.0":      true,
+		"1.10.0":      true,
+		"v1.2.0-rc.1": true,
+		"1.2.0-beta":  true,
+		// make build between releases or of a modified checkout
+		// (git describe --tags --dirty).
+		"0.8.0-12-gabc1234":         false,
+		"v0.8.0-12-gabc1234":        false,
+		"0.8.0-12-gabc1234-dirty":   false,
+		"0.8.0-dirty":               false,
+		"v0.8.0-dirty":              false,
+		"1.2.0-rc.1-3-gabc1234":     false,
+		"0.8.0-12-gabc1234567890ab": false,
+		// Go stamps "+dirty" on a build of a modified checkout, and
+		// pseudo-versions on go build or go install at a commit.
+		"0.8.0+dirty":                                false,
+		"0.7.3-0.20261125120000-de37268abcd1":        false,
+		"0.0.0-20261125120000-de37268abcd1":          false,
+		"v0.7.3-0.20261125120000-de37268abcd1+dirty": false,
+		// git describe --always without a tag, and the Makefile fallback.
+		"abc1234": false,
+		"dev":     false,
+		"test":    false,
+		"":        false,
+		"1.2":     false,
+		"01.2.0":  false,
+	} {
+		if got := update.IsRelease(v); got != want {
+			t.Errorf("IsRelease(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
 func TestNewer(t *testing.T) {
 	for _, tc := range []struct {
 		a, b string
