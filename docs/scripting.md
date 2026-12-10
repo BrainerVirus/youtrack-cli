@@ -101,7 +101,7 @@ installs releases.
 | `config.yml`: `browser`, `timezone`, `check_update`, `auto_upgrade` | config directory: `$YTRACK_CONFIG_DIR`, else `$XDG_CONFIG_HOME/ytrack`, else `%AppData%\ytrack` on Windows, else `~/.config/ytrack` |
 | `hosts.yml`: hosts, their `paths`, the default host (never tokens) | config directory |
 | `credentials.yml`: tokens, only with `auth login --insecure-storage` | config directory |
-| `state.yml` (release check, background upgrade), `skills.yml` (installed skill copies), `auto-upgrade.log`, `upgrade.lock` | state directory: `$XDG_STATE_HOME/ytrack`, else `%LOCALAPPDATA%\ytrack` on Windows, else `~/.local/state/ytrack` |
+| `state.yml` (release check, background upgrade), `skills.yml` (installed skill copies), `auto-upgrade.log`, `release-check.log`, `upgrade.lock` | state directory: `$XDG_STATE_HOME/ytrack`, else `%LOCALAPPDATA%\ytrack` on Windows, else `~/.local/state/ytrack` |
 | `projects.json` (which host owns a project, 7 days) | cache directory: `$YTRACK_CACHE_DIR`, else `$XDG_CACHE_HOME/ytrack`, else `~/.cache/ytrack`, `~/Library/Caches/ytrack` on macOS, `%LocalAppData%\ytrack` on Windows |
 
 A `config.yml` with every key:

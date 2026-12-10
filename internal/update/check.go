@@ -89,11 +89,23 @@ type Notice struct {
 // release is newer than current. It returns nil without any network call
 // when a check already happened within the interval. A check cancelled
 // through ctx (abandoned by the caller) records nothing, so the next run
-// asks again.
+// asks again unless the caller records the attempt (RecordAttempt).
 func CheckDaily(ctx context.Context, c *Client, statePath, current string, now time.Time) (*Notice, error) {
 	if !Due(statePath, now) {
 		return nil, nil
 	}
+	return Refresh(ctx, c, statePath, current, now)
+}
+
+// RecordAttempt records a check started at now that will not finish in this
+// process, so Due waits CheckInterval before the next one; the cached
+// release stays.
+func RecordAttempt(statePath string, now time.Time) {
+	updateState(statePath, func(s *State) { s.CheckedAt = now })
+}
+
+// Refresh is CheckDaily without the CheckInterval gate: it always asks.
+func Refresh(ctx context.Context, c *Client, statePath, current string, now time.Time) (*Notice, error) {
 	rel, err := c.Latest(ctx)
 	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
 		return nil, err

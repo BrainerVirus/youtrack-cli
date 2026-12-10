@@ -52,7 +52,7 @@ func defaults(f *cmdutil.Factory) *Options {
 // NewCmdUpgrade returns the upgrade command. opts nil means the real
 // GitHub releases, trust root and executable.
 func NewCmdUpgrade(f *cmdutil.Factory, opts *Options) *cobra.Command {
-	var check, auto bool
+	var check, auto, refresh bool
 	var version string
 	cmd := &cobra.Command{
 		Use:   "upgrade",
@@ -88,6 +88,9 @@ manager's command instead and changes nothing.`,
 			if auto {
 				return runAuto(cmd.Context(), f, o)
 			}
+			if refresh {
+				return runRefresh(cmd.Context(), f, o)
+			}
 			return run(cmd.Context(), f, o, check, version)
 		},
 	}
@@ -98,7 +101,33 @@ manager's command instead and changes nothing.`,
 	_ = cmd.Flags().MarkHidden("auto")
 	cmd.MarkFlagsMutuallyExclusive("auto", "check")
 	cmd.MarkFlagsMutuallyExclusive("auto", "version")
+	// The release check a command hands off when it finishes first (see
+	// pkg/cmd/root).
+	cmd.Flags().BoolVar(&refresh, "refresh", false, "Refresh the cached latest release in the background")
+	_ = cmd.Flags().MarkHidden("refresh")
+	cmd.MarkFlagsMutuallyExclusive("refresh", "auto", "check", "version")
 	return cmd
+}
+
+// refreshTimeout bounds `ytrack upgrade --refresh`, which nobody waits for.
+const refreshTimeout = 30 * time.Second
+
+// runRefresh is `ytrack upgrade --refresh`: it asks for the latest release
+// and records it in the state file, as the daily check does, whatever the
+// last check's age (the command that started it recorded the attempt).
+func runRefresh(ctx context.Context, f *cmdutil.Factory, o *Options) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	statePath, err := update.StatePath()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
+	defer cancel()
+	client := &update.Client{HTTP: o.HTTP, APIURL: o.APIURL, UserAgent: "ytrack/" + f.AppVersion}
+	_, err = update.Refresh(ctx, client, statePath, f.AppVersion, f.Clock())
+	return err
 }
 
 func run(ctx context.Context, f *cmdutil.Factory, o *Options, check bool, version string) error {

@@ -115,6 +115,29 @@ func TestCheckDaily(t *testing.T) {
 			t.Errorf("requests = %d, want 1", got)
 		}
 	})
+
+	t.Run("given a recorded attempt, it keeps the cached release and waits 24h; Refresh asks anyway", func(t *testing.T) {
+		srv := upgradetest.NewServer(t, s, &upgradetest.Release{Version: "1.2.0"})
+		c := &update.Client{HTTP: srv.Client(), APIURL: srv.URL}
+		state := filepath.Join(t.TempDir(), "state.yml")
+		if err := update.WriteState(state, update.State{CheckedAt: now.Add(-48 * time.Hour), LatestVersion: "1.1.0"}); err != nil {
+			t.Fatal(err)
+		}
+		update.RecordAttempt(state, now)
+		if s := update.ReadState(state); s.LatestVersion != "1.1.0" || !s.CheckedAt.Equal(now) {
+			t.Fatalf("state = %+v, want the cached 1.1.0 attempted now", s)
+		}
+		if n, err := update.CheckDaily(context.Background(), c, state, "1.0.0", now.Add(23*time.Hour)); err != nil || n != nil || len(srv.Requests()) != 0 {
+			t.Fatalf("within 24h of the attempt: notice = %+v, err = %v, requests = %v", n, err, srv.Requests())
+		}
+		n, err := update.Refresh(context.Background(), c, state, "1.0.0", now.Add(time.Minute))
+		if err != nil || n == nil || n.Latest != "1.2.0" {
+			t.Fatalf("Refresh: notice = %+v, err = %v", n, err)
+		}
+		if s := update.ReadState(state); s.LatestVersion != "1.2.0" || !s.CheckedAt.Equal(now.Add(time.Minute)) {
+			t.Errorf("state = %+v, want 1.2.0 checked by the refresh", s)
+		}
+	})
 }
 
 func TestPending(t *testing.T) {
