@@ -98,10 +98,11 @@ installs releases.
 ## Timeouts and retries
 
 - **Each request** gets `YTRACK_TIMEOUT` (default `60s`) to finish, response
-  headers and body included; a request that times out is not retried. An
-  invalid or non-positive value is ignored with a warning. `issue download`
-  uses it as the longest pause in a transfer, not as a limit on the whole
-  file.
+  headers and body included; a request that times out is not retried and
+  exits 1 with `request timed out after 60s (YTRACK_TIMEOUT)`, naming the
+  request and the limit. An invalid or non-positive value is ignored with a
+  warning. `issue download` uses it as the longest pause in a transfer, not
+  as a limit on the whole file.
 - **A paginated walk** (`issue list`, `api --paginate` and other lists that
   fetch page by page) stops after 10 times `YTRACK_TIMEOUT` (10 minutes by
   default), however quick each page is, and exits 1. Raise `YTRACK_TIMEOUT`
@@ -109,9 +110,10 @@ installs releases.
 - **Reads are retried, writes never.** A `GET` or `HEAD` that fails before
   any response (a refused or reset connection) or is answered 429, 502, 503
   or 504 is sent again, up to 3 attempts in all. ytrack waits as long as the
-  server's `Retry-After` header asks (seconds or a date), or about 0.5 s then
-  1 s otherwise. When `Retry-After` asks for more than 30 s, or the wait would
-  pass the walk's deadline, ytrack stops and reports the answer it got. A
+  server's `Retry-After` header asks (seconds or a date; a date already past
+  means at once), or about 0.5 s then 1 s otherwise. When `Retry-After` asks
+  for more than 30 s, however large the number, or the wait would pass the
+  walk's deadline, ytrack stops and reports the answer it got. A
   `POST`, `PUT` or `DELETE` (creating a work item, a comment, a command) is
   sent once, so a lost answer can never duplicate it. The error names the last
   status (`HTTP 503`), and `--debug` logs each retry.

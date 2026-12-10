@@ -71,8 +71,8 @@ func TestReliability(t *testing.T) {
 		if el := time.Since(start); el > 5*time.Second {
 			t.Errorf("took %s, want about 300ms", el)
 		}
-		if !strings.Contains(env.Stderr.String(), "Timeout") && !strings.Contains(env.Stderr.String(), "timeout") {
-			t.Errorf("stderr = %q, want a timeout", env.Stderr)
+		if want := "request timed out after 300ms (YTRACK_TIMEOUT)"; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr = %q, want %q", env.Stderr, want)
 		}
 		if got := n.Load(); got != 1 {
 			t.Errorf("requests = %d, want 1", got)
