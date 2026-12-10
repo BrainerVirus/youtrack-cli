@@ -44,9 +44,15 @@ ytrack: unknown flag: --limt
 did you mean --limit?
 Run 'ytrack issue list --help' for usage.
 
-$ ytrack issue view APP-1 --comments 12
-ytrack: expected one issue ID or URL, e.g. APP-123
---comments takes no value; for a number use --comments-limit 12
+$ ytrack issue view APP-1 --limit 12
+ytrack: unknown flag: --limit
+did you mean '--comments N' or 'ytrack issue comment list <id> --limit N'?
+Run 'ytrack issue view --help' for usage.
+
+$ ytrack issue list --all 12
+ytrack: unexpected argument "12" for "ytrack issue list"
+--all takes no value
+Run 'ytrack issue list --help' for usage.
 
 $ ytrack comments list APP-1
 ytrack: unknown command "comments" for "ytrack"
@@ -55,7 +61,9 @@ Run 'ytrack --help' for usage.
 ```
 
 An unknown flag suggests close ones, also a flag of the same idea under
-another name (`--limit` on `issue view` suggests `--comments-limit`). Help
+another name (`--limit` on `issue view` suggests `--comments N` and
+`issue comment list --limit`). A number after a flag that takes no value
+names the number flag of the same idea when there is one. Help
 shows bool flags as `--flag[=true|false]`, and a bad typed value says what is
 expected (`must be an integer`).
 

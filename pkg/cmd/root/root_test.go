@@ -50,10 +50,10 @@ func TestUsageErrorsNameTheIntendedFlag(t *testing.T) {
 		args []string
 		hint string
 	}{
-		"an unknown flag close to a real one":       {[]string{"issue", "view", "APP-1", "--comments", "--limit", "12"}, "did you mean --comments-limit?"},
+		"--limit on issue view":                     {[]string{"issue", "view", "APP-1", "--limit", "12"}, "did you mean '--comments N' or 'ytrack issue comment list <id> --limit N'?"},
+		"an unknown flag close to a real one":       {[]string{"issue", "view", "APP-1", "--coments-limit", "12"}, "did you mean --comments-limit?"},
 		"a typo":                                    {[]string{"issue", "list", "--limt", "5"}, "did you mean --limit?"},
-		"a number after a flag that takes no value": {[]string{"issue", "view", "APP-1", "--comments", "12"}, "--comments takes no value; for a number use --comments-limit 12"},
-		"a number given with =":                     {[]string{"issue", "view", "APP-1", "--comments=12"}, "--comments takes no value; for a number use --comments-limit 12"},
+		"a number after a flag that takes no value": {[]string{"issue", "list", "--all", "12"}, "--all takes no value"},
 		"a short prefix":                            {[]string{"issue", "list", "--li", "5"}, "did you mean --limit?"},
 		"two swapped letters":                       {[]string{"issue", "view", "APP-1", "--hots", "x"}, "did you mean --host?"},
 	} {
@@ -83,6 +83,7 @@ func TestUsageErrorsNameTheIntendedFlag(t *testing.T) {
 	for _, args := range [][]string{
 		{"issue", "view", "APP-1", "extra", "--", "--comments", "12"},
 		{"issue", "view", "APP-1", "extra", "--jq", "--comments", "12"},
+		{"issue", "view", "APP-1", "extra", "--comments", "12"},
 	} {
 		t.Run("given "+strings.Join(args, " ")+", it gives no number hint", func(t *testing.T) {
 			env := cmdtest.New(t)

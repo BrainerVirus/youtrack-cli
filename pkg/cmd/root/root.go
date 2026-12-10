@@ -242,6 +242,9 @@ func numberHint(cmd *cobra.Command, args []string) string {
 		if fl == nil || fl.Value.Type() != "bool" {
 			continue
 		}
+		if n, ok := fl.Value.(interface{ TakesNumber() bool }); ok && n.TakesNumber() {
+			continue // `issue view --comments 12` is valid
+		}
 		hint := "--" + name + " takes no value"
 		cmd.Flags().VisitAll(func(o *pflag.Flag) {
 			if strings.HasPrefix(o.Name, name+"-") && o.Value.Type() == "int" {

@@ -26,13 +26,15 @@ import (
 var Fields = []string{"issue", "url", "issues", "command", "dryRun", "commands", "suggestions"}
 
 type options struct {
-	refs     []shared.Ref
-	query    string
-	comment  string
-	silent   bool
-	dryRun   bool
-	assist   bool
-	exporter *output.Exporter
+	refs    []shared.Ref
+	query   string
+	comment string
+	// issueArgs are the issues as given (IDs or URLs), for a copyable retry.
+	issueArgs []string
+	silent    bool
+	dryRun    bool
+	assist    bool
+	exporter  *output.Exporter
 }
 
 type target struct{ Issue, URL string }
@@ -122,6 +124,7 @@ JSON fields:
 		ValidArgsFunction: shared.CompleteIssues(f, -1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ids, query := args[:len(args)-1], args[len(args)-1]
+			opts.issueArgs = ids
 			var hostRef shared.Ref
 			for _, arg := range ids {
 				ref, err := shared.ParseRef(arg)
@@ -216,7 +219,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	}
 	if err != nil {
 		if apiErr, ok := errors.AsType[*transport.APIError](err); ok && opts.silent && apiErr.StatusCode == http.StatusForbidden {
-			return fmt.Errorf("%w\n`--silent` needs the Apply Commands Silently permission in the project; retry without --silent (the change then notifies watchers)", err)
+			return silentForbidden(err, f, opts, ids)
 		}
 		if apiErr, ok := errors.AsType[*transport.APIError](err); ok && apiErr.StatusCode == http.StatusBadRequest {
 			return fmt.Errorf("%w\nnothing was changed; `ytrack issue command %s %s --dry-run` shows how YouTrack parses each part (command words follow the instance's language)%s", err, strings.Join(ids, " "), shellQuote(opts.query), fieldHint(ctx, client, ids[0], opts.query))
@@ -327,6 +330,44 @@ func plainText(s string) string {
 }
 
 // shellQuote single-quotes s for a copyable command line.
+// silentForbidden explains a 403 to --silent: YouTrack applied nothing, and
+// the next step is the same command without --silent, or the permission.
+func silentForbidden(err error, f *cmdutil.Factory, opts *options, ids []string) error {
+	var projects []string
+	for _, id := range ids {
+		p := cmdutil.IssueProject(id)
+		if p == "" {
+			projects = nil
+			break
+		}
+		if !slices.Contains(projects, p) {
+			projects = append(projects, p)
+		}
+	}
+	where, admin := "in the project", "a project admin"
+	if len(projects) > 0 {
+		list := strings.Join(projects, ", ")
+		where, admin = "in project "+list, "a "+list+" project admin"
+		if len(projects) > 1 {
+			where, admin = "in projects "+list, "an admin of projects "+list
+		}
+	}
+	retry := []string{"ytrack", "issue", "command"}
+	for _, a := range opts.issueArgs {
+		retry = append(retry, shared.ShellArg(a))
+	}
+	retry = append(retry, shared.ShellArg(opts.query))
+	if opts.comment != "" {
+		retry = append(retry, "--comment", shared.ShellArg(opts.comment))
+	}
+	if f.HostFlag != "" {
+		retry = append(retry, "--host", shared.ShellArg(f.HostFlag))
+	}
+	return fmt.Errorf("%w\nnothing was changed: --silent needs the Apply Commands Silently permission %s, which this account does not have\n"+
+		"to apply it and notify watchers, run: %s\n"+
+		"to apply changes silently, ask %s for Apply Commands Silently", err, where, strings.Join(retry, " "), admin)
+}
+
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

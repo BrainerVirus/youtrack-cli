@@ -198,7 +198,10 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	}
 	issues, err := adapter.ListIssues(cmd.Context(), client, adapter.IssueListOptions{Query: query, Attrs: attrs, Limit: opts.limit})
 	if err != nil {
-		return assigneeHint(err, opts.assignee)
+		if hinted := assigneeHint(err, opts.assignee); hinted != nil {
+			return hinted
+		}
+		return shared.QueryAssistHint(err, query)
 	}
 
 	ios := f.IOStreams
@@ -275,11 +278,12 @@ func assist(cmd *cobra.Command, f *cmdutil.Factory, query string, exporter *outp
 
 // assigneeHint adds, to YouTrack's "cannot parse the query" answer, the
 // likely cause when --assignee is set: YouTrack rejects a search for a user
-// it does not know the same way as a malformed query.
+// it does not know the same way as a malformed query. It returns nil when
+// the hint does not apply.
 func assigneeHint(err error, assignee string) error {
 	apiErr, ok := errors.AsType[*transport.APIError](err)
 	if !ok || assignee == "" || apiErr.StatusCode != http.StatusBadRequest || apiErr.Code != "invalid_query" {
-		return err
+		return nil
 	}
 	return fmt.Errorf("%w; is %q a YouTrack login? (--assignee takes a login or me)", err, strings.TrimSpace(assignee))
 }

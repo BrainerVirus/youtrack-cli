@@ -71,8 +71,8 @@ func NewCmdLink(f *cmdutil.Factory) *cobra.Command {
 makes APP-1 depend on APP-2. Linking issues that are already linked that way
 changes nothing. To remove a link, use "ytrack issue unlink".
 
---list prints the issue's links, one line per linked issue, and
---list-types the instance's link types.
+An issue alone (or with --list) prints its links of every type, one line
+per linked issue, and --list-types the instance's link types.
 
 ` + TypeHelp + `
 
@@ -89,11 +89,23 @@ JSON fields of a link type (--list-types):
 		Example: `  $ ytrack issue link APP-1 APP-2 --type 'depends on'
   $ ytrack issue link APP-1 APP-2 APP-3 --type 'subtask of'
   $ ytrack issue link APP-1 APP-9 --type relates
-  $ ytrack issue link APP-1 --list
-  $ ytrack issue link APP-1 --list --json phrase,issues
+  $ ytrack issue link APP-1
+  $ ytrack issue link APP-1 --json phrase,issues
   $ ytrack issue link --list-types`,
 		ValidArgsFunction: shared.CompleteIssues(f, -1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 2 && args[0] == "list" {
+				// `issue link list APP-1`: agents guess a list verb; "list" is
+				// never an issue ID, so list and name the real command.
+				args = args[1:]
+				opts.list = true
+				if !cmd.Flags().Changed("type") {
+					fmt.Fprintf(f.IOStreams.ErrOut, "note: the command is `ytrack issue link %s`\n", args[0])
+				}
+			}
+			if len(args) == 1 && !opts.listTypes && !cmd.Flags().Changed("type") {
+				opts.list = true // one issue alone: its links of every type
+			}
 			if err := checkMode(opts, cmd, args); err != nil {
 				return err
 			}
