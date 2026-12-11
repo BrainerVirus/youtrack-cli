@@ -35,7 +35,7 @@
   <circle class="ring" cx="640" cy="48" r="12" stroke-width="4"/>
   <circle class="ring" cx="640" cy="132" r="12" stroke-width="4"/>
   <circle class="ring" cx="640" cy="216" r="12" stroke-width="4"/>
-  <g class="train"><rect x="628" y="22" width="24" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="628" y="47" width="24" height="22" rx="7" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
+  <g class="train"><rect x="628" y="18" width="24" height="13" rx="5" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/><rect x="628" y="65" width="24" height="13" rx="5" fill="#F2B134" stroke="#1B1D2A" stroke-width="3"/></g>
   <g class="body muted" font-size="27">
     <text x="672" y="57">~/oss/acme</text>
     <text x="672" y="141">acme.youtrack.cloud</text>
