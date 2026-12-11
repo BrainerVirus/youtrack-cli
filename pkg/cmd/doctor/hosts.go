@@ -280,9 +280,7 @@ func probe(ctx context.Context, f *cmdutil.Factory, t target, token string) ([]C
 	case strings.HasPrefix(strings.ToLower(loc.Locale), "en"):
 		lang.Summary = "UI language " + loc.Name + " (" + loc.Locale + ")"
 	default:
-		lang.Status = Warn
-		lang.Summary = "UI language " + loc.Name + " (" + loc.Locale + "): YouTrack reads search and command keywords such as `for: me` and `for me` in it, so English keywords fail"
-		lang.Fix = "write field names, which are never translated: `Assignee: me` in searches (or --assignee me), `Assignee me` and `State Fixed` in commands"
+		lang.Summary = "UI language " + loc.Name + " (" + loc.Locale + "): ytrack sends `for:` as `Assignee:`, retries `issue command` with field names, and accepts the names this UI shows"
 	}
 	checks = append(checks, lang)
 	return checks, who

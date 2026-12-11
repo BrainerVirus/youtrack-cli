@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `ytrack doctor` no longer warns about a non-English YouTrack UI: since 0.9.0 ytrack sends `for:` as `Assignee:`, retries `issue command` with field names and accepts localized names, so the UI language check passes and reports the language for information.
+
 ## [0.9.0] - 2026-12-10
 
 ### Added
