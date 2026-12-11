@@ -634,7 +634,7 @@ Example config metadata:
 hosts:
   acme.youtrack.cloud:
     url: https://acme.youtrack.cloud
-    user: cristhofer
+    user: jdoe
     auth: oauth
     capabilities:
       schema_hash: sha256:...
@@ -906,7 +906,7 @@ Example:
 
 ```text
 acme.youtrack.cloud
-  ✓ Logged in as cristhofer
+  ✓ Logged in as jdoe
   ✓ Active host
 
 bugs.example.net
@@ -931,7 +931,7 @@ Config stores metadata, not secrets:
 hosts:
   acme.youtrack.cloud:
     url: https://acme.youtrack.cloud
-    user: cristhofer
+    user: jdoe
     auth: oauth
 
   bugs.example.net:
@@ -1116,7 +1116,7 @@ Example output:
 
 ```text
 ID        STATE        PRIORITY   ASSIGNEE     SUMMARY
-APP-248   Open         Critical   cristhofer   Login fails with SSO
+APP-248   Open         Critical   jdoe         Login fails with SSO
 APP-241   In Progress  Major      maria        Migrate API endpoint
 APP-233   Open         Normal     —            Improve dashboard
 ```
