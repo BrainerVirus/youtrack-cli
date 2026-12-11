@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `ytrack upgrade` and the daily release check survive GitHub's API rate limit (60 requests an hour per IP address without a token): they send `GH_TOKEN`, else `GITHUB_TOKEN`, else the GitHub CLI's token (`gh auth token`, only from `ytrack upgrade` and its detached runs, never from the check a command runs alongside itself), over https to `api.github.com` only and never across a redirect to another host. When the API is rate-limited anyway, ytrack reads the latest tag from the `github.com/BrainerVirus/youtrack-cli/releases/latest` redirect and downloads the release from `releases/download/<tag>/`, with the same signature, checksum and smoke-test checks; the background upgrade still waits until a release is a day old. If that fails too, the error says when the limit resets and to set `GH_TOKEN` ([docs](docs/install.md#github-rate-limits)).
+- An issue URL pasted without its scheme (`acme.youtrack.cloud/issue/APP-123`) is accepted and selects its host, as https or the logged-in host's own scheme; text that is not a host name followed by an issue path is still rejected.
 
 ## [0.9.1] - 2026-12-10
 
