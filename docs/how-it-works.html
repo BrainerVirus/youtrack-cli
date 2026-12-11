@@ -360,7 +360,7 @@
       <p>In a search, <code>for: me</code> is always sent as <code>Assignee: me</code>, which YouTrack treats the same, with a <code>note:</code> line on stderr. Text inside braces or double quotes is never changed.</p>
       <p><code>ytrack issue command</code> sends <code>for me</code> or <code>in APP</code> as typed. Only when YouTrack rejects it does ytrack try <code>Assignee me</code> or <code>Project APP</code>, and it applies the rewrite once, with a note, only if YouTrack parses every part.</p>
       <p><code>--field</code> and <code>issue link --type</code> also take the names the UI shows in its language, such as <code>Zustand</code> for <code>State</code>; ytrack sends the field's own name and says so.</p>
-      <p><code>ytrack doctor</code> reads each host's UI language and warns when it is not English.</p>
+      <p><code>ytrack doctor</code> reports each host's UI language; none needs anything from you.</p>
       <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/issues.md#keywords-and-languages">Read keywords and languages in docs/issues.md</a></p>
     </div>
     <figure class="stage" id="lang-stage">
@@ -459,7 +459,7 @@
 <span class="ok">✓</span> token from the OS keyring
 <span class="ok">✓</span> https://acme.youtrack.cloud answers (180ms)
 <span class="ok">✓</span> the token works
-<span class="note">!</span> UI language Deutsch (de_DE): YouTrack reads search and command keywords such as `for: me` and `for me` in it, so English keywords fail
+<span class="ok">✓</span> UI language Deutsch (de_DE): ytrack sends `for:` as `Assignee:`, retries `issue command` with field names, and accepts the names this UI shows
 <span class="ok">✓</span> clock in sync with the host</pre>
       <div class="controls"><button type="button" id="scrub" aria-pressed="false">Scrub it as ytrack feedback does</button></div>
       <pre class="term scrub" id="scrub-term" aria-live="polite">issue view APP-123 on acme.youtrack.cloud crashes for jdoe
