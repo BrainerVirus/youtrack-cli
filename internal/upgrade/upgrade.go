@@ -47,6 +47,13 @@ var retryDelays = []time.Duration{time.Second, 2 * time.Second}
 // paths keep the same guards (https only, no redirect off https, size limit,
 // User-Agent), and the signature and checksum checks run on the bytes either
 // way.
+//
+// A release FromWeb (the API was rate-limited) is fetched from its release
+// download URLs only, with no API fallback; a signature bundle missing there
+// is refused as a release without one is.
+//
+// The token goes on API requests only, and a redirect to another host (the
+// object storage the API sends assets to) drops it.
 type Downloader struct {
 	HTTP *http.Client
 	// Verifier checks the checksums file's signature; nil refuses every
@@ -58,6 +65,8 @@ type Downloader struct {
 	// APIURL is the GitHub REST API root used for the fallback;
 	// update.DefaultAPIURL when empty.
 	APIURL string
+	// Token returns the token for APIURL; nil asks unauthenticated.
+	Token func(ctx context.Context) string
 	// Sleep waits between retries; nil waits on a timer, honouring ctx.
 	Sleep func(ctx context.Context, d time.Duration) error
 	// Notice, when set, is told each time a file came through the API
@@ -83,11 +92,15 @@ func (d *Downloader) Binary(ctx context.Context, rel *update.Release) ([]byte, e
 		return nil, fmt.Errorf("%w: release %s has no signature (%s)", ErrRefused, rel.Tag, BundleName(ver))
 	}
 
-	sums, err := d.fetch(ctx, rel.Tag, checksums, maxSmallFile)
+	sums, err := d.fetch(ctx, rel, checksums, maxSmallFile)
 	if err != nil {
 		return nil, err
 	}
-	sig, err := d.fetch(ctx, rel.Tag, bundle, maxSmallFile)
+	sig, err := d.fetch(ctx, rel, bundle, maxSmallFile)
+	var hf *httpFailure
+	if err != nil && rel.FromWeb() && errors.As(err, &hf) && hf.status == http.StatusNotFound {
+		return nil, fmt.Errorf("%w: release %s has no signature (%s)", ErrRefused, rel.Tag, BundleName(ver))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +114,7 @@ func (d *Downloader) Binary(ctx context.Context, rel *update.Release) ([]byte, e
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRefused, err)
 	}
-	data, err := d.fetch(ctx, rel.Tag, archive, maxArchive)
+	data, err := d.fetch(ctx, rel, archive, maxArchive)
 	if err != nil {
 		return nil, err
 	}
@@ -118,18 +131,20 @@ func (d *Downloader) Binary(ctx context.Context, rel *update.Release) ([]byte, e
 // httpFailure is a download that failed at the transport or HTTP level, as
 // opposed to a refusal or an oversized file.
 type httpFailure struct {
-	msg   string
-	retry bool // transport error, HTTP 5xx or 429
+	msg    string
+	retry  bool // transport error, HTTP 5xx or 429
+	status int  // the HTTP status, 0 for a transport error
 }
 
 func (e *httpFailure) Error() string { return e.msg }
 
-// fetch returns asset a of release tag, falling back to the GitHub API when
+// fetch returns asset a of release rel, falling back to the GitHub API when
 // the download URL fails (see Downloader).
-func (d *Downloader) fetch(ctx context.Context, tag string, a *update.Asset, limit int64) ([]byte, error) {
-	b, err := d.getRetrying(ctx, a.Name, a.URL, "", limit)
+func (d *Downloader) fetch(ctx context.Context, rel *update.Release, a *update.Asset, limit int64) ([]byte, error) {
+	tag := rel.Tag
+	b, err := d.getRetrying(ctx, a.Name, a.URL, "", false, limit)
 	var hf *httpFailure
-	if err == nil || !errors.As(err, &hf) || ctx.Err() != nil {
+	if err == nil || !errors.As(err, &hf) || ctx.Err() != nil || rel.FromWeb() {
 		return b, err
 	}
 	// The release JSON already names the asset's API URL; look it up only
@@ -141,7 +156,7 @@ func (d *Downloader) fetch(ctx context.Context, tag string, a *update.Asset, lim
 			return nil, fmt.Errorf("%w; GitHub API fallback: %w", err, lerr)
 		}
 	}
-	b, ferr := d.getRetrying(ctx, a.Name, apiURL, "application/octet-stream", limit)
+	b, ferr := d.getRetrying(ctx, a.Name, apiURL, "application/octet-stream", true, limit)
 	if ferr != nil {
 		return nil, fmt.Errorf("%w; GitHub API fallback: %w", err, ferr)
 	}
@@ -155,12 +170,8 @@ func (d *Downloader) fetch(ctx context.Context, tag string, a *update.Asset, lim
 // from the release JSON (its "url" field).
 func (d *Downloader) assetAPIURL(ctx context.Context, tag, name string) (string, error) {
 	if d.apiAssets == nil {
-		base := d.APIURL
-		if base == "" {
-			base = update.DefaultAPIURL
-		}
-		u := strings.TrimSuffix(base, "/") + "/repos/" + update.Repo + "/releases/tags/" + url.PathEscape(tag)
-		body, err := d.getRetrying(ctx, "release "+tag, u, "application/vnd.github+json", maxSmallFile)
+		u := strings.TrimSuffix(d.apiURL(), "/") + "/repos/" + update.Repo + "/releases/tags/" + url.PathEscape(tag)
+		body, err := d.getRetrying(ctx, "release "+tag, u, "application/vnd.github+json", true, maxSmallFile)
 		if err != nil {
 			return "", err
 		}
@@ -185,16 +196,24 @@ func (d *Downloader) assetAPIURL(ctx context.Context, tag, name string) (string,
 	return u, nil
 }
 
+func (d *Downloader) apiURL() string {
+	if d.APIURL == "" {
+		return update.DefaultAPIURL
+	}
+	return d.APIURL
+}
+
 // getRetrying gets rawURL, retrying transient failures after retryDelays.
-func (d *Downloader) getRetrying(ctx context.Context, name, rawURL, accept string, limit int64) ([]byte, error) {
+// api marks a REST API request, the only kind that may carry the token.
+func (d *Downloader) getRetrying(ctx context.Context, name, rawURL, accept string, api bool, limit int64) ([]byte, error) {
 	for attempt := 1; ; attempt++ {
-		b, err := d.get(ctx, name, rawURL, accept, limit)
+		b, err := d.get(ctx, name, rawURL, accept, api, limit)
 		var hf *httpFailure
 		if err == nil || !errors.As(err, &hf) || !hf.retry {
 			return b, err
 		}
 		if attempt > len(retryDelays) {
-			return nil, &httpFailure{msg: fmt.Sprintf("%s (%d attempts)", hf.msg, attempt)}
+			return nil, &httpFailure{msg: fmt.Sprintf("%s (%d attempts)", hf.msg, attempt), status: hf.status}
 		}
 		if serr := d.sleep(ctx, retryDelays[attempt-1]); serr != nil {
 			return nil, fmt.Errorf("%w (retry canceled: %w)", err, serr)
@@ -216,35 +235,9 @@ func (d *Downloader) sleep(ctx context.Context, dur time.Duration) error {
 	}
 }
 
-var errOffHTTPS = errors.New("redirect off https")
-
-// httpsOnly is hc (or the default client) refusing every redirect hop that
-// leaves https, before it is followed: checking only the final URL let a
-// chain through https -> http -> https, with the middle hop in the clear.
-func httpsOnly(hc *http.Client) *http.Client {
-	if hc == nil {
-		hc = http.DefaultClient
-	}
-	c := *hc
-	next := hc.CheckRedirect
-	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if req.URL.Scheme != "https" {
-			return errOffHTTPS
-		}
-		if next != nil {
-			return next(req, via)
-		}
-		if len(via) >= 10 {
-			return errors.New("stopped after 10 redirects")
-		}
-		return nil
-	}
-	return &c
-}
-
 // get makes one request for rawURL. Failures that a retry or the fallback
 // may cure are *httpFailure; refusals and oversized files are not.
-func (d *Downloader) get(ctx context.Context, name, rawURL, accept string, limit int64) ([]byte, error) {
+func (d *Downloader) get(ctx context.Context, name, rawURL, accept string, api bool, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, http.NoBody)
 	if err != nil {
 		return nil, err
@@ -258,9 +251,12 @@ func (d *Downloader) get(ctx context.Context, name, rawURL, accept string, limit
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}
-	resp, err := httpsOnly(d.HTTP).Do(req)
+	if api {
+		update.Authorize(ctx, req, d.Token, d.apiURL())
+	}
+	resp, err := update.HTTPSOnly(update.DropAuthOffHost(d.HTTP)).Do(req)
 	if err != nil {
-		if errors.Is(err, errOffHTTPS) {
+		if errors.Is(err, update.ErrOffHTTPS) {
 			return nil, fmt.Errorf("%w: %s was redirected off https", ErrRefused, name)
 		}
 		if ctx.Err() != nil {
@@ -274,7 +270,7 @@ func (d *Downloader) get(ctx context.Context, name, rawURL, accept string, limit
 	}
 	if resp.StatusCode != http.StatusOK {
 		retry := resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests
-		return nil, &httpFailure{msg: fmt.Sprintf("downloading %s from %s: HTTP %d", name, rawURL, resp.StatusCode), retry: retry}
+		return nil, &httpFailure{msg: fmt.Sprintf("downloading %s from %s: HTTP %d", name, rawURL, resp.StatusCode), retry: retry, status: resp.StatusCode}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {

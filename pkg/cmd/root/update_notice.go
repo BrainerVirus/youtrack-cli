@@ -81,9 +81,13 @@ func (n *updateNotice) start(cmd *cobra.Command) {
 		return
 	}
 	n.done = make(chan struct{})
+	// The token comes from the environment only: asking gh starts a process,
+	// which the detached refresh and `ytrack upgrade` may afford and a
+	// command's own exit may not.
 	client := &update.Client{
 		HTTP:      &http.Client{Transport: n.f.RoundTripper},
 		UserAgent: "ytrack/" + n.f.AppVersion,
+		Token:     update.EnvToken,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), noticeTimeout)
 	n.cancel = cancel

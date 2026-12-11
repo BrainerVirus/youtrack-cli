@@ -66,6 +66,19 @@ terminal it needs `--yes`. It only:
 It never logs in or out, never changes `hosts.yml` and never touches a skill
 copy inside a repository. The other fixes are printed for you to run.
 
+## Upgrade fails: GitHub's API is rate-limited
+
+```text
+GitHub's API is rate-limited until 14:32; set GH_TOKEN (or log in with gh) and retry
+```
+
+GitHub's REST API allows 60 requests an hour per IP address without a token,
+shared with every other tool on the machine or network. ytrack already falls
+back to the github.com releases page when the API is rate-limited; this error
+means that failed too. Set `GH_TOKEN` (any token, no scopes) or log in with
+`gh auth login`, then run `ytrack upgrade` again, or wait until the time shown.
+See [GitHub rate limits](install.md#github-rate-limits).
+
 ## Reporting a ytrack bug: ytrack feedback
 
 ```sh

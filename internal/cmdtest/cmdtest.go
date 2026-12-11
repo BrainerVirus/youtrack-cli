@@ -36,12 +36,14 @@ type Env struct {
 }
 
 // New returns an Env with no TTYs, an empty config dir, an empty mock keyring
-// and every YTRACK_* variable cleared. Tests using it must not run in parallel
-// (the keyring mock and environment are process-global).
+// and every YTRACK_* variable, GH_TOKEN and GITHUB_TOKEN cleared. Tests using
+// it must not run in parallel (the keyring mock and environment are
+// process-global).
 func New(t *testing.T) *Env {
 	t.Helper()
 	dir := t.TempDir()
-	for _, k := range []string{"YTRACK_HOST", "YTRACK_TOKEN", "YTRACK_DEBUG", "YTRACK_BROWSER", "YTRACK_EDITOR", "YTRACK_TIMEOUT"} {
+	// GH_TOKEN and GITHUB_TOKEN: no real GitHub token reaches a test.
+	for _, k := range []string{"YTRACK_HOST", "YTRACK_TOKEN", "YTRACK_DEBUG", "YTRACK_BROWSER", "YTRACK_EDITOR", "YTRACK_TIMEOUT", "GH_TOKEN", "GITHUB_TOKEN"} {
 		t.Setenv(k, "")
 	}
 	t.Setenv("YTRACK_CONFIG_DIR", dir)

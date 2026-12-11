@@ -128,9 +128,16 @@ func Refresh(ctx context.Context, c *Client, statePath, current string, now time
 	return &Notice{Current: current, Latest: rel.Version(), URL: rel.URL}, nil
 }
 
-// SetLatest caches rel as the latest release.
+// SetLatest caches rel as the latest release. A release without a
+// publication time (read from the releases page, see Release.FromWeb) keeps
+// the time cached for the same version; a new one stays unknown, so the
+// background upgrade waits for a check that knows it.
 func (s *State) SetLatest(rel *Release) {
-	s.LatestVersion, s.LatestURL, s.LatestPublishedAt = rel.Version(), rel.URL, rel.PublishedAt
+	published := rel.PublishedAt
+	if published.IsZero() && s.LatestVersion == rel.Version() {
+		published = s.LatestPublishedAt
+	}
+	s.LatestVersion, s.LatestURL, s.LatestPublishedAt = rel.Version(), rel.URL, published
 }
 
 // Pending returns the cached release at statePath as a Notice when it is
