@@ -60,7 +60,7 @@ type Scrubber struct {
 var (
 	tokenRe  = lazyRegexp(`\bperm[:-][A-Za-z0-9+/=._:-]+`)
 	bearerRe = lazyRegexp(`(?i)\b(bearer|basic)\s+[A-Za-z0-9+/=._~-]+`)
-	secretKV = lazyRegexp(`(?i)\b(token|password|passwd|secret|api[_-]?key)(["']?\s*[:=]\s*["']?)[^\s"',&]+`)
+	secretKV = lazyRegexp(`(?i)\b(token|password|passwd|secret|api[_-]?key)(["']?\s*[:=]\s*["']?)([^\s"',&]+)`)
 	longRe   = lazyRegexp(`[A-Za-z0-9_+=-]{32,}`)
 	urlRe    = lazyRegexp("\\b[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>()\\[\\]{}`]+")
 	queryRe  = lazyRegexp("\\?[A-Za-z0-9_.%~+\\[\\]-]+=[^\\s\"'<>()`]*")
@@ -84,6 +84,16 @@ var (
 // lazyRegexp returns a func that compiles expr once, on its first call.
 func lazyRegexp(expr string) func() *regexp.Regexp {
 	return sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(expr) })
+}
+
+// notSecret are values after "token:", "password=" and the like that are
+// prose or settings, never a credential: HTTP verbs, auth schemes, empty
+// markers. Any other value is replaced, even a plain word.
+var notSecret = map[string]bool{
+	"get": true, "post": true, "put": true, "patch": true, "delete": true, "head": true, "options": true,
+	"bearer": true, "basic": true,
+	"true": true, "false": true, "null": true, "nil": true, "none": true, "empty": true, "unset": true,
+	"missing": true, "invalid": true, "expired": true, "required": true,
 }
 
 // ownRepo is the only URL kept as is: a link into ytrack's own repository.
@@ -114,6 +124,9 @@ func (sc Scrubber) Scrub(s string) string {
 	})
 	s = secretKV().ReplaceAllStringFunc(s, func(m string) string {
 		g := secretKV().FindStringSubmatch(m)
+		if notSecret[strings.ToLower(g[3])] {
+			return m // a plain word: "the token: GET /api/…"
+		}
 		return g[1] + g[2] + mark("<secret>")
 	})
 	s = longRe().ReplaceAllStringFunc(s, func(m string) string {
