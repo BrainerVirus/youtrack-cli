@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -36,6 +37,37 @@ func TestDarkDiagramsDifferOnlyInPalette(t *testing.T) {
 		}
 		if string(paletteBlock.ReplaceAll(l, nil)) != string(paletteBlock.ReplaceAll(d, nil)) {
 			t.Errorf("%s and %s differ outside their palette blocks; change both", filepath.Base(light), filepath.Base(dark))
+		}
+	}
+}
+
+// GitHub draws the README banner at the column's width: about 358 px on a
+// 390 px phone. Every text in it must stay at least 9 px there.
+func TestBannerReadableOnPhones(t *testing.T) {
+	const phoneColumn, minPx = 358.0, 9.0
+	b, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "img", "banner.svg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`viewBox="0 0 ([0-9.]+) [0-9.]+"`).FindSubmatch(b)
+	if m == nil {
+		t.Fatal("banner.svg has no viewBox")
+	}
+	width, err := strconv.ParseFloat(string(m[1]), 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sizes := regexp.MustCompile(`font-size(?:="|:\s*)([0-9.]+)`).FindAllSubmatch(b, -1)
+	if len(sizes) < 3 {
+		t.Fatalf("found only %d font sizes in banner.svg; the scanner is broken", len(sizes))
+	}
+	for _, s := range sizes {
+		size, err := strconv.ParseFloat(string(s[1]), 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if px := size * phoneColumn / width; px < minPx {
+			t.Errorf("font-size %s in a %s-wide viewBox shows at %.1f px on a phone, under %.0f px", s[1], m[1], px, minPx)
 		}
 	}
 }
