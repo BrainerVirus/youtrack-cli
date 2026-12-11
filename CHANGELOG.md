@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-10
+
 ### Added
 
 - Docs: [How it works](https://brainervirus.github.io/youtrack-cli/), an animated, illustrated tour published with GitHub Pages ([source](docs/how-it-works.html)): which host answers, how `--field` resolves, searches that work in any UI language, retries and time limits, signed upgrades with the embedded verifier, and the agent skill with `ytrack doctor` and `ytrack feedback`. The README gets a banner and a "which host answers" diagram, `docs/issues.md` a "how --field resolves" one, and the repository a social preview card (`docs/img/social-preview.png`, from `social-preview.html`). The docs drift test now also checks the commands the tour quotes.
@@ -20,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The agent skill sends agents to issue view --comments N, issue comment list and issue download instead of curling the REST API, drops the language-specific advice that ytrack now handles itself, and teaches the new hints (did you mean, --field matching, the host hint, query 400 and --silent 403).
+- The agent skill sends agents to `issue view --comments N`, `issue comment list` and `issue download` instead of curling the REST API, drops the language-specific advice that ytrack now handles itself, and teaches the new hints (did you mean, --field matching, the host hint, query 400 and --silent 403).
 - `issue vote` and `issue unvote` write the vote through the REST API (`voters.hasVote`) instead of applying YouTrack's `vote` command, so no command word is involved; a vote on an issue you reported says that you are its reporter.
 - The agent skill registry now adopts unrecorded ytrack skill copies on every run, not only the first, so a copy installed later (for example by `npx skills add`) is kept up to date; an older ytrack never lowers the synced version unless forced, and saves take the registry lock.
 - Reads (`GET`, `HEAD`) are retried up to 3 attempts on 429, 502, 503, 504 or a connection failure before any response, honoring `Retry-After` up to 30 s, with a jittered backoff otherwise; `--debug` logs each retry. Writes are never retried.
