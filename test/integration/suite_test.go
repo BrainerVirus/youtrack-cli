@@ -82,7 +82,7 @@ func (s *suite) tagPrefix() string { return "ytrack-it-" + s.runID }
 func (s *suite) run() (err error) {
 	// Checked again here so no path through the suite can reach a refused
 	// host, whatever built cfg.
-	if err := checkHost(s.cfg.Host, s.cfg.AllowHost); err != nil {
+	if err := checkHost(s.cfg.Host, s.cfg.AllowHost, s.cfg.DenyHosts); err != nil {
 		return err
 	}
 	s.logf("run %s against %s, project %s", s.runID, s.cfg.Host.Key, s.cfg.Project)

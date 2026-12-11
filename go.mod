@@ -124,3 +124,5 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 )
+
+retract [v0.1.0, v0.9.0] // pre-history-rewrite versions: their tags were re-pointed; use v0.9.1 or later

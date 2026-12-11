@@ -30,6 +30,7 @@ contact a YouTrack server.
 | `YTRACK_IT_HOST` | no | host to test instead of ytrack's default host |
 | `YTRACK_IT_TOKEN` | no | token to use instead of the one `ytrack auth login` stored |
 | `YTRACK_IT_ALLOW_HOST` | no | allows one host outside `*.youtrack.cloud` (see below) |
+| `YTRACK_IT_DENY_HOSTS` | no | comma-separated host substrings the suite always refuses (see below) |
 | `YTRACK_IT_BIN` | no (`make it` sets it) | prebuilt binary; without it the suite builds one |
 
 The token never has to be in the environment: by default the binary reads it
@@ -43,8 +44,10 @@ so a stray `YTRACK_HOST` or `YTRACK_TOKEN` in your shell cannot redirect it.
 The suite checks the host before it runs anything, and fails (it does not
 skip) with the reason:
 
-- **The work instance**: any host containing `enghouse` (for example
-  `enghouseamg`). Always refused; `YTRACK_IT_ALLOW_HOST` cannot allow it.
+- **Hosts you deny**: any host containing one of the entries of
+  `YTRACK_IT_DENY_HOSTS` (comma-separated, case-insensitive substrings).
+  Always refused; `YTRACK_IT_ALLOW_HOST` cannot allow it. There is no
+  built-in list: see [Protect your work instance](#protect-your-work-instance).
 - **JetBrains' public tracker**: `youtrack.jetbrains.com`, or any other
   `jetbrains.com` host. Always refused, even when allowed.
 - **Anything that is not YouTrack Cloud**: a host whose name does not end in
@@ -54,6 +57,21 @@ skip) with the reason:
 
 A missing `YTRACK_IT_PROJECT`, or no logged-in host, also fails with the
 variable or command to set.
+
+### Protect your work instance
+
+If you are also logged in to a YouTrack you must never write test data to
+(your employer's, a client's), list a part of its host name in your shell
+profile, so it applies to every run and never lives in the repository:
+
+```bash
+# ~/.bashrc or ~/.zshrc
+export YTRACK_IT_DENY_HOSTS="corp-example,yt.work.example.com"
+```
+
+A host such as `corp-example.youtrack.cloud` or `https://YT.WORK.example.com`
+is then refused before the suite sends anything, even if it is ytrack's
+default host or `YTRACK_IT_ALLOW_HOST` names it.
 
 ## What it does
 
