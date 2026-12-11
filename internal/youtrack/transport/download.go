@@ -12,7 +12,8 @@ import (
 )
 
 // ErrStalled is the cause of a download that received nothing for the
-// client's timeout.
+// client's timeout; Download returns it wrapped in a *TimeoutError, so it
+// reads like any other request that ran out of YTRACK_TIMEOUT.
 var ErrStalled = errors.New("download stalled")
 
 // Download sends GET ref and copies a successful response body to w,
@@ -57,20 +58,21 @@ func (c *Client) Download(ctx context.Context, ref string, w io.Writer) (int64, 
 	hc.Timeout = 0 // the stall timer bounds the transfer instead
 	resp, err := hc.Do(req)
 	if err != nil {
-		return 0, stalled(ctx, err)
+		return 0, c.stalled(ctx, req, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if err := c.CheckResponse(resp); err != nil {
 		return 0, err
 	}
 	n, err := io.Copy(w, &progressReader{r: resp.Body, onRead: func() { stall.Reset(c.timeout) }})
-	return n, stalled(ctx, err)
+	return n, c.stalled(ctx, req, err)
 }
 
-// stalled replaces err with ErrStalled when the stall timer cancelled ctx.
-func stalled(ctx context.Context, err error) error {
+// stalled replaces err with a *TimeoutError wrapping ErrStalled when the
+// stall timer cancelled ctx.
+func (c *Client) stalled(ctx context.Context, req *http.Request, err error) error {
 	if err != nil && errors.Is(context.Cause(ctx), ErrStalled) {
-		return ErrStalled
+		return &TimeoutError{Method: req.Method, URL: redactURL(req.URL), After: c.timeout, Err: ErrStalled}
 	}
 	return err
 }

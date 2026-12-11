@@ -58,15 +58,20 @@ type Ref struct {
 // ParseRef accepts a readable ID (APP-123), a database ID (2-1234) or an
 // issue URL such as https://acme.youtrack.cloud/issue/APP-123/some-slug or
 // https://acme.youtrack.cloud/projects/APP/issues/APP-123, with any query or
-// fragment.
+// fragment. A URL pasted without its scheme (acme.youtrack.cloud/issue/APP-123)
+// is read as https when it starts with a host name and has an issue path.
 func ParseRef(arg string) (Ref, error) {
+	raw := arg
 	if !strings.Contains(arg, "://") {
-		if !idPattern.MatchString(arg) {
+		if idPattern.MatchString(arg) {
+			return Ref{ID: arg}, nil
+		}
+		if !schemelessURL.MatchString(arg) {
 			return Ref{}, clierr.FlagErrorf("invalid issue %q: expected an ID such as APP-123 or an issue URL", arg)
 		}
-		return Ref{ID: arg}, nil
+		raw = "https://" + arg
 	}
-	u, err := url.Parse(arg)
+	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return Ref{}, clierr.FlagErrorf("invalid issue URL %q", arg)
 	}
@@ -79,6 +84,10 @@ func ParseRef(arg string) (Ref, error) {
 	}
 	return Ref{ID: m[2], ServiceURL: u.Scheme + "://" + u.Host + m[1]}, nil
 }
+
+// schemelessURL is a pasted URL without its scheme: a host name with a dot,
+// or any host name with a port, then a path.
+var schemelessURL = regexp.MustCompile(`^(?:[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+(?::[0-9]+)?|(?:[\p{L}\p{N}-]+|\[[0-9A-Fa-f:.]+\]):[0-9]+)/\S*$`)
 
 // Issue web paths: [prefix]/issue/APP-123[/slug] and
 // [prefix]/projects/APP/issues/APP-123[/slug]. The first group is the

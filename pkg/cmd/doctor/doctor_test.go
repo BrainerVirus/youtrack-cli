@@ -506,6 +506,36 @@ func TestDoctorHosts(t *testing.T) {
 	})
 }
 
+func TestDoctorTimeBudget(t *testing.T) {
+	t.Run("given a host that answers each request within YTRACK_TIMEOUT but all of them in more, every check still gets its full limit", func(t *testing.T) {
+		env, _ := doctorEnv(t)
+		yt := cmdtest.NewFakeYouTrack(t, "")
+		env.Login(yt)
+		env.Factory.RoundTripper = slowTransport{delay: 150 * time.Millisecond}
+		t.Setenv("YTRACK_TIMEOUT", "400ms")
+		_, checks, _ := runJSON(t, env)
+		want(t, checks, "reachable@"+yt.Key(), doctor.Pass, "answers")
+		want(t, checks, "auth@"+yt.Key(), doctor.Pass, "the token works")
+		want(t, checks, "language@"+yt.Key(), doctor.Pass, "(en_US)")
+	})
+}
+
+// slowTransport answers every YouTrack request after delay; GitHub stays
+// refused.
+type slowTransport struct{ delay time.Duration }
+
+func (t slowTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if gitHub(req) {
+		return nil, errors.New("no network in tests")
+	}
+	select {
+	case <-time.After(t.delay):
+	case <-req.Context().Done():
+		return nil, req.Context().Err()
+	}
+	return http.DefaultTransport.RoundTrip(req)
+}
+
 // hangingHost is a YouTrack that takes every connection and never answers
 // until the test ends (at most a minute).
 type hangingHost struct {

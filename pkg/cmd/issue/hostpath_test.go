@@ -131,6 +131,43 @@ func TestIssueURLForms(t *testing.T) {
 		mustRun(t, env, "issue", "view", work.URL()+"/issue/NSR-40", "--json", "idReadable")
 	})
 
+	t.Run("given an issue URL pasted without a scheme, issue view resolves it on the URL's host", func(t *testing.T) {
+		for _, form := range []string{"/issue/NSR-40/login-fails", "/projects/NSR/issues/NSR-40"} {
+			env, personal, work := personalAndWork(t)
+			mustRun(t, env, "issue", "view", work.Key()+form, "--json", "idReadable,url")
+			want := `{"idReadable":"NSR-40","url":"` + work.URL() + `/issue/NSR-40"}` + "\n"
+			if env.Stdout.String() != want || issueGets(personal) != 0 {
+				t.Errorf("%s: stdout = %q, want %q; default host got %d", form, env.Stdout, want, issueGets(personal))
+			}
+		}
+	})
+
+	t.Run("given a scheme-less issue URL on an unknown host, it names that host as https", func(t *testing.T) {
+		env, personal, _ := personalAndWork(t)
+		env.Reset()
+		code := env.Run("issue", "view", "acme.youtrack.cloud/issue/NSR-40", "--host", personal.URL())
+		if !env.IsUsageError(code) {
+			t.Fatalf("exit %d: %s", code, env.Stderr)
+		}
+		if want := "the issue URL is on acme.youtrack.cloud but --host is " + personal.Key(); !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr = %q, want it to contain %q", env.Stderr, want)
+		}
+	})
+
+	t.Run("given scheme-less text that is not a YouTrack issue URL, it is a usage error that contacts no host", func(t *testing.T) {
+		env, personal, work := personalAndWork(t)
+		for _, arg := range []string{"acme/issue/NSR-40", "acme.youtrack.cloud/NSR-40", "acme.youtrack.cloud/issue/", "NSR 40", "/issue/NSR-40", "a b.c/issue/NSR-40"} {
+			env.Reset()
+			before := len(personal.Requests()) + len(work.Requests())
+			if code := env.Run("issue", "view", arg); !env.IsUsageError(code) {
+				t.Errorf("%q: exit %d: %s", arg, code, env.Stderr)
+			}
+			if n := len(personal.Requests()) + len(work.Requests()) - before; n != 0 {
+				t.Errorf("%q: %d requests", arg, n)
+			}
+		}
+	})
+
 	t.Run("given a URL that names no issue, it is a usage error", func(t *testing.T) {
 		env, _ := loggedIn(t, "")
 		for _, u := range []string{"https://acme.youtrack.cloud/projects/NSR/issues", "https://acme.youtrack.cloud/projects/NSR", "https://acme.youtrack.cloud/issue/"} {

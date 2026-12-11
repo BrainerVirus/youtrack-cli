@@ -31,9 +31,11 @@ command or step that fixes it. The checks:
 | `skill` | the [agent skill](agent-skill.md) copies are at this version |
 | `completion` | the completion script of your login shell (zsh, bash or fish) is installed |
 
-The host checks run at the same time, each host's within `YTRACK_TIMEOUT`
-(a Go duration such as `10s`; 5 seconds when it is not set), counting the
-retries of a failed read ([scripting.md](scripting.md#environment)). They run for every
+The host checks run at the same time. Each request gets `YTRACK_TIMEOUT`
+per attempt (a Go duration such as `10s`; 5 seconds when it is not set) and
+time for the retries of a failed read
+([scripting.md](scripting.md#timeouts-and-retries)), so a slow first answer
+never leaves a later check less than its full limit. They run for every
 logged-in host meant for this folder; a host that `ytrack auth paths` ties to
 other folders is neither contacted nor named, and the `hosts.configured`
 line only counts it. `--all-hosts` checks those hosts too, and `--host`

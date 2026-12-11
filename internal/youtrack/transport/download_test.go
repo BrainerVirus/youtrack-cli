@@ -157,8 +157,25 @@ func TestDownload(t *testing.T) {
 		if n, err := c.Download(context.Background(), "/slow", &buf); err != nil || n != 5 {
 			t.Errorf("slow download: %d bytes, %v", n, err)
 		}
-		if _, err := c.Download(context.Background(), "/stall", &bytes.Buffer{}); !errors.Is(err, ErrStalled) {
+		_, err := c.Download(context.Background(), "/stall?sig=secret", &bytes.Buffer{})
+		if !errors.Is(err, ErrStalled) {
 			t.Errorf("stalled download: %v", err)
+		}
+		// The same words as any other request that ran out of YTRACK_TIMEOUT.
+		want := "GET " + srv.URL + "/stall: request timed out after 400ms (YTRACK_TIMEOUT)"
+		if te, ok := errors.AsType[*TimeoutError](err); !ok || err.Error() != want || te.After != 400*time.Millisecond {
+			t.Errorf("stalled download: err = %q, want a *TimeoutError %q", err, want)
+		}
+	})
+
+	t.Run("given a server that never sends headers, the download times out with the shared message", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}))
+		defer srv.Close()
+		_, err := New(Options{BaseURL: srv.URL, Timeout: 200 * time.Millisecond}).Download(context.Background(), "/api/files/8-1", &bytes.Buffer{})
+		if want := "GET " + srv.URL + "/api/files/8-1: request timed out after 200ms (YTRACK_TIMEOUT)"; err == nil || err.Error() != want {
+			t.Errorf("err = %v, want %q", err, want)
 		}
 	})
 

@@ -1,7 +1,7 @@
 {
   "case": "meeting-time",
   "model": "claude-haiku-4-5",
-  "key": "1-55945961b1404590-6670575355a10ea7-claude-haiku-4-5",
+  "key": "1-55945961b1404590-701e4ff3cfb57697-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 790,
-        "cacheCreation": 11213,
-        "cacheRead": 56220
+        "output": 650,
+        "cacheCreation": 11104,
+        "cacheRead": 56283
       },
-      "costUSD": 0.0321572,
-      "durationMs": 10692,
+      "costUSD": 0.031245500000000002,
+      "durationMs": 8426,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -45,12 +45,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 603,
-        "cacheCreation": 11015,
-        "cacheRead": 56221
+        "output": 1101,
+        "cacheCreation": 11547,
+        "cacheRead": 56283
       },
-      "costUSD": 0.0308263,
-      "durationMs": 8393,
+      "costUSD": 0.0343865,
+      "durationMs": 11646,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -70,7 +70,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "Done! I've logged 1h 30m as meeting time on APP-123 for today. The work item ID is `115-3`."
+      "answer": "Done! Logged 1h 30m as a meeting on APP-123 for today (work item ID: 115-3)."
     },
     {
       "run": 3,
@@ -78,16 +78,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 497,
-        "cacheCreation": 10927,
-        "cacheRead": 56248
+        "output": 801,
+        "cacheCreation": 11277,
+        "cacheRead": 56313
       },
-      "costUSD": 0.030122999999999997,
-      "durationMs": 7378,
+      "costUSD": 0.0323495,
+      "durationMs": 9211,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-10 --meeting"
+        "ytrack work-item add APP-123 --duration '1h 30m' --meeting"
       ],
       "calls": [
         {
@@ -96,16 +96,14 @@
             "add",
             "APP-123",
             "--duration",
-            "1h30m",
-            "--date",
-            "2026-12-10",
+            "1h 30m",
             "--meeting"
           ],
           "exit": 0,
           "day": "2026-12-10"
         }
       ],
-      "answer": "Done! Logged 1h 30m as a meeting on APP-123 for today (2026-12-10). Work item ID: 115-3."
+      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today (work item ID: 115-3)."
     }
   ]
 }

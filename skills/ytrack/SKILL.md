@@ -146,6 +146,8 @@ ytrack work-item delete APP-123 115-3 --yes
 
 - `--duration` takes `1h30m`, `90m`, `1.5h` or bare minutes; days and weeks
   are refused. `--date` is today unless you pass `YYYY-MM-DD`.
+- `--type` takes a work item type name (in the instance's language) or its ID
+  (`117-0`); an unknown value lists each valid name with its ID.
 - `edit` and `delete` take the work item ID from
   `ytrack work-item list APP-123 --json id`; confirm with the user before
   deleting.

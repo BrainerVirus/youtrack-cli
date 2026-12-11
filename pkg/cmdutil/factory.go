@@ -246,10 +246,10 @@ func (f *Factory) DebugEnabled() bool {
 	return v != "" && v != "0"
 }
 
-// requestTimeout is $YTRACK_TIMEOUT, a Go duration such as 30s or 2m, or
+// RequestTimeout is $YTRACK_TIMEOUT, a Go duration such as 30s or 2m, or
 // zero (the transport's default) when it is unset. An invalid or non-positive
 // value is ignored with a warning.
-func (f *Factory) requestTimeout() time.Duration {
+func (f *Factory) RequestTimeout() time.Duration {
 	v := os.Getenv("YTRACK_TIMEOUT")
 	if v == "" {
 		return 0
@@ -266,6 +266,12 @@ func (f *Factory) requestTimeout() time.Duration {
 // host is reached over plain http and is not loopback.
 func (f *Factory) NewClient(host hosts.Host, token string) *transport.Client {
 	return f.newClient(host, token, nil)
+}
+
+// NewClientTimeout is NewClient with timeout, not $YTRACK_TIMEOUT, as each
+// request's limit.
+func (f *Factory) NewClientTimeout(host hosts.Host, token string, timeout time.Duration) *transport.Client {
+	return f.newClientTimeout(host, token, nil, timeout)
 }
 
 // origin names host and why res picked it, for API errors; nil when host is
@@ -290,6 +296,10 @@ func otherHosts(cfg *config.Config, key string) []string {
 }
 
 func (f *Factory) newClient(host hosts.Host, token string, o *transport.Origin) *transport.Client {
+	return f.newClientTimeout(host, token, o, f.RequestTimeout())
+}
+
+func (f *Factory) newClientTimeout(host hosts.Host, token string, o *transport.Origin, timeout time.Duration) *transport.Client {
 	if host.PlainHTTP() {
 		f.Warnf("%s uses plain http; requests and tokens are sent unencrypted", host.URL)
 	}
@@ -299,7 +309,7 @@ func (f *Factory) newClient(host hosts.Host, token string, o *transport.Origin) 
 		UserAgent:    "ytrack/" + f.AppVersion,
 		RoundTripper: f.RoundTripper,
 		Origin:       o,
-		Timeout:      f.requestTimeout(),
+		Timeout:      timeout,
 	}
 	if f.DebugEnabled() {
 		opts.DebugLog = f.IOStreams.ErrOut

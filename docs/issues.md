@@ -3,7 +3,9 @@
 Every command takes an issue as its ID (`APP-123`) or its web URL. A URL may
 be `/issue/APP-123`, with or without the title slug, or
 `/projects/APP/issues/APP-123`; it selects its host (see
-[auth.md](auth.md#which-host-a-command-uses)).
+[auth.md](auth.md#which-host-a-command-uses)). A URL pasted without its
+scheme (`acme.youtrack.cloud/issue/APP-123`) is read as https, or as the
+logged-in host's own scheme.
 
 ## List and view
 
