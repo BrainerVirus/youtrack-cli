@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-10
+
 ### Changed
 
 - The real-instance test suite (`make it`) refuses the hosts listed in `YTRACK_IT_DENY_HOSTS` (comma-separated, case-insensitive substrings, set in your shell profile) instead of a built-in host name; `YTRACK_IT_ALLOW_HOST` still cannot allow one ([docs](docs/integration-tests.md#protect-your-work-instance)).
