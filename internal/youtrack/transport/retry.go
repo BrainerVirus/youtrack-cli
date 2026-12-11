@@ -106,7 +106,8 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 }
 
 // retryWait decides whether the attempt that returned resp or err is retried,
-// and after how long. It never waits past ctx's deadline.
+// and after how long. It never retries when the wait and one more attempt
+// would pass ctx's deadline.
 func (c *Client) retryWait(ctx context.Context, attempt int, resp *http.Response, err error) (time.Duration, string, bool) {
 	var wait time.Duration
 	var why string
@@ -129,10 +130,25 @@ func (c *Client) retryWait(ctx context.Context, attempt int, resp *http.Response
 	default:
 		return 0, "", false
 	}
-	if dl, ok := ctx.Deadline(); ok && c.now().Add(wait).After(dl) {
+	// No retry the deadline would cut short: the wait and a whole attempt
+	// must fit before it.
+	if dl, ok := ctx.Deadline(); ok && c.now().Add(wait+c.timeout).After(dl) {
 		return 0, "", false
 	}
 	return wait, why, true
+}
+
+// RetryBudget is how long a GET or HEAD with this per-attempt timeout can
+// take with all its retries after the default backoffs: MaxAttempts attempts
+// and the longest backoff before each retry. A deadline that far away lets
+// every retry run; a nearer one (at least timeout away) only drops retries,
+// since Do starts no attempt the deadline could cut short.
+func RetryBudget(timeout time.Duration) time.Duration {
+	d := MaxAttempts * timeout
+	for n := 1; n < MaxAttempts; n++ {
+		d += retryBase << (n - 1)
+	}
+	return d
 }
 
 // Do sends req as is. Callers inspect the status code themselves; use

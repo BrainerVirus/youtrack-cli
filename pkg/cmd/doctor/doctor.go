@@ -73,9 +73,10 @@ For each logged-in host meant for this folder (or the one --host names) it
 checks, at the same time, where the token comes from, that the host
 answers, that it accepts the token, its YouTrack version, the account's UI
 language (a non-English one translates search and command keywords) and
-the clock difference. Each host gets YTRACK_TIMEOUT (default here 5s). A host
-whose "ytrack auth paths" tie it to other folders is neither contacted nor
-named, unless you pass --all-hosts.
+the clock difference. Each request gets YTRACK_TIMEOUT (default here 5s) per
+attempt and time for its retries, so a slow host's later checks are never
+cut short by its earlier ones. A host whose "ytrack auth paths" tie it to
+other folders is neither contacted nor named, unless you pass --all-hosts.
 
 --fix applies only safe local repairs after you confirm (--yes without a
 terminal): it refreshes skill copies, installs shell completion and

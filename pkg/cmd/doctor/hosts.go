@@ -19,18 +19,18 @@ import (
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmdutil"
 )
 
-// defaultTimeout bounds each host's checks unless YTRACK_TIMEOUT says
-// otherwise.
+// defaultTimeout bounds each of the doctor's requests unless YTRACK_TIMEOUT
+// says otherwise.
 const defaultTimeout = 5 * time.Second
 
 // maxSkew is the clock difference to a host worth a warning.
 const maxSkew = 2 * time.Minute
 
-// hostTimeout bounds all of one host's checks: $YTRACK_TIMEOUT when it is a
-// positive Go duration (the per-request limit, which the client applies
-// too), else defaultTimeout. The client warns about an invalid value.
-func hostTimeout() time.Duration {
-	if d, err := time.ParseDuration(os.Getenv("YTRACK_TIMEOUT")); err == nil && d > 0 {
+// requestTimeout is the limit of each request (each attempt of a retried
+// one): $YTRACK_TIMEOUT, warning about an invalid value, else
+// defaultTimeout.
+func requestTimeout(f *cmdutil.Factory) time.Duration {
+	if d := f.RequestTimeout(); d > 0 {
 		return d
 	}
 	return defaultTimeout
@@ -143,6 +143,7 @@ func hostChecks(ctx context.Context, f *cmdutil.Factory, cfg *config.Config, all
 			targets = append(targets, target{host: active})
 		}
 	}
+	timeout := requestTimeout(f)
 	results := make([][]Check, len(targets))
 	people := make([][]string, len(targets))
 	var wg sync.WaitGroup
@@ -153,9 +154,7 @@ func hostChecks(ctx context.Context, f *cmdutil.Factory, cfg *config.Config, all
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ctx, cancel := context.WithTimeout(ctx, hostTimeout())
-			defer cancel()
-			checks, who := probe(ctx, f, t, token)
+			checks, who := probe(ctx, f, t, token, timeout)
 			results[i] = append([]Check{tc}, checks...)
 			people[i] = who
 		}()
@@ -197,18 +196,30 @@ func tokenCheck(t target, token, source string, err error) Check {
 // probe asks the host for its version (no token needed), the token's
 // account with the server's clock, and the account's UI language. It
 // returns the checks and the login and name it saw.
-func probe(ctx context.Context, f *cmdutil.Factory, t target, token string) ([]Check, []string) {
+//
+// Each request gets timeout per attempt and its own deadline, long enough
+// for all its retries (transport.RetryBudget), so a slow earlier request
+// never leaves a later check less than its full limit; and the deadline
+// never cuts an attempt short, since the client starts no retry that would
+// not fit before it.
+func probe(ctx context.Context, f *cmdutil.Factory, t target, token string, timeout time.Duration) ([]Check, []string) {
 	key := t.host.Key
-	client := f.NewClient(t.host, token)
+	client := f.NewClientTimeout(t.host, token, timeout)
+	call := func() (context.Context, context.CancelFunc) {
+		return context.WithTimeout(ctx, transport.RetryBudget(timeout))
+	}
+	why := func(rctx context.Context, err error) string { return reason(rctx, err, timeout) }
 	var checks []Check
+	rctx, cancel := call()
 	start := time.Now()
-	sc, err := adapter.InstanceConfig(ctx, client)
+	sc, err := adapter.InstanceConfig(rctx, client)
 	elapsed := time.Since(start).Round(time.Millisecond)
+	cancel()
 	var apiErr *transport.APIError
 	if err != nil && !errors.As(err, &apiErr) {
 		return []Check{{
 			ID: "reachable@" + key, Status: Fail,
-			Summary: "cannot reach " + t.host.URL + ": " + reason(ctx, err),
+			Summary: "cannot reach " + t.host.URL + ": " + why(rctx, err),
 			Fix:     "check the URL (`ytrack auth status`), your network, VPN or proxy (HTTPS_PROXY); raise YTRACK_TIMEOUT on a slow link",
 		}}, nil
 	}
@@ -235,7 +246,9 @@ func probe(ctx context.Context, f *cmdutil.Factory, t target, token string) ([]C
 		return checks, nil
 	}
 
-	user, date, err := adapter.CurrentUserAt(ctx, client)
+	rctx, cancel = call()
+	user, date, err := adapter.CurrentUserAt(rctx, client)
+	cancel()
 	now := f.Clock()
 	authc := Check{ID: "auth@" + key, Status: Pass}
 	switch {
@@ -246,7 +259,7 @@ func probe(ctx context.Context, f *cmdutil.Factory, t target, token string) ([]C
 		authc.Status, authc.Summary = Fail, "the token is refused (HTTP 403): it may lack the YouTrack scope"
 		authc.Fix = "create a token with the scope YouTrack and run `ytrack auth login --host " + key + "`"
 	case err != nil:
-		authc.Status, authc.Summary = Fail, "cannot check the token: "+reason(ctx, err)
+		authc.Status, authc.Summary = Fail, "cannot check the token: "+why(rctx, err)
 		authc.Fix = "run `ytrack auth status --host " + key + " --debug` to see the request"
 	default:
 		authc.Summary = "the token works"
@@ -273,7 +286,9 @@ func probe(ctx context.Context, f *cmdutil.Factory, t target, token string) ([]C
 	}
 
 	lang := Check{ID: "language@" + key, Status: Pass}
-	loc, err := adapter.UserLocale(ctx, client)
+	rctx, cancel = call()
+	loc, err := adapter.UserLocale(rctx, client)
+	cancel()
 	switch {
 	case err != nil || loc.Locale == "":
 		lang.Summary = "UI language unknown"
@@ -286,13 +301,12 @@ func probe(ctx context.Context, f *cmdutil.Factory, t target, token string) ([]C
 	return checks, who
 }
 
-// reason is err as a check summary. The host's deadline and each request's
-// are both YTRACK_TIMEOUT, and Go words whichever strikes first its own way
-// (a bare "context deadline exceeded" for the host's): both read as one
-// reason naming the limit.
-func reason(ctx context.Context, err error) string {
+// reason is err as a check summary. A request that ran out of timeout, or
+// (should it ever strike first) its deadline, Go words as a bare "context
+// deadline exceeded": both read as one reason naming the limit.
+func reason(ctx context.Context, err error, timeout time.Duration) string {
 	if _, ok := errors.AsType[*transport.TimeoutError](err); ok || errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return fmt.Sprintf("no answer within %s (YTRACK_TIMEOUT)", hostTimeout())
+		return fmt.Sprintf("no answer within %s (YTRACK_TIMEOUT)", timeout)
 	}
 	return err.Error()
 }

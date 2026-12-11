@@ -153,6 +153,21 @@ func TestRetry(t *testing.T) {
 		}
 	})
 
+	t.Run("given a Retry-After that leaves less than the request timeout before the deadline, it does not retry", func(t *testing.T) {
+		s := &script{statuses: []int{503}, headers: map[int]http.Header{0: {"Retry-After": {"2"}}}}
+		sl := &sleeps{}
+		c := newScripted(t, s, sl, Options{Timeout: 4 * time.Second})
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		err := c.GetJSON(ctx, "/api/x", &map[string]any{})
+		if apiErr, ok := errors.AsType[*APIError](err); !ok || apiErr.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("err = %v, want HTTP 503", err)
+		}
+		if got := s.n.Load(); got != 1 || len(sl.waits()) != 0 {
+			t.Errorf("requests = %d, waits = %v; want 1 request and no wait", got, sl.waits())
+		}
+	})
+
 	t.Run("given a GET that keeps failing, it stops after MaxAttempts and reports the last status", func(t *testing.T) {
 		s := &script{statuses: []int{503, 502, 504, 503, 503}}
 		sl := &sleeps{}
