@@ -17,11 +17,8 @@ const (
 	envToken   = "YTRACK_IT_TOKEN"      // overrides the stored token for that host
 	envBin     = "YTRACK_IT_BIN"        // a prebuilt ytrack binary (make it sets it)
 	envAllow   = "YTRACK_IT_ALLOW_HOST" // allows one host outside *.youtrack.cloud
+	envDeny    = "YTRACK_IT_DENY_HOSTS" // comma-separated host substrings never to run against
 )
-
-// workInstanceMarker is part of every work YouTrack host name. The suite
-// never runs against a host containing it.
-const workInstanceMarker = "corp-example"
 
 // publicTracker is JetBrains' public issue tracker. The suite never runs
 // against it or any other jetbrains.com host, even when allowed.
@@ -39,6 +36,9 @@ type itConfig struct {
 	Bin     string // "" means build ytrack from this module
 	// AllowHost is the key of the host YTRACK_IT_ALLOW_HOST names, or "".
 	AllowHost string
+	// DenyHosts are the lower-cased substrings YTRACK_IT_DENY_HOSTS lists;
+	// a host containing any of them is refused, whatever AllowHost says.
+	DenyHosts []string
 	// Offline skips the steps that reach a server other than the host
 	// (upgrade --check calls GitHub); the fake-server tests set it.
 	Offline bool
@@ -59,7 +59,8 @@ func loadConfig(getenv func(string) string, defaultHost func() (string, error)) 
 	if input == "" {
 		return itConfig{}, fmt.Errorf("no YouTrack host: run `ytrack auth login` against your personal instance or set %s", envHost)
 	}
-	if err := refuseAlways(input); err != nil {
+	deny := parseDenyHosts(getenv(envDeny))
+	if err := refuseAlways(input, deny); err != nil {
 		return itConfig{}, err
 	}
 	host, err := hosts.Parse(input)
@@ -74,21 +75,33 @@ func loadConfig(getenv func(string) string, defaultHost func() (string, error)) 
 		}
 		allow = ah.Key
 	}
-	if err := checkHost(host, allow); err != nil {
+	if err := checkHost(host, allow, deny); err != nil {
 		return itConfig{}, err
 	}
 	project := strings.TrimSpace(getenv(envProject))
 	if project == "" {
 		return itConfig{}, fmt.Errorf("set %s to the short name of a scratch project on %s", envProject, host.Key)
 	}
-	return itConfig{Host: host, Token: getenv(envToken), Project: project, Bin: getenv(envBin), AllowHost: allow}, nil
+	return itConfig{Host: host, Token: getenv(envToken), Project: project, Bin: getenv(envBin), AllowHost: allow, DenyHosts: deny}, nil
 }
 
-// checkHost decides whether the suite may write to host. It refuses the
-// work instance and JetBrains' public tracker always, and otherwise runs
+// parseDenyHosts splits YTRACK_IT_DENY_HOSTS into lower-cased, trimmed,
+// non-empty substrings.
+func parseDenyHosts(v string) []string {
+	var deny []string
+	for part := range strings.SplitSeq(v, ",") {
+		if p := strings.ToLower(strings.TrimSpace(part)); p != "" {
+			deny = append(deny, p)
+		}
+	}
+	return deny
+}
+
+// checkHost decides whether the suite may write to host. It refuses a
+// denied host and JetBrains' public tracker always, and otherwise runs
 // only against a *.youtrack.cloud host or the host allowKey names.
-func checkHost(host hosts.Host, allowKey string) error {
-	if err := refuseAlways(host.Key); err != nil {
+func checkHost(host hosts.Host, allowKey string, deny []string) error {
+	if err := refuseAlways(host.Key, deny); err != nil {
 		return err
 	}
 	name := strings.ToLower(host.Key)
@@ -101,12 +114,16 @@ func checkHost(host hosts.Host, allowKey string) error {
 	return fmt.Errorf("refusing to run the real-instance suite against %q: it is not a personal YouTrack Cloud host (*%s); set %s=%s if it is a personal instance", host.Key, cloudSuffix, envAllow, host.Key)
 }
 
-// refuseAlways fails for the hosts no setting can allow: the work instance
-// and jetbrains.com, whose YouTrack is JetBrains' public issue tracker.
-func refuseAlways(host string) error {
+// refuseAlways fails for the hosts no setting can allow: any host containing
+// one of the deny substrings (YTRACK_IT_DENY_HOSTS, for example a work
+// instance) and jetbrains.com, whose YouTrack is JetBrains' public issue
+// tracker.
+func refuseAlways(host string, deny []string) error {
 	h := strings.ToLower(host)
-	if strings.Contains(h, workInstanceMarker) {
-		return fmt.Errorf("refusing to run the real-instance suite against %q: it is the work YouTrack instance (host contains %q); use a personal instance", host, workInstanceMarker)
+	for _, d := range deny {
+		if strings.Contains(h, d) {
+			return fmt.Errorf("refusing to run the real-instance suite against %q: it matches %q in %s; use a personal instance", host, d, envDeny)
+		}
 	}
 	name := strings.TrimPrefix(strings.TrimPrefix(h, "https://"), "http://")
 	if i := strings.IndexAny(name, ":/"); i >= 0 {

@@ -37,22 +37,28 @@ func TestLoadConfig(t *testing.T) {
 			wantHostKey: "other.youtrack.cloud",
 		},
 		{
-			name:    "given a default host containing corp-example, it refuses the work instance",
-			vars:    map[string]string{envProject: "SCR"},
-			def:     defaultHost("https://corp-exampleamg.youtrack.cloud"),
-			wantErr: "it is the work YouTrack instance",
+			name:    "given a default host containing a YTRACK_IT_DENY_HOSTS entry, it refuses it",
+			vars:    map[string]string{envProject: "SCR", envDeny: "corp-example"},
+			def:     defaultHost("https://corp-example.youtrack.cloud"),
+			wantErr: `matches "corp-example" in YTRACK_IT_DENY_HOSTS`,
 		},
 		{
-			name:    "given YTRACK_IT_HOST names the work instance in capitals, it refuses it",
-			vars:    map[string]string{envProject: "SCR", envHost: "https://youtrack.corp-example.com"},
+			name:    "given YTRACK_IT_HOST names a denied host in other capitals, it refuses it",
+			vars:    map[string]string{envProject: "SCR", envDeny: " Work.Example.com ", envHost: "https://YT.WORK.example.COM"},
 			def:     noDefaultHost,
-			wantErr: "it is the work YouTrack instance",
+			wantErr: "YTRACK_IT_DENY_HOSTS",
 		},
 		{
-			name:    "given the work instance is also allowed explicitly, it still refuses it",
-			vars:    map[string]string{envProject: "SCR", envHost: "yt.corp-exampleamg.com", envAllow: "yt.corp-exampleamg.com"},
+			name:    "given a denied host is also allowed explicitly, it still refuses it",
+			vars:    map[string]string{envProject: "SCR", envDeny: "other-corp,work.example.com", envHost: "yt.work.example.com", envAllow: "yt.work.example.com"},
 			def:     noDefaultHost,
-			wantErr: "it is the work YouTrack instance",
+			wantErr: `matches "work.example.com"`,
+		},
+		{
+			name:        "given YTRACK_IT_DENY_HOSTS with empty entries and no match, it targets the host",
+			vars:        map[string]string{envProject: "SCR", envDeny: " , corp-example,,"},
+			def:         defaultHost("https://me.youtrack.cloud"),
+			wantHostKey: "me.youtrack.cloud",
 		},
 		{
 			name:    "given the default host is JetBrains' public tracker, it refuses it",
@@ -130,15 +136,15 @@ func TestLoadConfig(t *testing.T) {
 
 func TestSuiteRefusesBeforeRunningTheBinary(t *testing.T) {
 	cases := map[string]string{
-		"https://corp-exampleamg.youtrack.cloud": "work YouTrack instance",
-		"https://youtrack.jetbrains.com":     "public issue tracker",
-		"https://yt.example.org":             "not a personal YouTrack Cloud host",
+		"https://corp-example.youtrack.cloud": "YTRACK_IT_DENY_HOSTS",
+		"https://youtrack.jetbrains.com":      "public issue tracker",
+		"https://yt.example.org":              "not a personal YouTrack Cloud host",
 	}
 	for url, want := range cases {
 		t.Run("given a suite built for "+url+", it refuses before running ytrack", func(t *testing.T) {
 			// The binary does not exist: any attempt to run it would fail
 			// with an exec error instead of the refusal.
-			cfg := itConfig{Host: mustParse(t, url), Project: "SCR", Bin: "/nonexistent/ytrack"}
+			cfg := itConfig{Host: mustParse(t, url), Project: "SCR", Bin: "/nonexistent/ytrack", DenyHosts: []string{"corp-example"}}
 			var logged []string
 			err := newSuite(cfg, nil, func(f string, _ ...any) { logged = append(logged, f) }).run()
 			if err == nil || !strings.Contains(err.Error(), want) {

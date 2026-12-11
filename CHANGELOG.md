@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The real-instance test suite (`make it`) refuses the hosts listed in `YTRACK_IT_DENY_HOSTS` (comma-separated, case-insensitive substrings, set in your shell profile) instead of a built-in host name; `YTRACK_IT_ALLOW_HOST` still cannot allow one ([docs](docs/integration-tests.md#protect-your-work-instance)).
+- go.mod retracts v0.1.0 through v0.9.0, whose tags were re-pointed when the history was rewritten: `go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest` resolves to v0.9.1 or later, and pinning an older version warns that it is retracted. Release binaries and `ytrack upgrade` are unaffected.
+
 ### Fixed
 
 - `ytrack doctor` no longer warns about a non-English YouTrack UI: since 0.9.0 ytrack sends `for:` as `Assignee:`, retries `issue command` with field names and accepts localized names, so the UI language check passes and reports the language for information.
