@@ -19,6 +19,7 @@
 <meta property="og:image:height" content="640">
 <meta property="og:image:alt" content="ytrack: YouTrack from your terminal, for people and coding agents">
 <meta name="twitter:card" content="summary_large_image">
+<script>if ("IntersectionObserver" in window) document.documentElement.classList.add("io");</script>
 <style>
   :root {
     --bg: #E6E9EE; --surface: #F4F5F8; --ink: #1B1D2A; --muted: #4A4E60; --rule: #B9BDC9;
@@ -65,10 +66,9 @@
   .board-head { color: #A3A7B7; font-size: .85rem; padding-bottom: 8px; }
   .board ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .board a {
-    position: relative; align-items: center; min-height: 48px; border-radius: 6px; background: var(--flap);
+    align-items: center; min-height: 48px; border-radius: 6px; background: var(--flap);
     color: var(--flap-ink); text-decoration: none; font: 500 1rem/1.3 var(--mono); padding-top: 10px; padding-bottom: 10px;
   }
-  .board a::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid rgba(0,0,0,.35); pointer-events: none; }
   .board a:hover { background: #2C2F3A; }
   .board a:focus-visible { outline-color: var(--flap-wait); outline-offset: 2px; }
   .board .to { font-family: var(--text); font-size: .95rem; }
@@ -76,12 +76,20 @@
 
   /* the spine: one line down the page, each scene a stop on it */
   main { max-width: 1120px; margin: 0 auto; padding: 24px var(--pad) 40px calc(var(--pad) + var(--spine)); position: relative; }
-  main::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--pad) + var(--rail-x) - var(--rail) / 2); width: var(--rail); background: var(--red); border-radius: 4px; }
-  section { position: relative; padding: 48px 0 40px; scroll-margin-top: 16px; }
+  /* ::before is the track, ::after the red line over it (it fills as you read, see the motion block) */
+  main::before, main::after {
+    content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--pad) + var(--rail-x) - var(--rail) / 2);
+    width: var(--rail); background: var(--red); border-radius: 4px; transform-origin: 50% 0;
+  }
+  section { padding: 48px 0 40px; scroll-margin-top: 16px; }
   section > h2 { font: 700 clamp(1.7rem, 3.4vw, 2.4rem)/1.1 var(--sign); font-stretch: condensed; margin: 0 0 6px; max-width: 26ch; }
+  /* the stop: an inline box that takes no room in the line, pulled back into the gutter onto the rail's
+     centre, and raised from the baseline to the middle of the capitals (an empty inline-block sits on it) */
   section > h2::before {
-    content: ""; position: absolute; left: calc(var(--rail-x) - var(--spine) - var(--dot) / 2); top: calc(48px + .55em - var(--dot) / 2);
-    width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--bg); border: 6px solid var(--ink);
+    content: ""; display: inline-block; box-sizing: border-box; width: var(--dot); height: var(--dot); position: relative; z-index: 1;
+    margin: 0 calc(var(--spine) - var(--rail-x) - var(--dot) / 2) 0 calc(var(--rail-x) - var(--spine) - var(--dot) / 2);
+    vertical-align: calc(.35em - var(--dot) / 2); vertical-align: calc(.5cap - var(--dot) / 2);
+    border-radius: 50%; background: var(--bg); border: 6px solid var(--ink);
   }
   .sub { color: var(--muted); margin: 0 0 22px; max-width: 62ch; }
   .scene { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px; align-items: start; }
@@ -137,7 +145,7 @@
     display: inline-grid; place-items: center; width: 1.2em; height: 1.75em; background: var(--flap); color: var(--flap-ink);
     font: 600 1.15rem/1 var(--mono); border-radius: 3px; position: relative;
   }
-  .flaps .c::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid rgba(0,0,0,.6); }
+  .flaps .c::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid rgba(0,0,0,.3); }
   /* fixed width, so both verdicts wrap the sign the same way and nothing below moves */
   .flaps .verdict { flex: none; width: 12em; max-width: 100%; min-height: 1.2em; margin-left: auto; padding: 0 4px; text-align: right; font: 600 .9rem/1.2 var(--text); }
   /* on a phone's stage, "Assignee: " still fits on one row */
@@ -174,6 +182,29 @@
     .board li:nth-child(4) { animation-delay: .3s; } .board li:nth-child(5) { animation-delay: .4s; }
     .board li:nth-child(6) { animation-delay: .5s; }
     .flaps .c.turn { animation: flap .12s ease-out both; }
+  }
+
+  /* reading the tour: the red line draws down behind you, a stop lights as you reach it, and a scene's text
+     and stage ease in once. Without motion, script or support, everything shows in its final state. */
+  @keyframes fill { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @keyframes arrive { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.35); } }
+  @media screen and (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      main { view-timeline: --tour block; }
+      main::before { background: var(--rule); }
+      /* the line's end runs from 70% down the screen at the tour's start to the screen's foot at its end */
+      main::after { animation: fill linear both; animation-timeline: --tour; animation-range: cover 30vh cover calc(100% - 100vh); }
+    }
+    @supports not (animation-timeline: view()) {
+      .io main::before { background: var(--rule); }
+      .io main::after { transform: scaleY(var(--reach, 0)); transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+    }
+    .io section > h2::before { transition: border-color .3s; }
+    .io section:not(.lit) > h2::before { border-color: var(--rule); }
+    .io section.lit > h2::before { animation: arrive .45s cubic-bezier(.3,0,.2,1); }
+    .io section > .sub, .io .scene > * { transition: opacity .38s ease-out, transform .38s cubic-bezier(.2,.7,.2,1); }
+    .io .scene > :first-child { transition-delay: 60ms; } .io .scene > :last-child { transition-delay: .12s; }
+    .io section:not(.in):not(:focus-within) > .sub, .io section:not(.in):not(:focus-within) .scene > * { opacity: 0; transform: translateY(14px); }
   }
 
   @media (max-width: 960px) {
@@ -478,6 +509,28 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
   </ul>
 </footer>
 
+<script>
+/* the stops along the line: a scene eases in as it comes up, its stop lights when the line's end gets there */
+(() => {
+  if (!document.documentElement.classList.contains("io")) return;
+  const main = document.querySelector("main"), sections = [...main.querySelectorAll("section")];
+  const once = (cls, margin, then) => {
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting && e.boundingClientRect.top > 0) return;  // below: not yet; above (a jump past it): done
+      const s = e.target.closest("section"); io.unobserve(e.target); s.classList.add(cls); if (then) then(s);
+    }), { rootMargin: `0px 0px ${margin} 0px` });
+    return el => io.observe(el);
+  };
+  // where scroll-driven animations are missing, the line grows to each stop as it lights
+  const reach = s => {
+    const m = main.getBoundingClientRect(), h = s.querySelector("h2").getBoundingClientRect();
+    const r = s === sections[sections.length - 1] ? 1 : (h.top - m.top + h.height / 2) / m.height;
+    if (r > (+main.style.getPropertyValue("--reach") || 0)) main.style.setProperty("--reach", r.toFixed(4));
+  };
+  const show = once("in", "-12%"), light = once("lit", "-30%", reach);
+  sections.forEach(s => { show(s); light(s.querySelector("h2")); });
+})();
+</script>
 <script>
 (() => {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;

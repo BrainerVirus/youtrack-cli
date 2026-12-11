@@ -47,13 +47,13 @@
     <text x="604" y="62">Command</text><text x="834" y="62">Host</text><text x="1046" y="62">Status</text>
   </g>
   <g>
-    <g class="row r1"><rect x="596" y="76" width="560" height="44" rx="6" fill="#23252E"/><path d="M596 98 H 1156" stroke="#0D0E12" stroke-opacity=".7"/>
+    <g class="row r1"><rect x="596" y="76" width="560" height="44" rx="6" fill="#23252E"/>
       <text class="flap" x="604" y="104">issue view APP-123</text><text class="flap" x="834" y="104">acme.youtrack.cloud</text><text class="flap go" x="1046" y="104">On time</text></g>
-    <g class="row r2"><rect x="596" y="128" width="560" height="44" rx="6" fill="#23252E"/><path d="M596 150 H 1156" stroke="#0D0E12" stroke-opacity=".7"/>
+    <g class="row r2"><rect x="596" y="128" width="560" height="44" rx="6" fill="#23252E"/>
       <text class="flap" x="604" y="156">issue list --all</text><text class="flap" x="834" y="156">work.youtrack.cloud</text><text class="flap wait" x="1046" y="156">Retry 2/3</text></g>
-    <g class="row r3"><rect x="596" y="180" width="560" height="44" rx="6" fill="#23252E"/><path d="M596 202 H 1156" stroke="#0D0E12" stroke-opacity=".7"/>
+    <g class="row r3"><rect x="596" y="180" width="560" height="44" rx="6" fill="#23252E"/>
       <text class="flap" x="604" y="208">issue edit APP-123</text><text class="flap" x="834" y="208">acme.youtrack.cloud</text><text class="flap go" x="1046" y="208">On time</text></g>
-    <g class="row r4"><rect x="596" y="232" width="560" height="44" rx="6" fill="#23252E"/><path d="M596 254 H 1156" stroke="#0D0E12" stroke-opacity=".7"/>
+    <g class="row r4"><rect x="596" y="232" width="560" height="44" rx="6" fill="#23252E"/>
       <text class="flap" x="604" y="260">upgrade</text><text class="flap" x="834" y="260">signed release</text><text class="flap go" x="1046" y="260">Verified</text></g>
   </g>
 </svg>
