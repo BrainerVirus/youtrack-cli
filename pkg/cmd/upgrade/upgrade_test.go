@@ -33,6 +33,8 @@ type fixture struct {
 	// binary's `version` fail when it returns an error.
 	runs    []string
 	version func(content string) error
+	// token is the GitHub token the command sends to the API; "" none.
+	token string
 }
 
 const oldBinary = "old ytrack 1.0.0"
@@ -60,6 +62,8 @@ func (fx *fixture) run(t *testing.T, args ...string) error {
 	opts := &cmdupgrade.Options{
 		HTTP:       fx.srv.Client(),
 		APIURL:     fx.srv.URL,
+		WebURL:     fx.srv.URL,
+		Token:      func(context.Context) string { return fx.token },
 		Verifier:   fx.sig.Verifier(), // the helper's check, in process, against the virtual Sigstore
 		Executable: func() (string, error) { return fx.exe, nil },
 		GOOS:       "linux",

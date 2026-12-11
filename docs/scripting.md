@@ -98,6 +98,7 @@ stay errors, never aliases, so a script keeps the real command.
 | `YTRACK_EDITOR` | editor for descriptions and comments (then `GIT_EDITOR`, `VISUAL`, `EDITOR`) |
 | `YTRACK_NO_UPDATE_NOTIFIER=1` | no release check, notice or background upgrade |
 | `YTRACK_NO_AUTO_UPGRADE=1` | no background upgrade (the notice stays) |
+| `GH_TOKEN`, `GITHUB_TOKEN` | GitHub token for `ytrack upgrade` and the release check, so GitHub's API rate limit does not block them (see [GitHub rate limits](install.md#github-rate-limits)) |
 | `NO_COLOR`, `CLICOLOR`, `CLICOLOR_FORCE` | color, as above |
 
 In CI (`CI`, `BUILD_NUMBER` or `RUN_ID` set) ytrack never checks for or

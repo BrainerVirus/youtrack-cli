@@ -12,6 +12,8 @@ An unofficial command-line interface for JetBrains YouTrack.
   <accent>YTRACK_NO_UPDATE_NOTIFIER</>  set to 1 to turn off the daily release check, its
                       notice and the background upgrade
   <accent>YTRACK_NO_AUTO_UPGRADE</>     set to 1 to turn off only the background upgrade
+  GH_TOKEN, GITHUB_TOKEN     GitHub token for upgrade and the release check
+                      (else the gh CLI's login); raises GitHub's API rate limit
   <accent>NO_COLOR</>            disable color output (as do --no-color, CLICOLOR=0 and TERM=dumb)
   <accent>CLICOLOR_FORCE</>      set to 1 to color output that is not a terminal (not under NO_COLOR)
 

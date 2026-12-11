@@ -162,6 +162,49 @@ ytrack then prints `downloaded <file> through the GitHub API instead`. Both
 paths accept only https (no redirect off https) and the same size limits, and
 the signature and checksum checks run on the bytes either way.
 
+### GitHub rate limits
+
+`ytrack upgrade` and the daily release check read releases from GitHub's REST
+API. Without a token it allows 60 requests an hour per IP address, shared by
+every tool on the machine (and every machine behind the same NAT). ytrack
+sends a token when it finds one, which raises the limit to 5,000 an hour:
+
+1. `GH_TOKEN`, else `GITHUB_TOKEN`;
+2. else the GitHub CLI's login (`gh auth token --hostname github.com`, given
+   a second to answer, asked once per run). Only `ytrack upgrade` and the
+   detached `upgrade --refresh` and `upgrade --auto` ask gh; the check a
+   command runs alongside itself reads the two variables only, so it never
+   starts a process;
+3. else none.
+
+Any token works, with no scopes: the releases are public. The token is sent
+over https to `api.github.com` only: never to the release download hosts or
+github.com, and a redirect to another host drops it. ytrack never prints or
+logs it.
+
+When the API still answers that its limit is spent (HTTP 403 or 429 with no
+requests left, a `Retry-After`, or a secondary rate limit), ytrack falls back
+to github.com itself: it reads the latest release's tag from where
+`https://github.com/BrainerVirus/youtrack-cli/releases/latest` redirects
+(without following it; a redirect off https, to another host or repository,
+or to a tag that is not a release version is refused), or checks that the
+release page of the tag `--version` names exists, and downloads the files from
+`https://github.com/BrainerVirus/youtrack-cli/releases/download/<tag>/`. The
+checks are the same: the signed checksums file, the archive's SHA-256 and the
+`ytrack version` smoke test; a release without a signature is refused.
+
+That page does not say when the release was published. The background
+upgrade installs a release only once it is 24 hours old, so after a fallback
+it uses the publication time an earlier check cached for that release, and
+without one it waits for a later check that knows it. A manual
+`ytrack upgrade` does not wait.
+
+If both paths fail, `ytrack upgrade` says when the limit resets:
+
+```text
+GitHub's API is rate-limited until 14:32; set GH_TOKEN (or log in with gh) and retry
+```
+
 If the binary lives in a package manager's directory, `ytrack upgrade` prints
 that manager's command and changes nothing:
 

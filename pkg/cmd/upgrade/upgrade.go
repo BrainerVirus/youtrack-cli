@@ -22,6 +22,12 @@ import (
 type Options struct {
 	HTTP   *http.Client
 	APIURL string
+	// WebURL is the GitHub web root the rate-limit fallback reads;
+	// update.DefaultWebURL when empty.
+	WebURL string
+	// Token returns the GitHub token sent to the API (update.DefaultToken);
+	// nil asks unauthenticated.
+	Token func(ctx context.Context) string
 	// Verifier checks release signatures; nil means the ytrack-verify
 	// helper this build embeds (upgrade.Embedded), and a build without one
 	// does not upgrade itself (see goInstallCommand).
@@ -40,6 +46,7 @@ type Options struct {
 func defaults(f *cmdutil.Factory) *Options {
 	return &Options{
 		HTTP:       &http.Client{Transport: f.RoundTripper, Timeout: 5 * time.Minute},
+		Token:      update.DefaultToken,
 		Executable: upgrade.Executable,
 		GOOS:       runtime.GOOS,
 		GOARCH:     runtime.GOARCH,
@@ -71,6 +78,11 @@ YTRACK_NO_AUTO_UPGRADE=1.
 A download that fails with a network error, HTTP 5xx or 429 is retried
 (3 attempts). If the release download URL still fails, the file is fetched
 through the GitHub API instead, with the same checks.
+
+GitHub's API allows 60 requests an hour per IP address without a token: set
+GH_TOKEN (or GITHUB_TOKEN), or log in with gh, to raise that. When the API is
+rate-limited anyway, the release is read from the github.com releases page,
+with the same checks.
 
 When Homebrew, Scoop or WinGet installed ytrack, upgrade prints that package
 manager's command instead and changes nothing. A binary built from source
@@ -112,6 +124,11 @@ release --version names.`,
 	return cmd
 }
 
+// client reads releases with o's HTTP client, API and web roots and token.
+func (o *Options) client(current string) *update.Client {
+	return &update.Client{HTTP: o.HTTP, APIURL: o.APIURL, WebURL: o.WebURL, UserAgent: "ytrack/" + current, Token: o.Token}
+}
+
 // refreshTimeout bounds `ytrack upgrade --refresh`, which nobody waits for.
 const refreshTimeout = 30 * time.Second
 
@@ -128,7 +145,7 @@ func runRefresh(ctx context.Context, f *cmdutil.Factory, o *Options) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, refreshTimeout)
 	defer cancel()
-	client := &update.Client{HTTP: o.HTTP, APIURL: o.APIURL, UserAgent: "ytrack/" + f.AppVersion}
+	client := o.client(f.AppVersion)
 	_, err = update.Refresh(ctx, client, statePath, f.AppVersion, f.Clock())
 	return err
 }
@@ -159,7 +176,7 @@ func run(ctx context.Context, f *cmdutil.Factory, o *Options, check bool, versio
 	}
 	upgrade.RemoveOld(resolved)
 
-	client := &update.Client{HTTP: o.HTTP, APIURL: o.APIURL, UserAgent: "ytrack/" + f.AppVersion}
+	client := o.client(f.AppVersion)
 	var rel *update.Release
 	if version != "" {
 		rel, err = client.Tag(ctx, version)
@@ -258,6 +275,7 @@ func install(ctx context.Context, f *cmdutil.Factory, o *Options, rel *update.Re
 		GOARCH:    o.GOARCH,
 		UserAgent: "ytrack/" + f.AppVersion,
 		APIURL:    o.APIURL,
+		Token:     o.Token,
 		Sleep:     o.Sleep,
 		Notice:    func(msg string) { fmt.Fprintf(errOut, "%s\n", msg) },
 	}
@@ -326,17 +344,21 @@ func runAuto(ctx context.Context, f *cmdutil.Factory, o *Options) error {
 	upgrade.RemoveOld(resolved)
 
 	current := f.AppVersion
-	client := &update.Client{HTTP: o.HTTP, APIURL: o.APIURL, UserAgent: "ytrack/" + current}
+	client := o.client(current)
 	rel, err := client.Latest(ctx)
 	if err != nil {
 		update.Update(statePath, func(s *update.State) { s.Auto.RecordAutoFailure(s.LatestVersion, err, now) })
 		return err
 	}
 	stable := !rel.Draft && !rel.Prerelease
+	// A release read from the releases page (the API was rate-limited) has
+	// no publication time; SetLatest keeps the one cached for it, if any.
+	published := rel.PublishedAt
 	update.Update(statePath, func(s *update.State) {
 		s.CheckedAt = now
 		if stable {
 			s.SetLatest(rel)
+			published = s.LatestPublishedAt
 		}
 	})
 	latest := rel.Version()
@@ -344,9 +366,13 @@ func runAuto(ctx context.Context, f *cmdutil.Factory, o *Options) error {
 	case !stable || !update.Newer(latest, current):
 		fmt.Fprintf(errOut, "ytrack %s is up to date\n", current)
 		return nil
-	case !update.Soaked(rel.PublishedAt, now):
+	case published.IsZero():
+		fmt.Fprintf(errOut, "ytrack %s is out, but its publication time is unknown (GitHub's API is rate-limited); "+
+			"waiting for a later check before installing it\n", latest)
+		return nil
+	case !update.Soaked(published, now):
 		fmt.Fprintf(errOut, "ytrack %s was published at %s; waiting %s before installing it\n",
-			latest, rel.PublishedAt.Format(time.RFC3339), update.SoakPeriod)
+			latest, published.Format(time.RFC3339), update.SoakPeriod)
 		return nil
 	}
 	fmt.Fprintf(errOut, "%s upgrading ytrack %s to %s (%s)\n", now.Format(time.RFC3339), current, latest, resolved)
