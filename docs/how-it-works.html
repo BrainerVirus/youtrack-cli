@@ -77,7 +77,7 @@
   /* the spine: one line down the page, each scene a stop on it */
   main { max-width: 1120px; margin: 0 auto; padding: 24px var(--pad) 40px calc(var(--pad) + var(--spine)); position: relative; }
   /* ::before is the track, ::after the red line over it (it fills as you read, see the motion block) */
-  main::before, main::after {
+  main::before, main::after, .rail-fill {
     content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--pad) + var(--rail-x) - var(--rail) / 2);
     width: var(--rail); background: var(--red); border-radius: 4px; transform-origin: 50% 0;
   }
@@ -173,7 +173,7 @@
   footer { max-width: 1120px; margin: 0 auto; padding: 24px var(--pad) 64px calc(var(--pad) + var(--spine)); color: var(--muted); font-size: .95rem; }
   footer ul { padding-left: 1.2em; }
 
-  /* the one load moment: the board's rows flip in; the split-flap signs flip when asked */
+  /* the one load moment: the board's rows flip in; the split-flap signs flip in view and when asked */
   @keyframes flip { 0% { transform: scaleY(0); } 35% { transform: scaleY(1); } 50% { transform: scaleY(.08); } 75%, 100% { transform: scaleY(1); } }
   @keyframes flap { from { transform: scaleY(.1); } to { transform: scaleY(1); } }
   @media (prefers-reduced-motion: no-preference) {
@@ -184,24 +184,21 @@
     .flaps .c.turn { animation: flap .12s ease-out both; }
   }
 
-  /* reading the tour: the red line draws down behind you, a stop lights as you reach it, and a scene's text
-     and stage ease in once. Without motion, script or support, everything shows in its final state. */
-  @keyframes fill { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  /* reading the tour: the red line draws down behind you, a stop lights as the line reaches it, and a scene's
+     text and stage ease in once. One reading line, 70% down the visible screen, is both the red line's tip
+     and what lights a stop: the script sets --reach on .rail-fill, which stands in for main::after. Without
+     motion or script, everything shows in its final state. */
   @keyframes arrive { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.35); } }
+  .io main::after { display: none; }
+  /* a zero-width twin of a stop's dot, which the script measures to find the dot's centre */
+  .dot-twin { display: inline-block; width: 0; height: var(--dot); vertical-align: calc(.35em - var(--dot) / 2); vertical-align: calc(.5cap - var(--dot) / 2); }
   @media screen and (prefers-reduced-motion: no-preference) {
-    @supports (animation-timeline: view()) {
-      main { view-timeline: --tour block; }
-      main::before { background: var(--rule); }
-      /* the line's end runs from 70% down the screen at the tour's start to the screen's foot at its end */
-      main::after { animation: fill linear both; animation-timeline: --tour; animation-range: cover 30vh cover calc(100% - 100vh); }
-    }
-    @supports not (animation-timeline: view()) {
-      .io main::before { background: var(--rule); }
-      .io main::after { transform: scaleY(var(--reach, 0)); transition: transform .5s cubic-bezier(.2,.7,.2,1); }
-    }
+    .io main::before { background: var(--rule); }
+    .rail-fill { transform: scaleY(var(--reach, 0)); will-change: transform; }
     .io section > h2::before { transition: border-color .3s; }
     .io section:not(.lit) > h2::before { border-color: var(--rule); }
-    .io section.lit > h2::before { animation: arrive .45s cubic-bezier(.3,0,.2,1); }
+    /* a stop pops the first time it lights; scrolling back over it only dims and relights it */
+    .io section.lit:not(.met) > h2::before { animation: arrive .45s cubic-bezier(.3,0,.2,1); }
     .io section > .sub, .io .scene > * { transition: opacity .38s ease-out, transform .38s cubic-bezier(.2,.7,.2,1); }
     .io .scene > :first-child { transition-delay: 60ms; } .io .scene > :last-child { transition-delay: .12s; }
     .io section:not(.in):not(:focus-within) > .sub, .io section:not(.in):not(:focus-within) .scene > * { opacity: 0; transform: translateY(14px); }
@@ -510,25 +507,58 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
 </footer>
 
 <script>
-/* the stops along the line: a scene eases in as it comes up, its stop lights when the line's end gets there */
+/* the stops along the line: a scene eases in once as it comes up; the red line's tip follows one reading
+   line, 70% down the visible screen (innerHeight, which follows Safari's toolbar), and a stop is lit
+   exactly while the tip is at or past its dot */
 (() => {
-  if (!document.documentElement.classList.contains("io")) return;
+  const root = document.documentElement;
+  if (!root.classList.contains("io")) return;
   const main = document.querySelector("main"), sections = [...main.querySelectorAll("section")];
-  const once = (cls, margin, then) => {
-    const io = new IntersectionObserver(es => es.forEach(e => {
-      if (!e.isIntersecting && e.boundingClientRect.top > 0) return;  // below: not yet; above (a jump past it): done
-      const s = e.target.closest("section"); io.unobserve(e.target); s.classList.add(cls); if (then) then(s);
-    }), { rootMargin: `0px 0px ${margin} 0px` });
-    return el => io.observe(el);
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting && e.boundingClientRect.top > 0) return;  // below: not yet; above (a jump past it): done
+    io.unobserve(e.target); e.target.classList.add("in");
+  }), { rootMargin: "0px 0px -12% 0px" });
+  sections.forEach(s => io.observe(s));
+
+  const fill = document.createElement("span");
+  fill.className = "rail-fill"; fill.setAttribute("aria-hidden", "true"); main.appendChild(fill);
+  // each dot's centre, from main's top, and the page's height: measured only when the layout changes
+  let dots = [], pageH = 0, queued = false;
+  const measure = () => {
+    const top = main.getBoundingClientRect().top;
+    dots = sections.map(s => {
+      const twin = document.createElement("span"), h = s.querySelector("h2");
+      twin.className = "dot-twin"; h.prepend(twin);
+      const r = twin.getBoundingClientRect(); twin.remove();
+      return r.top + r.height / 2 - top;
+    });
+    pageH = root.scrollHeight;
   };
-  // where scroll-driven animations are missing, the line grows to each stop as it lights
-  const reach = s => {
-    const m = main.getBoundingClientRect(), h = s.querySelector("h2").getBoundingClientRect();
-    const r = s === sections[sections.length - 1] ? 1 : (h.top - m.top + h.height / 2) / m.height;
-    if (r > (+main.style.getPropertyValue("--reach") || 0)) main.style.setProperty("--reach", r.toFixed(4));
+  const frame = () => {
+    queued = false;
+    const ih = innerHeight, m = main.getBoundingClientRect(), toEnd = pageH - ih - scrollY;
+    // where main ends once the page is scrolled to its foot; over the last stretch the reading line
+    // slides down to meet it, so the line is whole exactly at the bottom
+    let line = .7 * ih;
+    const gap = m.bottom - toEnd - line;
+    if (gap > 0) line += gap * Math.min(1, Math.max(0, 1 - toEnd / Math.max(gap, ih * .6)));
+    const tip = Math.min(m.height, Math.max(0, line - m.top));
+    fill.style.setProperty("--reach", (tip / m.height).toFixed(5));
+    sections.forEach((s, i) => {
+      const on = tip >= dots[i];
+      if (on === s.classList.contains("lit")) return;
+      s.classList.toggle("lit", on);
+      if (!on) s.classList.add("met");
+    });
   };
-  const show = once("in", "-12%"), light = once("lit", "-30%", reach);
-  sections.forEach(s => { show(s); light(s.querySelector("h2")); });
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
+  const relayout = () => { measure(); queue(); };
+  addEventListener("scroll", queue, { passive: true });
+  addEventListener("resize", queue);
+  if (window.visualViewport) visualViewport.addEventListener("resize", queue);
+  new ResizeObserver(relayout).observe(main);
+  if (document.fonts) document.fonts.ready.then(relayout);
+  measure(); frame();
 })();
 </script>
 <script>
@@ -670,17 +700,38 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
     ? lines([["", "$ ytrack issue list -q 'for: me'"], searchNote, ["ok", "# German UI: the same issues, found by Assignee:"],
         ["", "$ ytrack issue edit APP-123 --field 'Zustand=Fixed'"], ["note", "note: using field \"State\" for \"Zustand\" (its name in the instance's language)"]])
     : lines([["", "$ ytrack issue list -q 'for: me'"], searchNote, ["dim", "# English UI: the same issues either way"]]);
-  let langOn = false; const langRun = runner();
-  $("#lang-switch").addEventListener("click", async e => {
+  let langOn = false; const langRun = runner(), langBtn = $("#lang-switch"), langTerm = $("#lang-term");
+  const flipLang = async on => {
     const stale = langRun();
-    langOn = !langOn;
-    e.currentTarget.setAttribute("aria-pressed", String(langOn));
+    langOn = on;
+    langBtn.setAttribute("aria-pressed", String(langOn));
     kwV.textContent = ""; fdV.textContent = "";
     await Promise.all([shuffle(kw, 5, stale), shuffle(fd, 3, stale)]);
-    if (stale()) return;
+    if (stale()) return false;
     verdicts();
-    $("#lang-term").innerHTML = langTexts(langOn);
+    langTerm.innerHTML = langTexts(langOn);
+    return true;
+  };
+  // In view, the board switches to a German UI and back every few seconds, quietly for screen readers;
+  // it rests out of view, in a hidden tab and while the stage has focus, and stops once you press the button.
+  const lang = { seen: false, inView: false, held: false, focus: false, timer: 0 };
+  const langTick = () => {
+    clearTimeout(lang.timer);
+    if (!lang.inView || lang.held || lang.focus || document.hidden) return;
+    lang.timer = setTimeout(async () => {
+      langTerm.setAttribute("aria-live", "off");
+      if (await flipLang(!langOn)) langTick();
+    }, lang.seen ? (langOn ? 5000 : 3500) : 600);
+    lang.seen = true;
+  };
+  langBtn.addEventListener("click", () => {
+    lang.held = true; clearTimeout(lang.timer);
+    langTerm.setAttribute("aria-live", "polite");
+    flipLang(!langOn);
   });
+  $("#lang-stage").addEventListener("focusin", () => { lang.focus = true; langTick(); });
+  $("#lang-stage").addEventListener("focusout", () => { lang.focus = false; langTick(); });
+  document.addEventListener("visibilitychange", langTick);
   const verdicts = () => {
     kwV.className = "verdict " + (langOn ? "st-stop" : "st-go"); kwV.textContent = langOn ? "not read in German" : "a keyword in English";
     fdV.className = "verdict st-go"; fdV.textContent = langOn ? "read in German too" : "the same search";
@@ -787,8 +838,10 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
     reserve($("#scrub-term"), [scrubbed, whole(raw)]);
   };
   const redraw = () => { $$(".dg").forEach(fit); drawHost(); drawField(); drawSig(); };
-  let lastW = 0;
-  new ResizeObserver(() => { const w = document.documentElement.clientWidth; if (w !== lastW) { lastW = w; reserveAll(); redraw(); } }).observe(document.documentElement);
+  // measured now, before the first paint, and again when the width changes (not Safari's toolbar)
+  let lastW = document.documentElement.clientWidth;
+  reserveAll();
+  addEventListener("resize", () => { const w = document.documentElement.clientWidth; if (w !== lastW) { lastW = w; reserveAll(); redraw(); } });
   if (document.fonts) document.fonts.ready.then(() => { reserveAll(); redraw(); });
 
   /* first state; with motion, each scene waits and plays once when its diagram is in view */
@@ -806,6 +859,10 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
       if (!played.has(id)) { played.add(id); plays[id](); }
     }), { threshold: [0, .25, .5, .75, 1] });
     Object.keys(plays).forEach(id => io.observe(document.getElementById(id).querySelector(".dg-box, .stops")));
+    new IntersectionObserver(([en]) => {
+      lang.inView = en.isIntersecting && (en.intersectionRatio >= .5 || en.intersectionRect.height >= innerHeight / 2);
+      langTick();
+    }, { threshold: [0, .5, 1] }).observe($("#lang-stage .signs"));
   } else {
     showHost(0, false); showField(2, false); runSig("get", false); runUp(false);
   }
