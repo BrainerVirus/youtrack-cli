@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-11
+
 ### Fixed
 
+- `issue download` from a host that sends no response headers within `YTRACK_TIMEOUT` reports `GET <url>: request timed out after 60s (YTRACK_TIMEOUT)`, like a stalled download, instead of the transport's raw header-timeout error.
 - `ytrack feedback` no longer hides a plain word that follows `token:`, `password=`, `secret:` or `api_key:` in what you write: "the token: GET /api/issues" stays as is instead of becoming "the token: <secret> /api/issues". HTTP verbs, `Bearer`/`Basic` and empty markers (`none`, `null`, `required`, ...) are kept; any other value after those words is still replaced by `<secret>`.
 
 ## [0.9.2] - 2026-12-10
