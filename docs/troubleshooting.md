@@ -27,7 +27,7 @@ command or step that fixes it. The checks:
 | `version@<host>` | YouTrack Cloud or Server, and its version |
 | `auth@<host>` | the host accepts the token (`/api/users/me`) |
 | `clock@<host>` | this computer's clock is within 2 minutes of the host's |
-| `language@<host>` | your YouTrack UI language: a non-English one translates search and command keywords such as `for: me`, so ytrack warns and says to write field names instead |
+| `language@<host>` | your YouTrack UI language, for information: ytrack sends `for:` as `Assignee:`, retries `issue command` with field names and accepts the names a localized UI shows, so any language works |
 | `skill` | the [agent skill](agent-skill.md) copies are at this version |
 | `completion` | the completion script of your login shell (zsh, bash or fish) is installed |
 

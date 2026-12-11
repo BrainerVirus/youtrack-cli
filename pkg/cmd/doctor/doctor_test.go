@@ -433,15 +433,15 @@ func TestDoctorHosts(t *testing.T) {
 			t.Error("it checked the token on a host it cannot reach")
 		}
 	})
-	t.Run("given a German UI, the language check warns about English keywords", func(t *testing.T) {
+	t.Run("given a German UI, the language check passes: ytrack handles the language itself", func(t *testing.T) {
 		env, _ := doctorEnv(t)
 		yt := cmdtest.NewFakeYouTrack(t, "")
 		yt.UILocale = "de_DE"
 		env.Login(yt)
 		_, checks, _ := runJSON(t, env)
-		c := want(t, checks, "language@"+yt.Key(), doctor.Warn, "UI language Deutsch (de_DE)")
-		if !strings.Contains(c.Fix, "Assignee: me") {
-			t.Errorf("fix %q", c.Fix)
+		c := want(t, checks, "language@"+yt.Key(), doctor.Pass, "UI language Deutsch (de_DE)")
+		if !strings.Contains(c.Summary, "ytrack sends `for:` as `Assignee:`") || c.Fix != "" {
+			t.Errorf("summary %q, fix %q", c.Summary, c.Fix)
 		}
 	})
 	t.Run("given a clock 10 minutes ahead, the clock check warns", func(t *testing.T) {
