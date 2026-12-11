@@ -69,12 +69,19 @@ func (c *Client) Download(ctx context.Context, ref string, w io.Writer) (int64, 
 }
 
 // stalled replaces err with a *TimeoutError wrapping ErrStalled when the
-// stall timer cancelled ctx.
+// stall timer cancelled ctx. The transport's response header timeout is the
+// same length as the stall timer and can fire first; asTimeout gives that
+// error the same *TimeoutError.
 func (c *Client) stalled(ctx context.Context, req *http.Request, err error) error {
-	if err != nil && errors.Is(context.Cause(ctx), ErrStalled) {
+	if err == nil {
+		return nil
+	}
+	converted := c.asTimeout(req, err)
+	// Checked after asTimeout, so a stall timer that fires meanwhile still wins.
+	if errors.Is(context.Cause(ctx), ErrStalled) {
 		return &TimeoutError{Method: req.Method, URL: redactURL(req.URL), After: c.timeout, Err: ErrStalled}
 	}
-	return err
+	return converted
 }
 
 // progressReader calls onRead after every read that returned data.
