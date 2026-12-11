@@ -1,7 +1,7 @@
 {
   "case": "log-time",
   "model": "claude-haiku-4-5",
-  "key": "1-fd654376b92f2d39-6670575355a10ea7-claude-haiku-4-5",
+  "key": "1-fd654376b92f2d39-701e4ff3cfb57697-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 632,
-        "cacheCreation": 11058,
-        "cacheRead": 56256
+        "output": 527,
+        "cacheCreation": 11052,
+        "cacheRead": 56314
       },
-      "costUSD": 0.0310607,
-      "durationMs": 8892,
+      "costUSD": 0.030527,
+      "durationMs": 8865,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --text 'Code review'"
+        "ytrack work-item add APP-123 --duration 1h30m --text \"Code review\""
       ],
       "calls": [
         {
@@ -38,7 +38,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "Done! Logged 1h30m of code review time to APP-123. The work item ID is 115-3."
+      "answer": "Done. I've logged 1 hour 30 minutes on APP-123 for code review today (work item ID: 115-3)."
     },
     {
       "run": 2,
@@ -46,16 +46,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 532,
-        "cacheCreation": 10965,
-        "cacheRead": 56298
+        "output": 612,
+        "cacheCreation": 23886,
+        "cacheRead": 43599
       },
-      "costUSD": 0.030485400000000003,
-      "durationMs": 7922,
+      "costUSD": 0.0553485,
+      "durationMs": 7970,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --text \"Code review\""
+        "ytrack work-item add APP-123 --duration 1h30m --text 'Code Review'"
       ],
       "calls": [
         {
@@ -66,13 +66,13 @@
             "--duration",
             "1h30m",
             "--text",
-            "Code review"
+            "Code Review"
           ],
           "exit": 0,
           "day": "2026-12-10"
         }
       ],
-      "answer": "Done! I've logged 1h30m of code review time to APP-123. The work item ID is 115-3."
+      "answer": "Done! I've logged 1 hour 30 minutes on APP-123 as a code review work item (ID: 115-3). The time is recorded for today."
     },
     {
       "run": 3,
@@ -80,12 +80,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 644,
-        "cacheCreation": 11084,
-        "cacheRead": 56318
+        "output": 538,
+        "cacheCreation": 23807,
+        "cacheRead": 43595
       },
-      "costUSD": 0.031176399999999996,
-      "durationMs": 8871,
+      "costUSD": 0.054822100000000006,
+      "durationMs": 7899,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -106,7 +106,7 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "Done! Logged 1.5 hours of code review time on APP-123. The work item ID is 115-3."
+      "answer": "Done! I've logged 1 hour 30 minutes on APP-123 for code review. The work item was created with ID 115-3."
     }
   ]
 }

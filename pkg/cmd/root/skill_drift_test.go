@@ -594,3 +594,18 @@ func TestSkillHostConflictClaim(t *testing.T) {
 		})
 	}
 }
+
+// The skill tells agents that work-item --type takes a type ID too, which
+// works whatever the instance's language, and that an unknown value lists
+// the IDs (pkg/cmd/workitem tests that error); keep the claim in the skill.
+func TestSkillWorkItemTypeClaim(t *testing.T) {
+	b, err := fs.ReadFile(skill.Files(), "SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"`--type` takes a work item type name", "or its ID", "lists each valid name with its ID"} {
+		if !strings.Contains(strings.Join(strings.Fields(string(b)), " "), want) {
+			t.Errorf("SKILL.md no longer says %q", want)
+		}
+	}
+}

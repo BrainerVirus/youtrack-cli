@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `issue download` that receives nothing for `YTRACK_TIMEOUT` reports `GET <url>: request timed out after 60s (YTRACK_TIMEOUT)`, like every other request, instead of `download stalled`.
 - `ytrack doctor` gives each request `YTRACK_TIMEOUT` per attempt and time for its retries, instead of one `YTRACK_TIMEOUT` for all of a host's checks: on a slow host a check no longer fails, or reads `UI language unknown`, because the checks before it used the time up. With `YTRACK_TIMEOUT` unset, each request is limited to 5 seconds, as the host was. A read is no longer retried when the wait plus one more attempt would pass a deadline (a paginated walk's or the doctor's), so a retry is never cut short.
 - Docs: the README banner is readable on a phone: a narrower layout with larger text (at least 9 px where GitHub draws it 358 px wide, which a test checks), and a two-row departure board.
+- The agent skill says again that `work-item add --type` takes a type's ID as well as its name (IDs work in any UI language) and that an unknown value lists each name with its ID.
 
 ## [0.9.1] - 2026-12-10
 
