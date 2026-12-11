@@ -370,6 +370,8 @@
     ],
     "Issue": [
       "$type",
+      "aiInvolvement",
+      "aiSource",
       "attachments",
       "comments",
       "commentsCount",
@@ -422,6 +424,8 @@
     ],
     "IssueComment": [
       "$type",
+      "aiInvolvement",
+      "aiSource",
       "attachments",
       "author",
       "created",
@@ -588,9 +592,7 @@
       "owner",
       "query",
       "readSharingSettings",
-      "updateSharingSettings",
-      "updateableBy",
-      "visibleFor"
+      "updateSharingSettings"
     ],
     "SearchSuggestions": [
       "$type",
@@ -628,9 +630,7 @@
       "readSharingSettings",
       "tagSharingSettings",
       "untagOnResolve",
-      "updateSharingSettings",
-      "updateableBy",
-      "visibleFor"
+      "updateSharingSettings"
     ],
     "TextFieldValue": [
       "$type",
