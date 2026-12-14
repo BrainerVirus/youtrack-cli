@@ -46,6 +46,7 @@
     "DELETE /roles/{id}",
     "DELETE /savedQueries/{id}",
     "DELETE /tags/{id}",
+    "DELETE /users/{id}",
     "GET /activities",
     "GET /activities/{id}",
     "GET /activitiesPage",
