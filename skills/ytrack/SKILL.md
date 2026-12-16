@@ -1,6 +1,6 @@
 ---
 name: ytrack
-description: Work with JetBrains YouTrack through the ytrack CLI - read, search, count, create, edit and delete issues, read issue history, watchers and votes, vote and star issues, list saved searches, add, list, edit and delete comments, apply YouTrack commands, list and create tags, list a project's custom fields, log, edit and report spent time (work items, time tracking), and call the YouTrack REST API. Use for any YouTrack issue ID (APP-123), a youtrack.cloud or YouTrack Server URL, YouTrack queries, or YouTrack time tracking, instead of scraping the web UI or calling the API with curl.
+description: Work with JetBrains YouTrack through the ytrack CLI - read, search, count, create, edit and delete issues, read issue history, watchers and votes, vote and star issues, list saved searches, add, list, edit, delete and restore comments, apply YouTrack commands, list and create tags, list a project's custom fields, log, edit and report spent time (work items, time tracking), and call the YouTrack REST API. Use for any YouTrack issue ID (APP-123), a youtrack.cloud or YouTrack Server URL, YouTrack queries, or YouTrack time tracking, instead of scraping the web UI or calling the API with curl.
 metadata:
   version: "dev"
 ---
@@ -81,7 +81,8 @@ ytrack issue comment APP-123 --body 'Reproduced on 2026.2'
 ytrack issue comment APP-123 --body-file reply.md     # long text
 ytrack issue comment list APP-123 --json id,author,text   # comment IDs
 ytrack issue comment edit APP-123 4-17 --body 'Reproduced on 2026.3'
-ytrack issue comment delete APP-123 4-17 --yes
+ytrack issue comment delete APP-123 4-17 --yes     # hidden, like the web UI
+ytrack issue comment restore APP-123 4-17          # brings it back
 ytrack issue delete APP-123 --yes
 cmd | ytrack issue create -p APP -s 'Title' --description-file -   # - reads stdin (also --body-file -)
 ytrack issue attach APP-123 dump.sql repro.sh
@@ -101,8 +102,9 @@ ytrack issue attachments APP-123                    # files on the issue and its
   (`ytrack tag list`); `ytrack tag create <name>` adds a missing one.
 - Once a comment is posted, never run the command again, even after a
   warning or exit 1: a rerun posts a duplicate. Fix it with `comment edit`.
-- `issue delete` and `comment delete` cannot be undone: confirm with the
-  user first. Without a terminal they need `--yes`.
+- `issue delete` and `comment delete --permanent` cannot be undone: confirm
+  with the user first. `comment delete` hides a comment like the web UI does
+  (`comment restore` brings it back). Without a terminal they need `--yes`.
 - Files go up with `issue attach` (issue) or `issue comment --attach`
   (comment) and come down with `issue download`, never through `ytrack api`
   or curl: [references/attachments.md](references/attachments.md).

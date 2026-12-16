@@ -119,14 +119,27 @@ func (s *suite) commentSteps(id string) error {
 		return fmt.Errorf("issue comment edit: printed %+v, listed %+v, want %s with %q", after, listed, posted.ID, edited)
 	}
 
-	if _, err := s.ytrack("issue", "comment", "delete", id, posted.ID, "--yes"); err != nil {
-		return fmt.Errorf("issue comment delete: %w", err)
-	}
-	if listed, err = s.comments(id); err != nil {
-		return err
-	}
-	if slices.ContainsFunc(listed, func(c comment) bool { return c.ID == posted.ID }) {
-		return fmt.Errorf("issue comment delete: %s still listed on %s", posted.ID, id)
+	isListed := func(c comment) bool { return c.ID == posted.ID }
+	// A plain delete hides the comment and restore brings it back; --permanent
+	// removes it.
+	for _, step := range []struct {
+		args []string
+		want bool
+	}{
+		{[]string{"delete", id, posted.ID, "--yes"}, false},
+		{[]string{"restore", id, posted.ID}, true},
+		{[]string{"delete", id, posted.ID, "--permanent", "--yes"}, false},
+	} {
+		name := "issue comment " + strings.Join(step.args, " ")
+		if _, err := s.ytrack(append([]string{"issue", "comment"}, step.args...)...); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if listed, err = s.comments(id); err != nil {
+			return err
+		}
+		if slices.ContainsFunc(listed, isListed) != step.want {
+			return fmt.Errorf("%s: %s listed on %s is %v, want %v", name, posted.ID, id, !step.want, step.want)
+		}
 	}
 	return s.commentAttachStep(id)
 }

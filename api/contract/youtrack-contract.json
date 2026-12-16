@@ -51,7 +51,7 @@
   ],
   "writes": {
     "Issue": ["summary", "description", "project", "tags", "customFields", "watchers", "voters"],
-    "IssueComment": ["text"],
+    "IssueComment": ["text", "deleted"],
     "Tag": ["name"],
     "IssueWorkItem": ["date", "duration", "type", "text"],
     "CommandList": ["query", "issues", "comment", "silent", "caret"],

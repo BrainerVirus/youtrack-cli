@@ -9,7 +9,7 @@ Work with YouTrack issues
   <accent>attach     </> Attach files to an issue
   <accent>attachments</> List the attachments of an issue
   <accent>command    </> Apply a YouTrack command to one or more issues
-  <accent>comment    </> Add, list, edit or delete issue comments
+  <accent>comment    </> Add, list, edit, delete or restore issue comments
   <accent>count      </> Count the issues that match a query
   <accent>create     </> Create an issue
   <accent>delete     </> Delete an issue

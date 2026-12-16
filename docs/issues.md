@@ -242,7 +242,9 @@ ytrack issue comment APP-123 --body 'Fixed: ![](after.png)' --attach after.png -
 ytrack issue comment list APP-123                          # id, author, created, text
 ytrack issue comment list APP-123 --limit 0 --json id,author,text,url
 ytrack issue comment edit APP-123 4-17 --body 'Reproduced on 2026.3'
-ytrack issue comment delete APP-123 4-17 --yes
+ytrack issue comment delete APP-123 4-17 --yes           # hidden, restorable
+ytrack issue comment restore APP-123 4-17
+ytrack issue comment delete APP-123 4-17 --permanent --yes
 ```
 
 `issue comment <id>` adds a comment; `issue comment add <id>` is the same.
@@ -274,8 +276,15 @@ the default on a terminal) and prints the comment's URL. An empty text is
 refused and an unchanged one sends nothing. `--json` reports `id`, `text`,
 `author`, `created`, `updated` and `url`.
 
-`issue comment delete <id> <comment-id>` deletes a comment and its files. On
-a terminal it shows the comment and asks; without one it needs `--yes`.
+`issue comment delete <id> <comment-id>` deletes a comment the way the web
+UI does: it hides it from the issue (`POST` `{"deleted": true}`), and
+`issue comment restore <id> <comment-id>` brings it back. Both need the Delete
+Comment permission for your own comments and Delete Not Own Comment for
+others'. `--permanent` removes the comment and its files from YouTrack
+instead, which cannot be undone and needs the right to delete comments
+permanently. A 403 names the permission that is missing. On a terminal
+`delete` shows the comment and asks; without one it needs `--yes`. `--json`
+reports `id`, `issue`, `deleted` and `permanent`.
 
 ## Attachments
 

@@ -738,7 +738,11 @@ func deleteComment(c *Case, p parsed) (string, string, int) {
 	comments, _ := c.Fixtures.Issues[id]["comments"].([]any)
 	for _, cm := range comments {
 		if m, _ := cm.(map[string]any); str(m["id"]) == p.args[1] {
-			return "", fmt.Sprintf("✓ Deleted comment %s on %s\n", p.args[1], id), 0
+			verb := "Deleted"
+			if p.has("permanent") {
+				verb = "Permanently deleted"
+			}
+			return "", fmt.Sprintf("✓ %s comment %s from %s\n", verb, p.args[1], id), 0
 		}
 	}
 	return fail("comment %s not found on %s; run 'ytrack issue comment list %s'", p.args[1], id, id)
