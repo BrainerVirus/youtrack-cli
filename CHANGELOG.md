@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `issue comment delete` deletes a comment the way the YouTrack web UI does: it sets the comment's `deleted` flag, which hides it and can be undone, and needs only the Delete Comment permission (Delete Not Own Comment for someone else's comment). It used to remove the comment from the database, which ordinary project members may not do, so it failed with `HTTP 403 Forbidden` where the UI worked ([#130](https://github.com/BrainerVirus/youtrack-cli/issues/130)). `--permanent` removes it for good as before, and its confirmation says it cannot be undone. A 403 on either path names the missing permission. `--json` reports `id`, `issue`, `deleted` and `permanent`.
+
+### Added
+
+- `issue comment restore <id> <comment-id>` brings back a deleted comment.
+
 ## [0.9.3] - 2026-12-11
 
 ### Fixed
