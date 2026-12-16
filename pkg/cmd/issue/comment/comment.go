@@ -16,6 +16,7 @@ import (
 	deletecmd "github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/comment/delete"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/comment/edit"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/comment/list"
+	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/comment/restore"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/shared"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmdutil"
 )
@@ -79,9 +80,9 @@ func (c created) ExportData(fields []string) map[string]any {
 func NewCmdComment(f *cmdutil.Factory) *cobra.Command {
 	cmd := newCmdAdd(f)
 	cmd.Use = "comment {<id> | <url>}"
-	cmd.Short = "Add, list, edit or delete issue comments"
-	cmd.Long = `Add a comment to an issue, or with a subcommand list, edit or delete
-comments. "ytrack issue comment <id>" is "ytrack issue comment add <id>".
+	cmd.Short = "Add, list, edit, delete or restore issue comments"
+	cmd.Long = `Add a comment to an issue, or with a subcommand list, edit, delete or
+restore comments. "ytrack issue comment <id>" is "ytrack issue comment add <id>".
 
 ` + addHelp
 	add := newCmdAdd(f)
@@ -90,8 +91,9 @@ comments. "ytrack issue comment <id>" is "ytrack issue comment add <id>".
 	cmd.Example += `
   $ ytrack issue comment list APP-123
   $ ytrack issue comment edit APP-123 4-17 --body 'Reproduced on 2026.3'
-  $ ytrack issue comment delete APP-123 4-17 --yes`
-	cmd.AddCommand(add, list.NewCmdList(f), edit.NewCmdEdit(f), deletecmd.NewCmdDelete(f))
+  $ ytrack issue comment delete APP-123 4-17 --yes
+  $ ytrack issue comment restore APP-123 4-17`
+	cmd.AddCommand(add, list.NewCmdList(f), edit.NewCmdEdit(f), deletecmd.NewCmdDelete(f), restore.NewCmdRestore(f))
 	return cmd
 }
 

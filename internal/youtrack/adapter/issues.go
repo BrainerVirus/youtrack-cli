@@ -260,8 +260,8 @@ type Comment struct {
 	Author  *User
 	Created time.Time
 	Updated time.Time
-	// Deleted is set for a comment deleted in the YouTrack UI, which
-	// GetComment still returns.
+	// Deleted is set for a soft-deleted comment (deleted in the YouTrack UI
+	// or by SoftDeleteComment), which GetComment still returns.
 	Deleted bool
 	// IssueIDReadable is the readable ID of the comment's issue; only
 	// GetComment and UpdateComment set it.
@@ -332,7 +332,27 @@ func UpdateComment(ctx context.Context, c *transport.Client, issueID, commentID,
 	return w.domain(), err
 }
 
-// DeleteComment deletes a comment of an issue.
+// SoftDeleteComment deletes a comment the way the YouTrack UI does: it sets
+// the comment's deleted flag, which hides it from the issue until
+// RestoreComment. It returns the comment as changed.
+func SoftDeleteComment(ctx context.Context, c *transport.Client, issueID, commentID string) (Comment, error) {
+	return setCommentDeleted(ctx, c, issueID, commentID, true)
+}
+
+// RestoreComment clears the deleted flag SoftDeleteComment set, so the
+// comment shows on the issue again. It returns the comment as changed.
+func RestoreComment(ctx context.Context, c *transport.Client, issueID, commentID string) (Comment, error) {
+	return setCommentDeleted(ctx, c, issueID, commentID, false)
+}
+
+func setCommentDeleted(ctx context.Context, c *transport.Client, issueID, commentID string, deleted bool) (Comment, error) {
+	var w wireComment
+	err := c.SendJSON(ctx, http.MethodPost, commentPath(issueID, commentID)+"?fields="+commentIssueFields, map[string]any{"deleted": deleted}, &w)
+	return w.domain(), err
+}
+
+// DeleteComment removes a comment of an issue, with its files, from the
+// database. It cannot be undone; SoftDeleteComment is what the UI does.
 func DeleteComment(ctx context.Context, c *transport.Client, issueID, commentID string) error {
 	return c.Delete(ctx, commentPath(issueID, commentID))
 }

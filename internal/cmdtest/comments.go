@@ -7,11 +7,13 @@ import (
 	"slices"
 )
 
-// commentRoutes edits and deletes comments and deletes issues.
+// commentRoutes edits, soft-deletes, restores and deletes comments and
+// deletes issues.
 func (yt *FakeYouTrack) commentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/issues/{id}/comments/{comment}", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Text *string `json:"text"`
+			Text    *string `json:"text"`
+			Deleted *bool   `json:"deleted"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeJSON(w, 400, map[string]any{"error": "bad_request", "error_description": err.Error()})
@@ -21,10 +23,17 @@ func (yt *FakeYouTrack) commentRoutes(mux *http.ServeMux) {
 		if !ok {
 			return
 		}
+		if body.Deleted != nil && yt.ForbidCommentDeletes {
+			forbidden(w)
+			return
+		}
 		yt.mu.Lock()
 		if body.Text != nil {
 			c["text"] = *body.Text
 			c["updated"] = 1791460000000
+		}
+		if body.Deleted != nil {
+			c["deleted"] = *body.Deleted
 		}
 		out := maps.Clone(c)
 		yt.mu.Unlock()
@@ -34,6 +43,10 @@ func (yt *FakeYouTrack) commentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/issues/{id}/comments/{comment}", func(w http.ResponseWriter, r *http.Request) {
 		c, ok := yt.comment(w, r)
 		if !ok {
+			return
+		}
+		if yt.ForbidCommentDeletes || yt.ForbidPermanentCommentDeletes {
+			forbidden(w)
 			return
 		}
 		is, _ := yt.issue(r.PathValue("id"))

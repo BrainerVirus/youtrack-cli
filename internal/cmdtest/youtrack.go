@@ -57,7 +57,9 @@ type Request struct {
 //	                                textPreview that resolves ![](name) and
 //	                                [label](name) against the issue's Attachments
 //	POST|DELETE /api/issues/{id}/comments/{comment}  changes a comment's text
-//	                                (setting updated) or deletes it
+//	                                (setting updated) or its deleted flag, or
+//	                                removes it; 403 with ForbidCommentDeletes
+//	                                or ForbidPermanentCommentDeletes
 //	DELETE /api/issues/{id}         deletes the issue with its comments,
 //	                                attachments and work items
 //	POST /api/issues/{id}/comments/{comment}/attachments  stores multipart files
@@ -146,6 +148,12 @@ type FakeYouTrack struct {
 	// IgnoreVoteWrites makes a voters.hasVote write answer 200 without
 	// changing the vote.
 	IgnoreVoteWrites bool
+	// ForbidCommentDeletes answers a comment's deleted flag write and its
+	// DELETE with a 403, as for a user without Delete Comment.
+	ForbidCommentDeletes bool
+	// ForbidPermanentCommentDeletes answers only a comment's DELETE with a
+	// 403, as for a user who may hide comments but not remove them.
+	ForbidPermanentCommentDeletes bool
 	// ForbidSilentCommands answers a command with "silent": true with a
 	// 403, as for a user without Apply Commands Silently.
 	ForbidSilentCommands bool

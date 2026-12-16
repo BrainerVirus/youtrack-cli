@@ -13,6 +13,7 @@ import (
 	"github.com/BrainerVirus/youtrack-cli/internal/cmdtest"
 	"github.com/BrainerVirus/youtrack-cli/internal/youtrack/adapter/customfields"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/activities"
+	commentdeletion "github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/comment/deletion"
 	commentedit "github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/comment/edit"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/link"
 	"github.com/BrainerVirus/youtrack-cli/pkg/cmd/issue/shared"
@@ -306,7 +307,9 @@ func TestRequestsMatchTheContract(t *testing.T) {
 		{"issue", "command", "NSR-40", "Priority Critical", "--dry-run"},
 		{"issue", "comment", "list", "NSR-40", "--limit", "2", "--json", strings.Join(shared.CommentFields, ",")},
 		{"issue", "comment", "edit", "NSR-40", "4-1", "--body", "contract", "--json", strings.Join(commentedit.Fields, ",")},
-		{"issue", "comment", "delete", "NSR-40", "4-2", "--yes"},
+		{"issue", "comment", "delete", "NSR-40", "4-2", "--yes", "--json", strings.Join(commentdeletion.Fields, ",")},
+		{"issue", "comment", "restore", "NSR-40", "4-2", "--json", strings.Join(commentdeletion.Fields, ",")},
+		{"issue", "comment", "delete", "NSR-40", "4-2", "--permanent", "--yes"},
 		{"issue", "delete", "NSR-41", "--yes"},
 		{"tag", "list", "--json", strings.Join(tagshared.Fields, ",")},
 		{"tag", "create", "nightly", "--json", strings.Join(tagshared.Fields, ",")},

@@ -264,6 +264,18 @@ func TestCommentEdit(t *testing.T) {
 	})
 }
 
+// listedComments lists the IDs ytrack issue comment list prints.
+func listedComments(t *testing.T, env *cmdtest.Env, issue string) []string {
+	t.Helper()
+	env.Reset()
+	mustRun(t, env, "issue", "comment", "list", issue, "--limit", "0", "--json", "id")
+	ids := []string{}
+	for _, c := range decodeJSON[[]map[string]any](t, env.Stdout.Bytes()) {
+		ids = append(ids, c["id"].(string))
+	}
+	return ids
+}
+
 func TestCommentDelete(t *testing.T) {
 	t.Run("not in a terminal and without --yes, it is a usage error and sends nothing", func(t *testing.T) {
 		env, yt := loggedIn(t, "")
@@ -276,23 +288,79 @@ func TestCommentDelete(t *testing.T) {
 		}
 	})
 
-	t.Run("given --yes, it deletes the comment without asking", func(t *testing.T) {
+	t.Run("given --yes, it hides the comment like the web UI: one deleted write and no DELETE", func(t *testing.T) {
 		env, yt := loggedIn(t, "")
 		mustRun(t, env, "issue", "comment", "delete", "NSR-40", "4-2", "--yes")
-		if len(requests(yt, "DELETE", "/api/issues/NSR-40/comments/4-2")) != 1 {
+		posts := requests(yt, "POST", "/api/issues/NSR-40/comments/4-2")
+		if len(posts) != 1 || posts[0].Body != `{"deleted":true}` {
+			t.Errorf("posts = %+v", posts)
+		}
+		if len(requests(yt, "DELETE", "")) != 0 {
+			t.Error("a DELETE was sent")
+		}
+		if got := listedComments(t, env, "NSR-40"); !reflect.DeepEqual(got, []string{"4-1", "4-3"}) {
+			t.Errorf("listed = %v", got)
+		}
+		// The comment is still there, flagged deleted, as GetComment reads it.
+		if got := commentIDs(yt, "NSR-40"); !reflect.DeepEqual(got, []string{"4-1", "4-2", "4-3"}) || yt.Comments["NSR-40"][1]["deleted"] != true {
+			t.Errorf("stored = %v", yt.Comments["NSR-40"])
+		}
+	})
+
+	t.Run("given --json, it reports the comment deleted and not permanently", func(t *testing.T) {
+		env, _ := loggedIn(t, "")
+		mustRun(t, env, "issue", "comment", "delete", "2-4040", "4-2", "--yes", "--json", "id,issue,deleted,permanent")
+		got := decodeJSON[map[string]any](t, env.Stdout.Bytes())
+		want := map[string]any{"id": "4-2", "issue": "NSR-40", "deleted": true, "permanent": false}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("given --permanent and --yes, it sends one DELETE and the comment is gone", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		mustRun(t, env, "issue", "comment", "delete", "NSR-40", "4-2", "--permanent", "--yes", "--json", "deleted,permanent")
+		if len(requests(yt, "DELETE", "/api/issues/NSR-40/comments/4-2")) != 1 || len(requests(yt, "POST", "/api/issues/NSR-40/comments/4-2")) != 0 {
 			t.Errorf("requests = %+v", yt.Requests())
+		}
+		if got := decodeJSON[map[string]any](t, env.Stdout.Bytes()); got["deleted"] != true || got["permanent"] != true {
+			t.Errorf("json = %v", got)
 		}
 		if got := commentIDs(yt, "NSR-40"); !reflect.DeepEqual(got, []string{"4-1", "4-3"}) {
 			t.Errorf("remaining = %v", got)
 		}
 	})
 
-	t.Run("in a terminal, it shows the comment and deletes it on yes", func(t *testing.T) {
+	t.Run("given --permanent without --yes when not interactive, it refuses and sends nothing", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		before := len(yt.Requests())
+		if code := env.Run("issue", "comment", "delete", "NSR-40", "4-2", "--permanent"); !env.IsUsageError(code) {
+			t.Errorf("exit %d: %s", code, env.Stderr)
+		}
+		if len(yt.Requests()) != before {
+			t.Error("a request was sent")
+		}
+	})
+
+	t.Run("in a terminal, it shows the comment, says it can be restored and hides it on yes", func(t *testing.T) {
 		env, yt := loggedIn(t, "")
 		env.Interactive()
 		env.Stdin.WriteString("y\n")
 		mustRun(t, env, "issue", "comment", "delete", "NSR-40", "4-2")
-		if want := `Delete comment 4-2 on NSR-40 by jdoe, "The return URL is lost in the SAML relay state."? (y/N)`; !strings.Contains(env.Stderr.String(), want) {
+		if want := `Delete comment 4-2 on NSR-40 by jdoe, "The return URL is lost in the SAML relay state."? It can be restored. (y/N)`; !strings.Contains(env.Stderr.String(), want) {
+			t.Errorf("stderr = %q", env.Stderr)
+		}
+		if yt.Comments["NSR-40"][1]["deleted"] != true {
+			t.Errorf("stored = %v", yt.Comments["NSR-40"][1])
+		}
+	})
+
+	t.Run("in a terminal with --permanent, it warns that it cannot be undone", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		env.Interactive()
+		env.Stdin.WriteString("y\n")
+		mustRun(t, env, "issue", "comment", "delete", "NSR-40", "4-2", "--permanent")
+		if want := `Permanently delete comment 4-2 on NSR-40 by jdoe, "The return URL is lost in the SAML relay state.", with its files? This cannot be undone. (y/N)`; !strings.Contains(env.Stderr.String(), want) {
 			t.Errorf("stderr = %q", env.Stderr)
 		}
 		if got := commentIDs(yt, "NSR-40"); !reflect.DeepEqual(got, []string{"4-1", "4-3"}) {
@@ -307,7 +375,7 @@ func TestCommentDelete(t *testing.T) {
 		if code := env.Run("issue", "comment", "delete", "NSR-40", "4-1"); code != 2 {
 			t.Errorf("exit %d, want 2", code)
 		}
-		if len(requests(yt, "DELETE", "")) != 0 || len(commentIDs(yt, "NSR-40")) != 3 {
+		if len(requests(yt, "DELETE", "")) != 0 || len(requests(yt, "POST", "/comments/4-1")) != 0 || yt.Comments["NSR-40"][0]["deleted"] != nil {
 			t.Error("deleted")
 		}
 	})
@@ -315,6 +383,66 @@ func TestCommentDelete(t *testing.T) {
 	t.Run("given an unknown comment, it says so", func(t *testing.T) {
 		env, yt := loggedIn(t, "")
 		if code := env.Run("issue", "comment", "delete", "NSR-40", "4-99", "--yes"); code != 1 || !strings.Contains(env.Stderr.String(), "comment 4-99 not found on issue NSR-40 on "+yt.Key()) {
+			t.Errorf("exit %d: %s", code, env.Stderr)
+		}
+	})
+
+	t.Run("given a 403, it names the Delete Comment and Delete Not Own Comment permissions", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		yt.ForbidCommentDeletes = true
+		code := env.Run("issue", "comment", "delete", "NSR-40", "4-1", "--yes")
+		for _, want := range []string{"cannot delete comment 4-1 on NSR-40", "Delete Comment permission", "Delete Not Own Comment", "403"} {
+			if code != 1 || !strings.Contains(env.Stderr.String(), want) {
+				t.Errorf("exit %d, stderr lacks %q: %s", code, want, env.Stderr)
+			}
+		}
+	})
+
+	t.Run("given a 403 on --permanent, it names the permanent-delete right and the soft delete", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		yt.ForbidPermanentCommentDeletes = true
+		code := env.Run("issue", "comment", "delete", "NSR-40", "4-1", "--permanent", "--yes")
+		for _, want := range []string{"cannot permanently delete comment 4-1 on NSR-40", "right to delete comments permanently", "without --permanent"} {
+			if code != 1 || !strings.Contains(env.Stderr.String(), want) {
+				t.Errorf("exit %d, stderr lacks %q: %s", code, want, env.Stderr)
+			}
+		}
+		// The same user may still hide it.
+		env.Reset()
+		mustRun(t, env, "issue", "comment", "delete", "NSR-40", "4-1", "--yes")
+	})
+}
+
+func TestCommentRestore(t *testing.T) {
+	t.Run("given a soft-deleted comment, it clears the flag and the comment lists again", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		mustRun(t, env, "issue", "comment", "delete", "NSR-40", "4-2", "--yes")
+		env.Reset()
+		mustRun(t, env, "issue", "comment", "restore", "NSR-40", "4-2", "--json", "id,issue,deleted,permanent")
+		posts := requests(yt, "POST", "/api/issues/NSR-40/comments/4-2")
+		if len(posts) != 2 || posts[1].Body != `{"deleted":false}` {
+			t.Errorf("posts = %+v", posts)
+		}
+		want := map[string]any{"id": "4-2", "issue": "NSR-40", "deleted": false, "permanent": false}
+		if got := decodeJSON[map[string]any](t, env.Stdout.Bytes()); !reflect.DeepEqual(got, want) {
+			t.Errorf("json = %v, want %v", got, want)
+		}
+		if got := listedComments(t, env, "NSR-40"); !reflect.DeepEqual(got, []string{"4-1", "4-2", "4-3"}) {
+			t.Errorf("listed = %v", got)
+		}
+	})
+
+	t.Run("given a 403, it names the permissions restoring needs", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		yt.ForbidCommentDeletes = true
+		if code := env.Run("issue", "comment", "restore", "NSR-40", "4-2"); code != 1 || !strings.Contains(env.Stderr.String(), "cannot restore comment 4-2 on NSR-40") || !strings.Contains(env.Stderr.String(), "Delete Not Own Comment") {
+			t.Errorf("exit %d: %s", code, env.Stderr)
+		}
+	})
+
+	t.Run("given an unknown comment, it says so", func(t *testing.T) {
+		env, yt := loggedIn(t, "")
+		if code := env.Run("issue", "comment", "restore", "NSR-40", "4-99"); code != 1 || !strings.Contains(env.Stderr.String(), "comment 4-99 not found on issue NSR-40 on "+yt.Key()) {
 			t.Errorf("exit %d: %s", code, env.Stderr)
 		}
 	})
