@@ -101,8 +101,9 @@ ytrack issue attachments APP-123                    # files on the issue and its
   (`ytrack tag list`); `ytrack tag create <name>` adds a missing one.
 - Once a comment is posted, never run the command again, even after a
   warning or exit 1: a rerun posts a duplicate. Fix it with `comment edit`.
-- `issue delete` and `comment delete` cannot be undone: confirm with the
-  user first. Without a terminal they need `--yes`.
+- `issue delete` and `comment delete --permanent` cannot be undone: confirm
+  with the user first. `comment delete` hides a comment like the web UI does
+  (`comment restore` brings it back). Without a terminal they need `--yes`.
 - Files go up with `issue attach` (issue) or `issue comment --attach`
   (comment) and come down with `issue download`, never through `ytrack api`
   or curl: [references/attachments.md](references/attachments.md).
