@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-23
+
 ### Changed
 
 - The agent skill says that hours never go in a comment unless the user asks for them: time goes in `work-item add`, with a one-line `--text`. Agents used to copy lines such as "Total time logged: 2h 15m" from the user's notes into the update.
