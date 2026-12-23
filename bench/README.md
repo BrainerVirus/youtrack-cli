@@ -306,3 +306,6 @@ and post no comment. The fake now also answers `issue comment add`; it used to
 print nothing, and a model posted the comment again. `comments-curl` moves
 between 2/3 and 3/3 on `claude-haiku-4-5`; its failed runs list all the
 comments instead of the last five, which this rule does not touch.
+`meeting-time` is 2/3 in the stored `claude-haiku-4-5` runs (one run passed
+`--text Meeting` without `--meeting`); ten more runs each with the skill before
+and after this change passed 10/10, so the rule did not cause it.
