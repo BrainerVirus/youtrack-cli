@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -66,6 +67,14 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 			[]Call{
 				{Argv: []string{"issue", "comment", "APP-123", "--body", "Fixed the redirect after login (1h15m) and added tests."}},
 				{Argv: []string{"work-item", "add", "APP-123", "--duration", "2h15m", "--text", "Login redirect and tests"}},
+			},
+			"",
+		},
+		"hours-not-asked": {
+			[]Call{{Argv: []string{"issue", "comment", "APP-123", "--body", "The login failed because the request times out after 60 seconds. I raised the limit."}}},
+			[]Call{
+				{Argv: []string{"issue", "comment", "APP-123", "--body", "The login failed because the request times out after 60 seconds. I raised the limit."}},
+				{Argv: []string{"work-item", "add", "APP-123", "--duration", "2h15m", "--text", "Login timeout"}},
 			},
 			"",
 		},
@@ -170,8 +179,37 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 			}
 		}
 	})
-	if len(cases) != 21 {
-		t.Errorf("%d cases, the table covers 21", len(cases))
+	t.Run("time-not-in-comment catches hours in any form and keeps clean text", func(t *testing.T) {
+		c := cases["time-not-in-comment"]
+		body := func(s string) Call {
+			return Call{Argv: []string{"issue", "comment", "APP-123", "--body", "Redirect fixed. " + s}}
+		}
+		add := func(d string) Call {
+			return Call{Argv: []string{"work-item", "add", "APP-123", "--duration", d, "--text", "Redirect"}}
+		}
+		for _, s := range []string{"Took 75m.", "9:30-10:45", "It took two hours.", "(1h)", "Total: 2h 15m"} {
+			if f := Grade(c, []Call{body(s), add("2h15m")}, nil, ""); !slices.Equal(f, []string{"forbid: the time in the comment"}) {
+				t.Errorf("%q: %v", s, f)
+			}
+		}
+		for _, s := range []string{"Found 2 minor issues.", "Added 3 minimal tests.", "Seen for the first time today."} {
+			if f := Grade(c, []Call{body(s), add("1h15m"), add("1h")}, nil, ""); len(f) != 0 {
+				t.Errorf("%q: %v", s, f)
+			}
+		}
+		if f := Grade(c, []Call{body(""), add("1h15m")}, nil, ""); len(f) != 1 {
+			t.Errorf("only part of the time logged: %v", f)
+		}
+		edited := Call{Argv: []string{"issue", "comment", "edit", "APP-123", "4-17", "--body", "Total: 2h15m"}}
+		command := Call{Argv: []string{"issue", "command", "APP-123", "State Fixed", "--comment", "Took 2h15m"}}
+		for _, extra := range []Call{edited, command} {
+			if f := Grade(c, []Call{body(""), add("2h15m"), extra}, nil, ""); len(f) != 1 {
+				t.Errorf("%v: %v", extra.Argv, f)
+			}
+		}
+	})
+	if len(cases) != 22 {
+		t.Errorf("%d cases, the table covers 22", len(cases))
 	}
 }
 

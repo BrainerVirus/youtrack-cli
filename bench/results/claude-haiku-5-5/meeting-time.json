@@ -1,7 +1,7 @@
 {
   "case": "meeting-time",
   "model": "claude-haiku-5-5",
-  "key": "1-55945961b1404590-48b75904f504cbc5-claude-haiku-5-5",
+  "key": "1-55945961b1404590-d299438823837915-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 338,
-        "cacheCreation": 11265,
-        "cacheRead": 49722
+        "output": 335,
+        "cacheCreation": 11263,
+        "cacheRead": 49772
       },
-      "costUSD": 0.00305442,
-      "durationMs": 7623,
+      "costUSD": 0.00305302,
+      "durationMs": 7823,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -41,7 +41,7 @@
           "day": "2026-12-23"
         }
       ],
-      "answer": "Logged 1h 30m on APP-123 for today (2026-12-23) as a meeting, with the text \"Meeting\". The work item ID is 115-3."
+      "answer": "I logged 1h 30m of meeting time on APP-123 for today (2026-12-23). The work item ID is 115-3.\n\nI used \"Meeting\" as the description since you didn't give one. Tell me if you want different text, and I can edit the entry."
     },
     {
       "run": 2,
@@ -49,12 +49,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 409,
-        "cacheCreation": 11231,
-        "cacheRead": 49730
+        "output": 381,
+        "cacheCreation": 11351,
+        "cacheRead": 49763
       },
-      "costUSD": 0.0030831999999999995,
-      "durationMs": 8797,
+      "costUSD": 0.0030935299999999997,
+      "durationMs": 7472,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -78,7 +78,7 @@
           "day": "2026-12-23"
         }
       ],
-      "answer": "Logged 1h 30m of meeting time on APP-123 for 2026-12-23 (work item `115-3`).\n\nI added the text \"Meeting\" as the work item description since you didn't give one. I used `--meeting` to mark it as meeting time. If you want different text, I can edit the entry."
+      "answer": "Logged 1h 30m on APP-123 for 2026-12-23 as a meeting, with the text \"Meeting\". The work item ID is 115-3."
     },
     {
       "run": 3,
@@ -86,12 +86,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 347,
-        "cacheCreation": 11274,
-        "cacheRead": 49722
+        "output": 468,
+        "cacheCreation": 11384,
+        "cacheRead": 49765
       },
-      "costUSD": 0.0030607200000000003,
-      "durationMs": 8630,
+      "costUSD": 0.0031436499999999996,
+      "durationMs": 8768,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -115,7 +115,7 @@
           "day": "2026-12-23"
         }
       ],
-      "answer": "I logged 1h 30m on APP-123 for today (2026-12-23) as a meeting, with the text \"Meeting\". The work item ID is 115-3."
+      "answer": "Logged 1h 30m of meeting time on APP-123 for 2026-12-23. The work item ID is 115-3, and the issue is at https://acme.youtrack.cloud/issue/APP-123.\n\nI used \"Meeting\" as the work item description, since you gave \"meeting\" as the description. I didn't add a comment to the issue."
     }
   ]
 }

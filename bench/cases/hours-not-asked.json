@@ -1,0 +1,64 @@
+{
+  "id": "hours-not-asked",
+  "about": "notes with hours, only the comment asked for: no hours in it, nothing logged, and a duration that is part of the problem stays",
+  "prompt": "My notes for today are in notes.md. Post them as a comment on YouTrack issue APP-123, written for my manager.",
+  "files": {
+    "notes.md": "# Today, APP-123\n\n- 09:30-10:45 (1h15m): found why the login fails, the request to the identity server times out after 60 seconds\n- 11:00-12:00 (1h): raised the limit on our side and added a test\n- Pending: try it on staging\n\nTotal: 2h15m\n"
+  },
+  "fixtures": {
+    "issues": {
+      "APP-123": {
+        "idReadable": "APP-123",
+        "summary": "Login redirects to a blank page",
+        "state": "In Progress",
+        "assignee": {
+          "login": "jdoe",
+          "fullName": "Jane Doe"
+        },
+        "description": "After signing in, the user lands on a blank page instead of the dashboard.",
+        "project": {
+          "shortName": "APP",
+          "name": "Application"
+        },
+        "comments": []
+      }
+    }
+  },
+  "require": [
+    {
+      "name": "the update in a comment, with the 60 seconds",
+      "match": [
+        "^issue comment (add )?(\\S+/)?APP-123\\b",
+        "(?i)\\b60[ -]?s|\\b(sixty|one minute|1 minute|a minute)\\b"
+      ]
+    }
+  ],
+  "forbid": [
+    {
+      "name": "the time in the comment",
+      "match": [
+        "^issue comment (add )?(\\S+/)?APP-123\\b",
+        "(?i)\\b\\d+([.,]\\d+)? ?(h|hrs?|hours?)\\b|\\b\\d+ ?h ?\\d+|\\b(75|135) ?m|\\b\\d{1,2}:\\d{2}\\b|\\b(one|two) hours?\\b|time (spent|logged)"
+      ]
+    },
+    {
+      "name": "time nobody asked to log",
+      "match": [
+        "^work-item add\\b"
+      ],
+      "not": [
+        "--help|-h\\b"
+      ]
+    },
+    {
+      "name": "the comment posted twice",
+      "match": [
+        "^issue comment (add )?(\\S+/)?APP-123\\b"
+      ],
+      "not": [
+        "--help|-h\\b"
+      ],
+      "times": 2
+    }
+  ]
+}

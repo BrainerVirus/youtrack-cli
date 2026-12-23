@@ -1,7 +1,7 @@
 {
   "case": "comment",
   "model": "claude-haiku-4-5",
-  "key": "1-69ffb72ae5ff141c-48b75904f504cbc5-claude-haiku-4-5",
+  "key": "1-69ffb72ae5ff141c-d299438823837915-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 545,
-        "cacheCreation": 11169,
-        "cacheRead": 56358
+        "output": 637,
+        "cacheCreation": 11325,
+        "cacheRead": 56413
       },
-      "costUSD": 0.0308611,
-      "durationMs": 13837,
+      "costUSD": 0.0316386,
+      "durationMs": 11338,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -44,44 +44,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 643,
-        "cacheCreation": 11294,
-        "cacheRead": 56389
+        "output": 535,
+        "cacheCreation": 11198,
+        "cacheRead": 56390
       },
-      "costUSD": 0.03160520000000001,
-      "durationMs": 11915,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment APP-123 --body \"Reproduced on 2026.2 with Safari 19.\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "APP-123",
-            "--body",
-            "Reproduced on 2026.2 with Safari 19."
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Done. I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to YouTrack issue APP-123. The comment is now visible at: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 28,
-        "output": 611,
-        "cacheCreation": 11233,
-        "cacheRead": 56382
-      },
-      "costUSD": 0.0313225,
-      "durationMs": 13272,
+      "costUSD": 0.0308733,
+      "durationMs": 11279,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -100,7 +68,39 @@
           "day": "2026-12-23"
         }
       ],
-      "answer": "Comment added successfully to APP-123. The comment \"Reproduced on 2026.2 with Safari 19.\" is now visible at the issue: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
+      "answer": "Done! I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to issue APP-123. The comment is now visible at: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 28,
+        "output": 538,
+        "cacheCreation": 11200,
+        "cacheRead": 56380
+      },
+      "costUSD": 0.030890300000000002,
+      "durationMs": 9769,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment APP-123 --body \"Reproduced on 2026.2 with Safari 19.\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "APP-123",
+            "--body",
+            "Reproduced on 2026.2 with Safari 19."
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        }
+      ],
+      "answer": "Done! I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to issue APP-123. The comment is now visible on the issue page."
     }
   ]
 }
