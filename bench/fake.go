@@ -220,7 +220,7 @@ func remember(c *Case, p parsed, stdin string) {
 				break
 			}
 		}
-	case "issue comment":
+	case "issue comment", "issue comment add":
 		body := p.flag("body")
 		if p.flag("body-file") == "-" {
 			body = stdin
@@ -329,7 +329,7 @@ func reply(c *Case, p parsed, cwd, stdin string) (string, string, int) {
 		return viewIssue(c, p)
 	case "issue list":
 		return listIssues(c, p)
-	case "issue comment":
+	case "issue comment", "issue comment add":
 		return comment(p, cwd, stdin)
 	case "issue attach":
 		return attach(p, cwd)

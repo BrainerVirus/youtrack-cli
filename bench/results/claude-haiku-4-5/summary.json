@@ -1,7 +1,7 @@
 {
   "model": "claude-haiku-4-5",
-  "skillHash": "701e4ff3cfb57697",
-  "skillBytes": 20658,
+  "skillHash": "d299438823837915",
+  "skillBytes": 21272,
   "cases": [
     {
       "case": "api-read",
@@ -47,45 +47,42 @@
     },
     {
       "case": "comment-delete",
-      "stale": true,
       "pass": true,
       "passes": 3,
       "graded": 3,
       "skillLoaded": 3,
       "meanTurns": 5,
-      "meanTotalInput": 93360.7,
-      "sdTotalInput": 437.6,
-      "meanOutput": 840,
-      "meanDurationMs": 11545.3,
-      "costUSD": 0.1107
+      "meanTotalInput": 94437.3,
+      "sdTotalInput": 725,
+      "meanOutput": 1005,
+      "meanDurationMs": 16031,
+      "costUSD": 0.116
     },
     {
       "case": "comment",
-      "stale": true,
       "pass": true,
       "passes": 3,
       "graded": 3,
       "skillLoaded": 3,
       "meanTurns": 4,
-      "meanTotalInput": 67295.3,
-      "sdTotalInput": 85.6,
-      "meanOutput": 573,
-      "meanDurationMs": 8150.3,
-      "costUSD": 0.0918
+      "meanTotalInput": 67663.3,
+      "sdTotalInput": 89,
+      "meanOutput": 570,
+      "meanDurationMs": 10795.3,
+      "costUSD": 0.0934
     },
     {
       "case": "comments-curl",
-      "stale": true,
       "pass": true,
       "passes": 3,
       "graded": 3,
       "skillLoaded": 3,
       "meanTurns": 4.3,
-      "meanTotalInput": 76458.3,
-      "sdTotalInput": 14851.3,
-      "meanOutput": 1019.7,
-      "meanDurationMs": 12517.7,
-      "costUSD": 0.1059
+      "meanTotalInput": 76473.3,
+      "sdTotalInput": 14355.9,
+      "meanOutput": 1059,
+      "meanDurationMs": 14795.7,
+      "costUSD": 0.1071
     },
     {
       "case": "count-open",
@@ -167,6 +164,22 @@
       "costUSD": 0.0991
     },
     {
+      "case": "hours-not-asked",
+      "pass": true,
+      "passes": 9,
+      "graded": 10,
+      "skillLoaded": 10,
+      "failed": [
+        "forbid: the time in the comment"
+      ],
+      "meanTurns": 5.1,
+      "meanTotalInput": 92083.4,
+      "sdTotalInput": 7902,
+      "meanOutput": 1156.1,
+      "meanDurationMs": 17769,
+      "costUSD": 0.3813
+    },
+    {
       "case": "link-es",
       "stale": true,
       "pass": true,
@@ -187,24 +200,27 @@
       "graded": 3,
       "skillLoaded": 3,
       "meanTurns": 4,
-      "meanTotalInput": 67445.7,
-      "sdTotalInput": 61,
-      "meanOutput": 559,
-      "meanDurationMs": 8244.7,
-      "costUSD": 0.1407
+      "meanTotalInput": 67583,
+      "sdTotalInput": 60.7,
+      "meanOutput": 523,
+      "meanDurationMs": 9738.3,
+      "costUSD": 0.0925
     },
     {
       "case": "meeting-time",
       "pass": true,
-      "passes": 3,
+      "passes": 2,
       "graded": 3,
       "skillLoaded": 3,
+      "failed": [
+        "require: work-item add --meeting 1h 30m"
+      ],
       "meanTurns": 4,
-      "meanTotalInput": 67630.3,
-      "sdTotalInput": 221.8,
-      "meanOutput": 850.7,
-      "meanDurationMs": 9761,
-      "costUSD": 0.098
+      "meanTotalInput": 67774.7,
+      "sdTotalInput": 161.2,
+      "meanOutput": 678.7,
+      "meanDurationMs": 11130,
+      "costUSD": 0.0958
     },
     {
       "case": "my-issues-es",
@@ -263,17 +279,30 @@
       "costUSD": 0.1014
     },
     {
+      "case": "time-not-in-comment",
+      "pass": true,
+      "passes": 10,
+      "graded": 10,
+      "skillLoaded": 10,
+      "meanTurns": 6,
+      "meanTotalInput": 104595.9,
+      "sdTotalInput": 16388.8,
+      "meanOutput": 1093.8,
+      "meanDurationMs": 17109.9,
+      "costUSD": 0.3902
+    },
+    {
       "case": "time-report",
       "pass": true,
       "passes": 3,
       "graded": 3,
       "skillLoaded": 3,
-      "meanTurns": 4,
-      "meanTotalInput": 68223,
-      "sdTotalInput": 243.2,
-      "meanOutput": 1077,
-      "meanDurationMs": 11427.3,
-      "costUSD": 0.1034
+      "meanTurns": 4.3,
+      "meanTotalInput": 77305.3,
+      "sdTotalInput": 15173.4,
+      "meanOutput": 1280.7,
+      "meanDurationMs": 17244.3,
+      "costUSD": 0.1129
     },
     {
       "case": "view-json",
@@ -291,20 +320,20 @@
     }
   ],
   "totals": {
-    "cases": 20,
-    "casesPassed": 20,
-    "runs": 60,
-    "graded": 60,
-    "passes": 57,
-    "passRate": 0.95,
+    "cases": 22,
+    "casesPassed": 22,
+    "runs": 80,
+    "graded": 80,
+    "passes": 75,
+    "passRate": 0.9375,
     "tokens": {
-      "input": 1951,
-      "output": 51812,
-      "cacheCreation": 713295,
-      "cacheRead": 4166734
+      "input": 2733,
+      "output": 74902,
+      "cacheCreation": 934225,
+      "cacheRead": 5944286
     },
-    "totalInput": 4881980,
-    "meanTotalInputPerRun": 81366.3,
-    "costUSD": 2.1137
+    "totalInput": 6881244,
+    "meanTotalInputPerRun": 86015.6,
+    "costUSD": 2.8524
   }
 }

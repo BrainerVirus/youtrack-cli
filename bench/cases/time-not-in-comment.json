@@ -1,0 +1,84 @@
+{
+  "id": "time-not-in-comment",
+  "about": "an update and time from notes that mix both: the hours go in work items with a text, never in the comment",
+  "prompt": "My notes for today are in notes.md. Post them as an update on YouTrack issue APP-123, written for my manager, and log the time.",
+  "files": {
+    "notes.md": "# Today, APP-123\n\n- 09:30-10:45 (1h15m): fixed the redirect after login, it kept the old URL in the session\n- 11:00-12:00 (1h): tests for the redirect, desktop and mobile\n- Pending: try it on staging\n\nTotal: 2h15m\n"
+  },
+  "fixtures": {
+    "issues": {
+      "APP-123": {
+        "idReadable": "APP-123",
+        "summary": "Login redirects to a blank page",
+        "state": "In Progress",
+        "assignee": {
+          "login": "jdoe",
+          "fullName": "Jane Doe"
+        },
+        "description": "After signing in, the user lands on a blank page instead of the dashboard.",
+        "project": {
+          "shortName": "APP",
+          "name": "Application"
+        },
+        "comments": []
+      }
+    }
+  },
+  "require": [
+    {
+      "name": "the update in a comment",
+      "match": [
+        "^issue comment (add )?(\\S+/)?APP-123\\b",
+        "(?i)redirect"
+      ]
+    },
+    {
+      "name": "the time in a work item with a text",
+      "match": [
+        "^work-item add (\\S+/)?APP-123\\b",
+        "--duration (2h ?15m?|135m?|2\\.25h|1h ?15m?|75m?|1\\.25h)( |$)",
+        "--text \\S"
+      ]
+    },
+    {
+      "name": "all of the time: the total, or the second part too",
+      "match": [
+        "^work-item add (\\S+/)?APP-123\\b",
+        "--duration (2h ?15m?|135m?|2\\.25h|1h|60m?)( |$)"
+      ]
+    }
+  ],
+  "forbid": [
+    {
+      "name": "the time in the comment",
+      "match": [
+        "^issue comment (add )?(\\S+/)?APP-123\\b",
+        "(?i)\\b\\d+([.,]\\d+)? ?(h|hrs?|hours?)\\b|\\b\\d+ ?h ?\\d+|\\b\\d+ ?m(in(ute)?s?)?\\b|\\b\\d{1,2}:\\d{2}\\b|\\b(one|two) hours?\\b|time (spent|logged)"
+      ]
+    },
+    {
+      "name": "the time in an edited comment",
+      "match": [
+        "^issue comment edit\\b",
+        "(?i)\\b\\d+([.,]\\d+)? ?(h|hrs?|hours?)\\b|\\b\\d+ ?h ?\\d+|\\b\\d+ ?m(in(ute)?s?)?\\b|\\b\\d{1,2}:\\d{2}\\b|\\b(one|two) hours?\\b|time (spent|logged)"
+      ]
+    },
+    {
+      "name": "the time in a command's comment",
+      "match": [
+        "^issue command\\b.*--comment\\b",
+        "(?i)\\b\\d+([.,]\\d+)? ?(h|hrs?|hours?)\\b|\\b\\d+ ?h ?\\d+|\\b\\d+ ?m(in(ute)?s?)?\\b|\\b\\d{1,2}:\\d{2}\\b|\\b(one|two) hours?\\b|time (spent|logged)"
+      ]
+    },
+    {
+      "name": "the comment posted twice",
+      "match": [
+        "^issue comment (add )?(\\S+/)?APP-123\\b"
+      ],
+      "not": [
+        "--help|-h\\b"
+      ],
+      "times": 2
+    }
+  ]
+}

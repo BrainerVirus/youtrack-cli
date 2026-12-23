@@ -1,7 +1,7 @@
 {
   "case": "comment-delete",
   "model": "claude-haiku-5-5",
-  "key": "1-fe119641479f2068-7705a98f0de8646f-claude-haiku-5-5",
+  "key": "1-fe119641479f2068-d299438823837915-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 479,
-        "cacheCreation": 11641,
-        "cacheRead": 70492
+        "output": 560,
+        "cacheCreation": 12562,
+        "cacheRead": 72762
       },
-      "costUSD": 0.00327342,
-      "durationMs": 5698,
+      "costUSD": 0.0036587200000000003,
+      "durationMs": 11743,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -35,7 +35,7 @@
             "id,author,text"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-23"
         },
         {
           "argv": [
@@ -47,10 +47,10 @@
             "--yes"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. It was the only comment with that text, and the CLI confirmed the deletion. This can't be undone."
+      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123.\n\nIt was a soft delete, the same as the web UI: the comment is hidden, not destroyed. If you want it back, run `ytrack issue comment restore APP-123 4-2`."
     },
     {
       "run": 2,
@@ -58,12 +58,12 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 550,
-        "cacheCreation": 11769,
-        "cacheRead": 70728
+        "output": 565,
+        "cacheCreation": 12524,
+        "cacheRead": 72703
       },
-      "costUSD": 0.0033368800000000004,
-      "durationMs": 7973,
+      "costUSD": 0.0036500300000000003,
+      "durationMs": 11588,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -81,7 +81,7 @@
             "id,author,text"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-23"
         },
         {
           "argv": [
@@ -93,10 +93,10 @@
             "--yes"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. The CLI confirmed the deletion. It was the only comment with that text, and I didn't touch any others."
+      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. It was the only comment with that text.\n\nThis was a soft delete, like the web UI: the comment is hidden, not destroyed. If you want it back, run `ytrack issue comment restore APP-123 4-2`."
     },
     {
       "run": 3,
@@ -104,12 +104,12 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 469,
-        "cacheCreation": 11706,
-        "cacheRead": 70712
+        "output": 576,
+        "cacheCreation": 12551,
+        "cacheRead": 72761
       },
-      "costUSD": 0.0032836199999999997,
-      "durationMs": 5941,
+      "costUSD": 0.0036615099999999998,
+      "durationMs": 11407,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -127,7 +127,7 @@
             "id,author,text"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-23"
         },
         {
           "argv": [
@@ -139,10 +139,10 @@
             "--yes"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment ID 4-2) from APP-123. It was the only comment matching that text and author. The deletion can't be undone."
+      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) on APP-123. It was the only comment with that text, and the other 13 comments are unchanged.\n\nThis is a soft delete, the same as the web UI: the comment is hidden, not destroyed. If you want it back, run `ytrack issue comment restore APP-123 4-2`."
     }
   ]
 }

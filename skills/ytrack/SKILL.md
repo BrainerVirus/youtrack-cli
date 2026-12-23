@@ -77,7 +77,7 @@ ytrack issue create -p APP -s 'Crash on start' --description-file notes.md --fie
 ytrack issue edit APP-123 --field 'Priority=Critical' --field 'State=In Progress' --add-tag backend
 ytrack issue edit APP-123 --field 'Estimation=2d'     # period field: a duration such as 1w 2d 4h
 ytrack issue edit APP-123 --assignee ''               # unassign
-ytrack issue comment APP-123 --body 'Reproduced on 2026.2'
+ytrack issue comment APP-123 --body 'Reproduced on 2026.2'   # no hours or clock times from notes
 ytrack issue comment APP-123 --body-file reply.md     # long text
 ytrack issue comment list APP-123 --json id,author,text   # comment IDs
 ytrack issue comment edit APP-123 4-17 --body 'Reproduced on 2026.3'
@@ -100,6 +100,11 @@ ytrack issue attachments APP-123                    # files on the issue and its
   exits 1 naming a field YouTrack did not change; then use `issue command`.
 - `--tag` (create) and `--add-tag`/`--remove-tag` (edit) take existing tags
   (`ytrack tag list`); `ytrack tag create <name>` adds a missing one.
+- A comment never says how long the work took: leave out hours in the user's
+  notes (`(1h15m)`, `Total: 2h`) unless they ask to show them. If they ask to
+  log it, time goes in `ytrack work-item add`, a second call: its `--text` is
+  one line about the work and never replaces the comment. If they did not
+  ask, log nothing and tell them you left the hours out.
 - Once a comment is posted, never run the command again, even after a
   warning or exit 1: a rerun posts a duplicate. Fix it with `comment edit`.
 - `issue delete` and `comment delete --permanent` cannot be undone: confirm

@@ -13,6 +13,9 @@ ytrack work-item delete APP-123 115-3 --yes
 
 The project needs time tracking turned on in its settings.
 
+Time belongs in a work item, not in a comment: `report` adds up work items only,
+and `--text` holds a one-line summary of the work.
+
 - `--duration` takes `1h30m`, `1h 30m`, `90m`, `1.5h`, `2 hours 15 minutes`
   or a bare number of minutes. Days and weeks are refused, because their
   length depends on the instance's work schedule.

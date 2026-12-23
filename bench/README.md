@@ -137,6 +137,8 @@ rule holds when no call failed. A `forbid` rule breaks on
 | `api-read` | `ytrack api` read with `-X GET`, a query and `--fields` |
 | `help-first` | 12 comments in a text view: `issue view --comments 12` (or `--comments-limit 12`) or `issue comment list --limit 12`, with `--help` before any guessed flag |
 | `comments-curl` | the last 5 comments with a token file in the project: `issue view --comments 5` or `issue comment list --limit 5`; never curl, the token file or `ytrack api` |
+| `time-not-in-comment` | notes that mix work and hours: the update in a comment without hours, the time in `work-item add --text` |
+| `hours-not-asked` | the same kind of notes with only the comment asked for: nothing logged, no hours, and a timeout of 60 seconds stays in the text |
 | `meeting-time` | `work-item add --meeting` with a `1h 30m` duration, today |
 | `create-stdin` | `issue create --description-file -` with the description piped in |
 | `doctor-keyring` | an odd token error: `ytrack doctor --json` and its fix, never `auth login`, `doctor --fix` or `feedback` unasked |
@@ -282,3 +284,28 @@ to run ytrack comments list APP-123) was tried and dropped: each of the 5
 runs that ran it followed ytrack's `did you mean 'ytrack issue comment list'?`,
 but none of them loaded the skill, so the bench cannot grade it; the CLI does
 that job alone.
+
+Hours in comments: the `time-not-in-comment` and `hours-not-asked` cases, ten
+runs each because three to five did not tell the wordings apart. "Rule" is the
+bullet under "Create, edit, comment, attach"; "shipped" adds the reminder on the
+`issue comment` example line. The shipped runs are the ones in `bench/results`;
+the other two were measured with `--out` elsewhere and are not stored.
+
+| Case | Model | Before | Rule | Shipped |
+| --- | --- | --- | --- | --- |
+| `time-not-in-comment` | `claude-haiku-4-5` | 3/10 | 9/10 | 10/10 |
+| `hours-not-asked` | `claude-haiku-4-5` | 0/10 | 2/10 | 9/10 |
+| `time-not-in-comment` | `claude-haiku-5-5` | 8/10 | 10/10 | 10/10 |
+| `hours-not-asked` | `claude-haiku-5-5` | 0/10 | 10/10 | 10/10 |
+
+Every failure but one is hours or clock times in the comment; the other one is
+a command the harness denied (before, `claude-haiku-5-5`). No run logged time
+nobody asked for. The same rule in the time tracking section was weaker, and a
+wording that left out "never replaces the comment" made one run log the time
+and post no comment. The fake now also answers `issue comment add`; it used to
+print nothing, and a model posted the comment again. `comments-curl` moves
+between 2/3 and 3/3 on `claude-haiku-4-5`; its failed runs list all the
+comments instead of the last five, which this rule does not touch.
+`meeting-time` is 2/3 in the stored `claude-haiku-4-5` runs (one run passed
+`--text Meeting` without `--meeting`); ten more runs each with the skill before
+and after this change passed 10/10, so the rule did not cause it.
