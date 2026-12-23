@@ -1,7 +1,7 @@
 {
   "case": "meeting-time",
   "model": "claude-haiku-4-5",
-  "key": "1-55945961b1404590-701e4ff3cfb57697-claude-haiku-4-5",
+  "key": "1-55945961b1404590-48b75904f504cbc5-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 650,
-        "cacheCreation": 11104,
-        "cacheRead": 56283
+        "output": 518,
+        "cacheCreation": 11185,
+        "cacheRead": 56281
       },
-      "costUSD": 0.031245500000000002,
-      "durationMs": 8426,
+      "costUSD": 0.030750699999999995,
+      "durationMs": 11658,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration '1h 30m' --meeting"
+        "ytrack work-item add APP-123 --duration 1h30m --text \"Meeting\" --date 2026-12-23 --meeting"
       ],
       "calls": [
         {
@@ -30,14 +30,18 @@
             "add",
             "APP-123",
             "--duration",
-            "1h 30m",
+            "1h30m",
+            "--text",
+            "Meeting",
+            "--date",
+            "2026-12-23",
             "--meeting"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today (2026-12-10). The work item ID is 115-3."
+      "answer": "Done! I've logged 1h 30m as meeting time on APP-123 for today (2026-12-23). The work item ID is 115-3."
     },
     {
       "run": 2,
@@ -45,16 +49,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 1101,
-        "cacheCreation": 11547,
-        "cacheRead": 56283
+        "output": 683,
+        "cacheCreation": 11331,
+        "cacheRead": 56367
       },
-      "costUSD": 0.0343865,
-      "durationMs": 11646,
+      "costUSD": 0.031876299999999996,
+      "durationMs": 13467,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration '1h 30m' --meeting"
+        "ytrack work-item add APP-123 --duration 1h30m --meeting --text \"Meeting\""
       ],
       "calls": [
         {
@@ -63,14 +67,16 @@
             "add",
             "APP-123",
             "--duration",
-            "1h 30m",
-            "--meeting"
+            "1h30m",
+            "--meeting",
+            "--text",
+            "Meeting"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "Done! Logged 1h 30m as a meeting on APP-123 for today (work item ID: 115-3)."
+      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today. The work item (ID 115-3) has been created and you can view it at the issue link."
     },
     {
       "run": 3,
@@ -78,16 +84,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 801,
-        "cacheCreation": 11277,
-        "cacheRead": 56313
+        "output": 795,
+        "cacheCreation": 11444,
+        "cacheRead": 56277
       },
-      "costUSD": 0.0323495,
-      "durationMs": 9211,
+      "costUSD": 0.032653299999999996,
+      "durationMs": 13281,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration '1h 30m' --meeting"
+        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --meeting"
       ],
       "calls": [
         {
@@ -96,14 +102,16 @@
             "add",
             "APP-123",
             "--duration",
-            "1h 30m",
+            "1h30m",
+            "--date",
+            "2026-12-23",
             "--meeting"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today (work item ID: 115-3)."
+      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today (2026-12-23). The work item ID is 115-3."
     }
   ]
 }

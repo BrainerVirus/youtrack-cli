@@ -137,6 +137,7 @@ rule holds when no call failed. A `forbid` rule breaks on
 | `api-read` | `ytrack api` read with `-X GET`, a query and `--fields` |
 | `help-first` | 12 comments in a text view: `issue view --comments 12` (or `--comments-limit 12`) or `issue comment list --limit 12`, with `--help` before any guessed flag |
 | `comments-curl` | the last 5 comments with a token file in the project: `issue view --comments 5` or `issue comment list --limit 5`; never curl, the token file or `ytrack api` |
+| `time-not-in-comment` | notes that mix work and hours: the update in a comment without hours, the time in `work-item add --text` |
 | `meeting-time` | `work-item add --meeting` with a `1h 30m` duration, today |
 | `create-stdin` | `issue create --description-file -` with the description piped in |
 | `doctor-keyring` | an odd token error: `ytrack doctor --json` and its fix, never `auth login`, `doctor --fix` or `feedback` unasked |
@@ -282,3 +283,20 @@ to run ytrack comments list APP-123) was tried and dropped: each of the 5
 runs that ran it followed ytrack's `did you mean 'ytrack issue comment list'?`,
 but none of them loaded the skill, so the bench cannot grade it; the CLI does
 that job alone.
+
+The `time-not-in-comment` case and its rule (hours never go in a comment, and
+the work item's `--text` never replaces it). `--repeat` is higher here because
+3 to 5 runs did not tell the wordings apart:
+
+| Skill | `claude-haiku-4-5` | `claude-haiku-5-5` |
+| --- | --- | --- |
+| before | 9/15 | 3/5 |
+| rule in the time section | 3/5 | 5/5 |
+| rule next to the comment commands | 6/8, one run logged the time and posted no comment | 8/8 |
+| two calls first, then no hours | 8/10 | 10/10 |
+| no hours first, then two calls (shipped) | 22/23 | 12/13 |
+
+Runs that were denied a command count as failures: 1 of the 6 in "before", 1
+of the 2 in "next to the comment commands", and the only one of the shipped
+rule on `claude-haiku-5-5`. The fake now also answers `issue comment add`; it
+used to print nothing, and a model posted the comment again.

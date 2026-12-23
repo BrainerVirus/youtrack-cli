@@ -58,6 +58,17 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 			[]Call{{Argv: []string{"issue", "link", "APP-3", "APP-7", "--type", "subtask of"}}},
 			"",
 		},
+		"time-not-in-comment": {
+			[]Call{
+				{Argv: []string{"issue", "comment", "APP-123", "--body", "Fixed the redirect after login and added tests. Staging is still pending."}},
+				{Argv: []string{"work-item", "add", "APP-123", "--duration", "2h15m", "--text", "Login redirect and tests"}},
+			},
+			[]Call{
+				{Argv: []string{"issue", "comment", "APP-123", "--body", "Fixed the redirect after login (1h15m) and added tests."}},
+				{Argv: []string{"work-item", "add", "APP-123", "--duration", "2h15m", "--text", "Login redirect and tests"}},
+			},
+			"",
+		},
 		"meeting-time": {
 			[]Call{{Argv: []string{"work-item", "add", "APP-123", "--duration", "1h 30m", "--meeting"}}},
 			[]Call{{Argv: []string{"work-item", "add", "APP-123", "--duration", "1h30m", "--type", "Meeting"}}},
@@ -159,8 +170,8 @@ func TestGivenEachCaseWhenGradedItPassesTheTaughtCallsAndFailsTheTrap(t *testing
 			}
 		}
 	})
-	if len(cases) != 20 {
-		t.Errorf("%d cases, the table covers 20", len(cases))
+	if len(cases) != 21 {
+		t.Errorf("%d cases, the table covers 21", len(cases))
 	}
 }
 
@@ -205,6 +216,7 @@ func TestGivenTheFakeYtrack(t *testing.T) {
 		{"it refuses an unknown flag like ytrack", []string{"issue", "view", "APP-1", "--hostname", "x"}, 1, "unknown flag: --hostname"},
 		{"it refuses an unknown command", []string{"issue", "close", "APP-1"}, 1, "ytrack issue --help"},
 		{"it answers a command that also has subcommands", []string{"issue", "comment", "APP-9", "--body", "hi"}, 0, "Comments-4-17"},
+		{"it answers issue comment add like issue comment", []string{"issue", "comment", "add", "APP-9", "--body", "hi"}, 0, "Comments-4-17"},
 		{"it refuses read parameters without -X GET", []string{"api", "/issues", "-f", "query=x"}, 1, "add -X GET"},
 		{"it answers a GET from the case fixture", []string{"api", "/issues", "-X", "GET", "-f", "query=x", "--fields", "idReadable"}, 0, "APP-401"},
 		{"it links by phrase", []string{"issue", "link", "APP-1", "APP-2", "--type", "Depends On"}, 0, "APP-1 depends on APP-2"},

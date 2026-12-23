@@ -100,6 +100,10 @@ ytrack issue attachments APP-123                    # files on the issue and its
   exits 1 naming a field YouTrack did not change; then use `issue command`.
 - `--tag` (create) and `--add-tag`/`--remove-tag` (edit) take existing tags
   (`ytrack tag list`); `ytrack tag create <name>` adds a missing one.
+- A comment never says how long the work took: leave out hours in the user's
+  notes (`(1h15m)`, `Total: 2h`) unless they ask to show them. Time goes in
+  `ytrack work-item add`, a second call: its `--text` is one line about the
+  work and never replaces the comment.
 - Once a comment is posted, never run the command again, even after a
   warning or exit 1: a rerun posts a duplicate. Fix it with `comment edit`.
 - `issue delete` and `comment delete --permanent` cannot be undone: confirm

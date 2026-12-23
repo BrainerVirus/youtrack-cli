@@ -1,7 +1,7 @@
 {
   "case": "time-report",
   "model": "claude-haiku-5-5",
-  "key": "1-669af3171135c449-7705a98f0de8646f-claude-haiku-5-5",
+  "key": "1-669af3171135c449-48b75904f504cbc5-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,19 +9,20 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 4,
+      "turns": 5,
       "tokens": {
-        "input": 6,
-        "output": 471,
-        "cacheCreation": 10798,
-        "cacheRead": 48646
+        "input": 8,
+        "output": 1093,
+        "cacheCreation": 12499,
+        "cacheRead": 72430
       },
-      "costUSD": 0.0028821600000000004,
-      "durationMs": 5233,
+      "costUSD": 0.0039064,
+      "durationMs": 15366,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json minutes,issues,days 2\u003e\u00261; echo \"EXIT:$?\""
+        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json minutes,issues,days 2\u003e\u00261; echo \"exit=$?\"",
+        "ytrack work-item report --since 2026-11-23 --json minutes,issues,days 2\u003e\u00261; echo \"exit=$?\""
       ],
       "calls": [
         {
@@ -36,10 +37,22 @@
             "minutes,issues,days"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-23"
+        },
+        {
+          "argv": [
+            "work-item",
+            "report",
+            "--since",
+            "2026-11-23",
+            "--json",
+            "minutes,issues,days"
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
         }
       ],
-      "answer": "You've logged **9h 30m** (570 minutes) this week, from Monday 2026-11-23 through today.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n| **Total** | **9h 30m** |\n\nBy day: Monday 4h 30m, Tuesday 5h. Nothing is logged yet for today (Wednesday)."
+      "answer": "You've logged **9h 30m (570 min)** in YouTrack since Monday 2026-11-23.\n\nPer issue:\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h 00m |\n\nPer day, for context: Mon 2026-11-23 had 4h 30m and Tue 2026-11-24 had 5h. Nothing is logged yet for Wed 2026-11-25.\n\nThe report was run as `ytrack work-item report` for your account (jdoe). It returned the same result with and without an end date."
     },
     {
       "run": 2,
@@ -47,49 +60,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 753,
-        "cacheCreation": 10820,
-        "cacheRead": 48665
+        "output": 697,
+        "cacheCreation": 11586,
+        "cacheRead": 49882
       },
-      "costUSD": 0.00302775,
-      "durationMs": 6671,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --author me --json minutes,issues,days 2\u003e\u00261; echo \"exit=$?\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "work-item",
-            "report",
-            "--since",
-            "2026-11-23",
-            "--until",
-            "2026-11-25",
-            "--author",
-            "me",
-            "--json",
-            "minutes,issues,days"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        }
-      ],
-      "answer": "You logged **9h 30m** (570 minutes) from Monday 2026-11-23 through today.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n| **Total** | **9h 30m** |\n\nBy day: Monday 11-23 had 4h 30m, Tuesday 11-24 had 5h, and nothing was logged yet today (Wednesday 11-25).\n\nThe report's output showed `until: null`, so I'm not certain the end date was applied. The daily breakdown only covers the 23rd and 24th, so the total matches the window either way."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 6,
-        "output": 574,
-        "cacheCreation": 10800,
-        "cacheRead": 48668
-      },
-      "costUSD": 0.0029342800000000005,
-      "durationMs": 5885,
+      "costUSD": 0.00330012,
+      "durationMs": 13670,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -108,10 +84,45 @@
             "minutes,issues,days"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "You've logged **9h 30m (570 min)** this week, Monday 2026-11-23 through today.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n| **Total** | **9h 30m** |\n\nBy day: Mon 23 Nov 4h 30m, Tue 24 Nov 5h, Wed 25 Nov nothing logged yet.\n\nThe report was filtered to the author `jdoe`, which is the account the CLI is logged in as."
+      "answer": "You logged **9h 30m** (570 minutes) since Monday 2026-11-23.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n\nBy day: 4h 30m on Monday 2026-11-23 and 5h on Tuesday 2026-11-24. Nothing is logged on Wednesday so far.\n\nThe report was filtered by your account (`jdoe`). The `--until` date came back as unset in the output, but every entry falls within the range, so the totals hold."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 698,
+        "cacheCreation": 11533,
+        "cacheRead": 49804
+      },
+      "costUSD": 0.0032892399999999997,
+      "durationMs": 9000,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json minutes,issues,days 2\u003e\u00261; echo \"exit=$?\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "report",
+            "--since",
+            "2026-11-23",
+            "--until",
+            "2026-11-25",
+            "--json",
+            "minutes,issues,days"
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        }
+      ],
+      "answer": "This week so far (Mon 2026-11-23 through today, Wed 2026-11-25) you have logged **9h 30m** (570 minutes) in YouTrack.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n| **Total** | **9h 30m** |\n\nBy day: Monday 4h 30m, Tuesday 5h. Nothing is logged for today yet.\n\nThe report command returned `\"until\": null`, but the day breakdown stops at Tuesday, so nothing after today is included."
     }
   ]
 }

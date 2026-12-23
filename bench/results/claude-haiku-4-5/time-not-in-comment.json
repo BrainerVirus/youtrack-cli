@@ -1,0 +1,148 @@
+{
+  "case": "time-not-in-comment",
+  "model": "claude-haiku-4-5",
+  "key": "1-dffe716352f15cdc-48b75904f504cbc5-claude-haiku-4-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 6,
+      "tokens": {
+        "input": 36,
+        "output": 1002,
+        "cacheCreation": 11925,
+        "cacheRead": 77399
+      },
+      "costUSD": 0.0367694,
+      "durationMs": 18861,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment APP-123 --body \"Fixed the redirect after login—it was retaining the old URL in the session. Added comprehensive tests covering both desktop and mobile flows. Next step: validation on staging.\"",
+        "ytrack work-item add APP-123 --duration 2h15m --text \"Fixed redirect, added tests\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "APP-123",
+            "--body",
+            "Fixed the redirect after login—it was retaining the old URL in the session. Added comprehensive tests covering both desktop and mobile flows. Next step: validation on staging."
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        },
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "2h15m",
+            "--text",
+            "Fixed redirect, added tests"
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        }
+      ],
+      "answer": "Done! I've posted your update to APP-123 with a professional comment for your manager and logged 2h 15m of work time:\n\n- **Comment**: Summarized the redirect fix, test coverage (desktop \u0026 mobile), and next step\n- **Time logged**: 2h 15m tracked under \"Fixed redirect, added tests\"\n\nBoth are now on the issue: https://acme.youtrack.cloud/issue/APP-123"
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 6,
+      "tokens": {
+        "input": 36,
+        "output": 1138,
+        "cacheCreation": 12004,
+        "cacheRead": 77362
+      },
+      "costUSD": 0.037603700000000004,
+      "durationMs": 18406,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment APP-123 --body \"Fixed the redirect after login—it was retaining the old URL in the session. Added comprehensive tests covering both desktop and mobile scenarios. Ready for staging validation.\"",
+        "ytrack work-item add APP-123 --duration 2h15m --text \"Fixed redirect issue and added desktop/mobile tests\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "APP-123",
+            "--body",
+            "Fixed the redirect after login—it was retaining the old URL in the session. Added comprehensive tests covering both desktop and mobile scenarios. Ready for staging validation."
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        },
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "2h15m",
+            "--text",
+            "Fixed redirect issue and added desktop/mobile tests"
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        }
+      ],
+      "answer": "Done! I've posted your update to APP-123:\n\n- **Comment posted** with a professional summary of the work (redirect fix, test coverage, ready for staging)\n- **Time logged**: 2h 15m for today as a work item\n\nBoth are linked in YouTrack at the issue: https://acme.youtrack.cloud/issue/APP-123"
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 6,
+      "tokens": {
+        "input": 44,
+        "output": 997,
+        "cacheCreation": 11925,
+        "cacheRead": 101524
+      },
+      "costUSD": 0.039164899999999996,
+      "durationMs": 16389,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment APP-123 --body \"Fixed the redirect after login issue where the old URL was retained in the session. Added comprehensive tests covering both desktop and mobile scenarios. Ready for staging validation.\"",
+        "ytrack work-item add APP-123 --duration 2h15m --text \"Login redirect fix and test coverage\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "APP-123",
+            "--body",
+            "Fixed the redirect after login issue where the old URL was retained in the session. Added comprehensive tests covering both desktop and mobile scenarios. Ready for staging validation."
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        },
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "2h15m",
+            "--text",
+            "Login redirect fix and test coverage"
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        }
+      ],
+      "answer": "Done. I've posted a manager-friendly update to APP-123 summarizing the redirect fix and test coverage, and logged 2h15m of time for today. The staging test work is noted as pending."
+    }
+  ]
+}

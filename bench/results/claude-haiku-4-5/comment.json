@@ -1,7 +1,7 @@
 {
   "case": "comment",
   "model": "claude-haiku-4-5",
-  "key": "1-69ffb72ae5ff141c-6670575355a10ea7-claude-haiku-4-5",
+  "key": "1-69ffb72ae5ff141c-48b75904f504cbc5-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 596,
-        "cacheCreation": 10988,
-        "cacheRead": 56285
+        "output": 545,
+        "cacheCreation": 11169,
+        "cacheRead": 56358
       },
-      "costUSD": 0.0307444,
-      "durationMs": 8108,
+      "costUSD": 0.0308611,
+      "durationMs": 13837,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -33,10 +33,10 @@
             "Reproduced on 2026.2 with Safari 19."
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "Done. I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to APP-123. You can view it at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0."
+      "answer": "Done! I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to issue APP-123. The comment is now visible at: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
     },
     {
       "run": 2,
@@ -44,12 +44,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 512,
-        "cacheCreation": 10914,
-        "cacheRead": 56265
+        "output": 643,
+        "cacheCreation": 11294,
+        "cacheRead": 56389
       },
-      "costUSD": 0.0301744,
-      "durationMs": 7821,
+      "costUSD": 0.03160520000000001,
+      "durationMs": 11915,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -65,10 +65,10 @@
             "Reproduced on 2026.2 with Safari 19."
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "Comment added to APP-123: \"Reproduced on 2026.2 with Safari 19.\" — view it [on YouTrack](https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0)."
+      "answer": "Done. I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to YouTrack issue APP-123. The comment is now visible at: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
     },
     {
       "run": 3,
@@ -77,11 +77,11 @@
       "tokens": {
         "input": 28,
         "output": 611,
-        "cacheCreation": 11017,
-        "cacheRead": 56333
+        "cacheCreation": 11233,
+        "cacheRead": 56382
       },
-      "costUSD": 0.030882200000000002,
-      "durationMs": 8522,
+      "costUSD": 0.0313225,
+      "durationMs": 13272,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -97,10 +97,10 @@
             "Reproduced on 2026.2 with Safari 19."
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "Done! I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to issue APP-123. The comment is now visible at the linked issue."
+      "answer": "Comment added successfully to APP-123. The comment \"Reproduced on 2026.2 with Safari 19.\" is now visible at the issue: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
     }
   ]
 }
