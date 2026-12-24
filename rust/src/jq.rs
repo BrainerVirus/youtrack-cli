@@ -5,8 +5,9 @@
 //! have any size, as there. gojq's own test cases run in tests.rs, and test/parity compares hundreds
 //! of queries with the Go build. The known differences:
 //!
-//! - Trigonometric, hyperbolic, gamma, error and Bessel functions may differ in the last digits.
-//! - Recursion that is not in last place fails past some 100,000 levels, where gojq uses the heap.
+//! - Trigonometric, hyperbolic, exponential, gamma, error and Bessel functions may differ in the
+//!   last digits.
+//! - Recursion that is not in last place fails past some 50,000 levels, where gojq uses the heap.
 //! - A regular expression knows the usual Unicode classes and scripts (regex.rs), not all of them.
 
 mod big;
