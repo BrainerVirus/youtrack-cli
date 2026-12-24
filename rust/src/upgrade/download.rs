@@ -5,7 +5,6 @@ use std::io::Read;
 use std::thread::sleep;
 use std::time::Duration;
 
-use flate2::read::MultiGzDecoder;
 use sha2::{Digest, Sha256};
 
 use super::release::{API, Asset, GITHUB_JSON, GitHub, REPO, Release, parse_release};
@@ -264,6 +263,8 @@ fn extract(archive: &[u8], name: &str, max: u64) -> Result<Vec<u8>, String> {
         }
         Ok(data)
     };
+    // Windows releases are zip files, the others tar files; each build reads only its own.
+    #[cfg(any(windows, test))]
     if name.ends_with(".zip") {
         let mut zip =
             zip::ZipArchive::new(std::io::Cursor::new(archive)).map_err(|e| reading(&e))?;
@@ -276,12 +277,15 @@ fn extract(archive: &[u8], name: &str, max: u64) -> Result<Vec<u8>, String> {
         }
         return Err(format!("{name} does not contain ytrack.exe"));
     }
-    let mut tar = tar::Archive::new(MultiGzDecoder::new(archive));
-    for entry in tar.entries().map_err(|e| reading(&e))? {
-        let mut entry = entry.map_err(|e| reading(&e))?;
-        let ours = entry.path_bytes().rsplit(|b| *b == b'/').next() == Some(b"ytrack");
-        if ours && entry.header().entry_type().is_file() {
-            return read(&mut entry);
+    #[cfg(any(not(windows), test))]
+    {
+        let mut tar = tar::Archive::new(flate2::read::MultiGzDecoder::new(archive));
+        for entry in tar.entries().map_err(|e| reading(&e))? {
+            let mut entry = entry.map_err(|e| reading(&e))?;
+            let ours = entry.path_bytes().rsplit(|b| *b == b'/').next() == Some(b"ytrack");
+            if ours && entry.header().entry_type().is_file() {
+                return read(&mut entry);
+            }
         }
     }
     Err(format!("{name} does not contain ytrack"))

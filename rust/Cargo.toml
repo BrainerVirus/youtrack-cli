@@ -7,7 +7,6 @@ publish = false
 
 [dependencies]
 base64 = "0.23.1"
-flate2 = "1.1.11"
 idna = "1.1.0"
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 libm = "0.2.16"
@@ -21,21 +20,32 @@ sigstore-trust-root = { version = "=0.18.0", default-features = false, features 
 sigstore-tuf = { version = "=0.18.0", default-features = false, features = ["aws-lc-rs"] }
 sigstore-types = "=0.18.0"
 sigstore-verify = { version = "=0.18.0", default-features = false, features = ["aws-lc-rs"] }
-tar = "0.4.47"
 terminal_size = "0.4.4"
 unicode-width = "0.2.3"
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+
+[dev-dependencies]
+flate2 = "1.1.11"
+tar = "0.4.47"
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [profile.release]
+# A third smaller than 3, and as fast within the noise: every command waits for the network or the
+# disk, and --jq over 20,000 issues takes up to 8% longer. "z" makes that 25%.
+opt-level = "s"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
 
 [target."cfg(windows)".dependencies]
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_Console", "Win32_System_Registry"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 futures-core = { version = "0.3", default-features = false }
 zbus = "6.8.0"
+
+[target.'cfg(not(windows))'.dependencies]
+flate2 = "1.1.11"
+tar = "0.4.47"
