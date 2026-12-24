@@ -17,6 +17,8 @@ use crate::flags::Parsed;
 use crate::http::escape;
 use crate::output::print;
 use crate::prompt;
+use crate::upgrade::download::platform;
+use crate::upgrade::version::is_release;
 use scrub::{Scrubber, project_dirs};
 
 const REPO: &str = "BrainerVirus/youtrack-cli";
@@ -71,7 +73,7 @@ pub fn run(app: &App, _path: &str, p: &Parsed) -> Result<()> {
     };
     let written = ask(app, p)?;
     let checks = doctor::report(app);
-    let body = compose(app, &kind, &written, &checks.json);
+    let body = compose(app, &kind, &written, &checks.json());
     let scrubber = scrubber(checks.people);
     let mut title = scrubber.scrub(written.title.trim());
     if !title.to_lowercase().starts_with(kind.prefix) {
@@ -126,38 +128,6 @@ fn ask(app: &App, p: &Parsed) -> Result<Report> {
     Ok(r)
 }
 
-/// Whether a version is a release: X.Y.Z, perhaps with a prerelease, but not what `git describe` or
-/// Go give a build in between.
-fn is_release(version: &str) -> bool {
-    let version = version.strip_prefix('v').unwrap_or(version);
-    let (core, pre) = match version.split_once('-') {
-        Some((core, pre)) => (core, Some(pre)),
-        None => (version, None),
-    };
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let number = |s: &str| digits(s) && (s.len() == 1 || !s.starts_with('0'));
-    let hex = |s: &str| {
-        let lower = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
-        !s.is_empty() && s.bytes().all(lower)
-    };
-    let between = |pre: &str| {
-        let described = pre.strip_suffix("-dirty").unwrap_or(pre);
-        // <commits>-g<commit>, and <time>-<commit> at the end of a Go pseudo-version.
-        let words: Vec<&str> = described.rsplitn(3, '-').collect();
-        let commits =
-            words.len() > 1 && words[0].strip_prefix('g').is_some_and(hex) && digits(words[1]);
-        let stamped = pre.rsplit_once('-').is_some_and(|(at, commit)| {
-            let time = at.rsplit(['-', '.']).next().unwrap_or_default();
-            commit.len() == 12 && hex(commit) && time.len() == 14 && digits(time)
-        });
-        pre == "dirty" || pre.ends_with("-dirty") || commits || stamped
-    };
-    core.split('.').count() == 3
-        && core.split('.').all(number)
-        && !version.contains('+')
-        && pre.is_none_or(|pre| !pre.is_empty() && !between(pre))
-}
-
 /// The Markdown body, before scrubbing.
 fn compose(app: &App, kind: &Kind, r: &Report, checks: &str) -> String {
     let mut out = String::new();
@@ -175,16 +145,7 @@ fn compose(app: &App, kind: &Kind, r: &Report, checks: &str) -> String {
     } else {
         "development build"
     };
-    // Go's names, as in the names of the release files.
-    let os = match std::env::consts::OS {
-        "macos" => "darwin",
-        os => os,
-    };
-    let arch = match std::env::consts::ARCH {
-        "x86_64" => "amd64",
-        "aarch64" => "arm64",
-        arch => arch,
-    };
+    let (os, arch) = platform();
     out + &format!(
         "### Environment\n\nytrack {} ({build}), {os}/{arch}\n\n\
          <details><summary>ytrack doctor --json</summary>\n\n```json\n{checks}```\n\n</details>\n\n\
@@ -369,30 +330,4 @@ fn send(title: &str, body: &str, label: &str) -> Result<()> {
         eprintln!("could not open a browser: {why}");
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn given_a_version_it_tells_releases_from_builds_in_between() {
-        for v in ["0.10.1", "v1.2.3", "1.0.0-rc.1", "1.0.0-beta-2"] {
-            assert!(is_release(v), "{v}");
-        }
-        for v in [
-            "dev",
-            "1.2",
-            "01.2.3",
-            "1.2.3-",
-            "1.2.3+dirty",
-            "0.8.0-dirty",
-            "0.8.0-12-gabc1234",
-            "0.8.0-rc.1-12-gabc1234-dirty",
-            "0.7.3-0.20261125120000-de37268abcd1",
-            "0.0.0-20261125120000-de37268abcd1",
-        ] {
-            assert!(!is_release(v), "{v}");
-        }
-    }
 }
