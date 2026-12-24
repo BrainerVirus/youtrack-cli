@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A server that redirects a comment, an edit or a deletion (301, 302 or 303) is an error that says so. ytrack followed the redirect without what it was to write and reported success.
+- `ytrack feedback` no longer hides harmless text such as `the token is utf8-encoded`, `JSESSIONID=null` and long paths, and is fast on a text with many cut-off keys.
+
 ## [0.11.0] - 2026-12-24
 
 ### Changed

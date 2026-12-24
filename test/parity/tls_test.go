@@ -825,6 +825,13 @@ func tunnelTo(address string) http.HandlerFunc {
 			return
 		}
 		there, err := net.Dial("tcp", address)
+		for range 5 { // A busy Windows runner refuses some.
+			if err == nil {
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
+			there, err = net.Dial("tcp", address)
+		}
 		if err != nil {
 			w.WriteHeader(http.StatusBadGateway)
 			return

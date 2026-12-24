@@ -435,7 +435,7 @@ func firstDiff(got, want string) string {
 func sameVersion(t *testing.T, goBin, bin string) {
 	t.Helper()
 	version := func(bin string) string {
-		out, err := exec.CommandContext(t.Context(), bin, "version").Output()
+		out, err := output(t, bin, "version")
 		if err != nil {
 			t.Fatal(err)
 		}

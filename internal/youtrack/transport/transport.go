@@ -387,7 +387,7 @@ func (t *authTransport) sendsToken(u *url.URL) bool {
 }
 
 // checkRedirect refuses https-to-http downgrades and, when the client holds a
-// token, redirects that leave the service URL.
+// token, redirects that leave the service URL, and any that would drop a write.
 func (t *authTransport) checkRedirect(req *http.Request, via []*http.Request) error {
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")
@@ -398,6 +398,11 @@ func (t *authTransport) checkRedirect(req *http.Request, via []*http.Request) er
 	}
 	if t.token != "" && !t.inScope(req.URL) {
 		return fmt.Errorf("refusing redirect to %s, outside %s", redactURL(req.URL), t.base.Redacted())
+	}
+	// After 301, 302 and 303 only the address would be asked for: what was to
+	// be written is lost, and the answer looks like a success.
+	if was := via[len(via)-1].Method; was != req.Method {
+		return fmt.Errorf("refusing redirect of %s to %s, which would not send it on", was, redactURL(req.URL))
 	}
 	return nil
 }

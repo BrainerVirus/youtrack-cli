@@ -82,6 +82,17 @@ func osEnv() []string {
 	return env
 }
 
+// output is what a command that needs no server prints, run in an empty home. In
+// the real one, a release build brings the skill copies of whoever runs the
+// tests to its own version.
+func output(t *testing.T, bin string, args ...string) ([]byte, error) {
+	t.Helper()
+	home := t.TempDir()
+	cmd := exec.CommandContext(t.Context(), bin, args...)
+	cmd.Env = append(osEnv(), "HOME="+home, "USERPROFILE="+home, "XDG_STATE_HOME="+home, "PATH="+os.Getenv("PATH"), "YTRACK_NO_UPDATE_NOTIFIER=1")
+	return cmd.Output()
+}
+
 // run executes one binary against its own fake server, on loopback and with
 // an empty config directory, so neither run can see the other's state.
 func run(t *testing.T, bin string, args []string) outcome {

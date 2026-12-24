@@ -379,7 +379,7 @@ func TestCompletionInShells(t *testing.T) {
 			if err != nil {
 				t.Skip(shell + " is not installed")
 			}
-			script, err := exec.CommandContext(t.Context(), goBin, "completion", shell).Output()
+			script, err := output(t, goBin, "completion", shell)
 			if err != nil {
 				t.Fatal(err)
 			}

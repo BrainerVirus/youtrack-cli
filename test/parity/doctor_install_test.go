@@ -59,7 +59,7 @@ func makeInstalls(t *testing.T, rust string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	said, err := exec.CommandContext(t.Context(), rust, "version").Output()
+	said, err := output(t, rust, "version")
 	words := strings.Fields(string(said))
 	if err != nil || len(words) < 3 {
 		return dir, fmt.Errorf("%s version: %q, %w", rust, said, err)
