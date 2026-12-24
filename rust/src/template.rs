@@ -2068,7 +2068,7 @@ impl<'a> Run<'a> {
                 *most = display_width(cell).max(*most);
             }
         }
-        let widths = column_widths(&longest, self.io.width);
+        let widths = column_widths(&longest, self.io.width());
         for row in &rows {
             let mut line = String::new();
             for (i, cell) in row.iter().enumerate() {

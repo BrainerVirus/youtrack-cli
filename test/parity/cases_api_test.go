@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -1047,6 +1048,33 @@ func TestParityColor(t *testing.T) {
 	same(t, []string{"/doc?fields=x", "/two", "/empty", "/bad"}, func(path string) invocation {
 		return invocation{url: url, env: color, args: []string{"api", path}}
 	})
+}
+
+// TestParityWidth lays out tables for a terminal: one that GH_FORCE_TTY makes
+// up, and a real one of 130 columns whose output goes to a pipe.
+func TestParityWidth(t *testing.T) {
+	word := strings.Repeat("wide ", 20)
+	url := docServer(t, map[string]string{"/api/doc": `{"s":"` + word + `"}`})
+	template := `{{tablerow .s .s}}{{tablerow "a" "b"}}`
+	for _, spec := range []string{"130", "60", "50%", "0", "-5", "x", "0%"} {
+		same(t, []string{"GH_FORCE_TTY=" + spec}, func(line string) invocation {
+			return invocation{url: url, env: []string{line}, args: []string{"api", "/doc?fields=s", "--template", template}}
+		})
+	}
+	script, err := exec.LookPath("script")
+	if err != nil || runtime.GOOS != "linux" {
+		t.Skip("needs util-linux's script")
+	}
+	b := builds(t)
+	piped := func(bin string) outcome {
+		line := "stty rows 40 cols 130; '" + bin + "' api '/doc?fields=s' --template '" + template + "' | cat"
+		return runAt(t, script, invocation{url: url, env: []string{"TERM=xterm", "SHELL=/bin/sh"}, args: []string{"-qec", line, "/dev/null"}})
+	}
+	want := piped(b.golang)
+	if first := strings.TrimRight(lines(want.stdout)[0], "\r"); len(first) < 100 {
+		t.Fatalf("the Go build did not see the terminal: %q", first)
+	}
+	compare(t, piped(b.rust), want)
 }
 
 // TestParityDocuments feeds documents that are not, or barely, JSON.

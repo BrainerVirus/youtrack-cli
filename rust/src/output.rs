@@ -150,7 +150,24 @@ pub struct Io {
     pub out_tty: bool,
     pub color: bool,
     pub err_color: bool,
-    pub width: usize,
+}
+
+/// Lets a Windows console show colors, which older ones do only when asked.
+#[cfg(windows)]
+fn allow_colors() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Console::{
+        ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, SetConsoleMode,
+    };
+    let out = std::io::stdout().as_raw_handle();
+    let mut mode = 0;
+    // SAFETY: `out` is this process's standard output, open until it ends, and `mode` outlives
+    // both calls. A handle that is no console only makes them fail.
+    unsafe {
+        if GetConsoleMode(out, &mut mode) != 0 {
+            SetConsoleMode(out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+        }
+    }
 }
 
 impl Io {
@@ -164,21 +181,43 @@ impl Io {
             std::io::stdout().is_terminal(),
             std::io::stderr().is_terminal(),
         );
+        // gh's libraries, which the Go build used, treat any output as a terminal's with it.
+        let pretend = !env("GH_FORCE_TTY").is_empty();
         let forced = !matches!(env("CLICOLOR_FORCE").as_str(), "" | "0");
         let allowed = std::env::var_os("NO_COLOR").is_none()
             && (env("CLICOLOR") != "0" || forced)
             && env("TERM") != "dumb";
-        let width = if out_tty {
-            terminal_size::terminal_size().map_or(80, |(w, _)| w.0.into())
-        } else {
-            80
-        };
+        #[cfg(windows)]
+        if out_tty && allowed {
+            allow_colors();
+        }
+        let out_tty = out_tty || pretend;
         Io {
             in_tty: std::io::stdin().is_terminal(),
             out_tty,
             color: allowed && (out_tty || forced),
             err_color: allowed && (err_tty || forced),
-            width,
+        }
+    }
+
+    /// The width of the terminal, also when the output goes to a pipe; 80 without one.
+    pub fn width(&self) -> usize {
+        let spec = env("GH_FORCE_TTY");
+        if let Some(w) = spec.parse().ok().filter(|w| *w > 0) {
+            return w;
+        }
+        let own = std::io::stdout()
+            .is_terminal()
+            .then(|| terminal_size::terminal_size_of(std::io::stdout()))
+            .unwrap_or_else(|| {
+                let tty = if cfg!(windows) { "CONOUT$" } else { "/dev/tty" };
+                terminal_size::terminal_size_of(std::fs::File::open(tty).ok()?)
+            });
+        let percent = spec.strip_suffix('%').and_then(|p| p.parse().ok());
+        let width = own.map_or(0, |(w, _)| usize::from(w.0));
+        match width * percent.filter(|p| *p > 0).unwrap_or(100) / 100 {
+            0 => 80,
+            w => w,
         }
     }
 }
@@ -412,7 +451,7 @@ impl Table<'_> {
         for (i, (text, _)) in self.cells.iter().enumerate() {
             longest[i % self.cols] = text.width().max(longest[i % self.cols]);
         }
-        column_widths(&longest, self.io.width)
+        column_widths(&longest, self.io.width())
     }
 
     pub fn render(&self) -> Vec<u8> {

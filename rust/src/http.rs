@@ -1240,7 +1240,15 @@ fn dial_tcp(host: &str, port: u16, limit: Duration) -> std::result::Result<TcpSt
     };
     let stream = result.map_err(|failed| match failed {
         Some((a, e)) if e.kind() != ErrorKind::TimedOut => DialError {
-            msg: format!("dial tcp {a}: connect: {}", os_message(&e)),
+            msg: format!(
+                "dial tcp {a}: {}: {}",
+                if cfg!(windows) {
+                    "connectex"
+                } else {
+                    "connect"
+                },
+                os_message(&e)
+            ),
             timeout: false,
             transient: true,
         },
