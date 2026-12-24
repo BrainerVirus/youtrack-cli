@@ -9,7 +9,13 @@ cd "$(dirname "$0")/../.."
 # A candidate has no section of its own: what it will be is under Unreleased.
 heading=$version
 if ! grep -qF "## [$version]" CHANGELOG.md; then
-  case $tag in *-*) heading=Unreleased ;; esac
+  case $tag in
+  *-*) heading=Unreleased ;;
+  *)
+    echo "CHANGELOG.md has no section for $version: rename Unreleased before the tag" >&2
+    exit 1
+    ;;
+  esac
 fi
 awk -v v="$heading" '
   index($0, "## [" v "]") == 1 { on = 1; next }
