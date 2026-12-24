@@ -35,7 +35,7 @@ func TestYtrackDoesNotLinkSigstore(t *testing.T) {
 		for _, tags := range []string{"", "verifierblob"} {
 			t.Run(platform+" tags="+tags, func(t *testing.T) {
 				goos, goarch, _ := strings.Cut(platform, "/")
-				// -e: without `make verifier-blobs` the release tag's embed
+				// -e: without the Go releases up to 0.10 built it the release tag's embed
 				// files are missing, which changes no import.
 				cmd := exec.Command("go", "list", "-e", "-deps", "-tags", tags, ".")
 				cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")

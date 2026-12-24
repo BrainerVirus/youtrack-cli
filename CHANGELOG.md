@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ytrack is now written in Rust. Commands, flags, output, exit codes, logins and settings stay the same, and `ytrack upgrade` or the background upgrade installs it like any other release. The Linux binary is about a third of the size, a command uses about a third of the memory, and `issue list` over HTTPS takes about half of ytrack's own time; how long YouTrack takes to answer stays the same. A few corner cases differ: see [Known differences](docs/design/rust-port.md#known-differences).
 - `go install …/cmd/ytrack@latest` installs a small program that replaces itself with the signed release on its first run. From then on ytrack upgrades itself.
 - `ytrack upgrade --version` refuses a release or a signature of another version than the one you name.
+- `ytrack feedback` hides more private data: values of keys such as `my_token=` and `DB_PASSWORD=`, tokens of GitHub, GitLab, Slack and AWS, names of servers it was not told about, URLs with an IPv6 address, and known names or project keys next to a letter outside ASCII. Text such as `std::fs::read` and `basic auth` now stays.
 
 ### Fixed
 

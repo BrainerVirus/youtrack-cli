@@ -2,9 +2,9 @@
 // of a file by ytrack's release workflow (sigverify.ReleaseIdentity), against
 // Sigstore's public-good trusted root fetched through TUF.
 //
-// It is not shipped on its own: release builds of ytrack embed it and run it
-// during `ytrack upgrade`, so that only the upgrade links sigstore-go (see
-// docs/design/upgrade-verifier.md). On success it prints
+// It is not shipped. The Go releases up to 0.10 embedded it and ran it during
+// `ytrack upgrade`; it stays with the Go reference that the upgrade tests build
+// (docs/design/upgrade-verifier.md). On success it prints
 // upgrade.VerifiedLine and exits 0; on any failure it prints the reason to
 // stderr and exits 1.
 package main

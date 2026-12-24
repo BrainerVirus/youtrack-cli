@@ -78,7 +78,8 @@ your home folder (~), user name and machine name, every YouTrack host
 (<host-N>), logins, e-mail addresses and full names (<user>), git remotes,
 URLs with a user, IP addresses, the current folder's and its project
 folders' names and paths holding them (<path>), issue IDs and project short
-names in any case (<PROJ-N>, <PROJ>), tokens and secret-like strings, and
+names in any case (<PROJ-N>, <PROJ>), tokens, the values of keys such as
+my_token= and secret-like strings, names of other servers (<host>), and
 query strings. The command keeps only its command and flag names, JSON
 field lists and numbers; other arguments become <arg> or <value>.
 

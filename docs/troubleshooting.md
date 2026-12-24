@@ -145,6 +145,9 @@ them:
 - a secret in a sentence or after a flag (`the password is …`,
   `--password …`)
 - the path of a GitHub repository written without `https://`
+- a name joined to other letters, digits or `_` (`xKim`, `kim_x`), and the
+  server of a Windows share (`\\nas\share`)
+- what follows a bracket in a URL (`https://x.example/a(b)/c` leaves `(b)/c`)
 
 Read the printed issue before you send it.
 

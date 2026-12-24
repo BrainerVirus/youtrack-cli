@@ -5,9 +5,10 @@ background, so a mistake in a release reaches users without their doing anything
 
 Three programs live here:
 - `rust/` is ytrack, the only one that is released.
-- `cmd/ytrack-go`, `pkg/` and `internal/` are the Go version it replaced. It is not released; the parity
-  tests compare ytrack against it.
-- `cmd/ytrack` is a small Go program for `go install`, which replaces itself with the signed release.
+- `cmd/ytrack-go`, `cmd/ytrack-verify`, `pkg/` and most of `internal/` are the Go version it replaced. It
+  is not released; the parity tests compare ytrack against it.
+- `cmd/ytrack`, with `internal/bootstrap` and `internal/sigverify`, is a small Go program for `go install`,
+  which replaces itself with the signed release.
 
 Why things are as they are: `docs/design/rust-port.md`. Product decisions: the Decisions section of
 `docs/YT_CLI_SPEC.md`.
@@ -16,9 +17,11 @@ Why things are as they are: `docs/design/rust-port.md`. Product decisions: the D
 - `make build` → `bin/ytrack`
 - `make test`, or one part of it: `cargo test --manifest-path rust/Cargo.toml <name>`, `go test ./pkg/...`
 - `make parity ARGS='-run TestParityHelp'`: the same command lines through both builds. Without `ARGS` it
-  takes minutes, as `make test-upgrade` does; run what covers your change, and the whole once at the end
+  takes minutes, as `make test-upgrade` does, which `make test` includes; run what covers your change, and
+  the whole once at the end
 - `make lint` is CI's whole lint job. A lint step added to a workflow alone fails a test
 - `make lint-workflows` after a change in `.github/`, `make vulncheck` after one in the dependencies
+- `make it` writes to the YouTrack account of whoever runs it: only when they ask for it
 - `make spec` after a change to a Go command, flag or help text: `rust/src/spec.rs` is generated from them
 
 ## A change to what ytrack does
