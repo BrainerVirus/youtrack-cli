@@ -1,31 +1,29 @@
 {
   "case": "link-es",
   "model": "claude-haiku-5-5",
-  "key": "1-173ab6d51aff04a9-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 2,
-  "graded": 2,
+  "key": "1-173ab6d51aff04a9-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
       "run": 1,
       "status": "pass",
-      "turns": 8,
+      "turns": 6,
       "tokens": {
         "input": 10,
-        "output": 944,
-        "cacheCreation": 12131,
-        "cacheRead": 94154
+        "output": 1023,
+        "cacheCreation": 12228,
+        "cacheRead": 94597
       },
-      "costUSD": 0.00411494,
-      "durationMs": 9544,
+      "costUSD": 0.00412027,
+      "durationMs": 11199,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
         "ytrack issue link --list-types",
-        "ytrack issue view APP-7 --json idReadable,summary,parent 2\u003e\u00261; ytrack issue view APP-3 --json idReadable,summary 2\u003e\u00261",
-        "ytrack issue view APP-7 --json idReadable,summary 2\u003e\u00261",
-        "ytrack issue link APP-3 APP-7 --type 'parent for'",
-        "ytrack issue link APP-3 --json phrase,issues"
+        "ytrack issue link APP-3 APP-7 --type 'parent for' \u0026\u0026 ytrack issue link APP-7 --json phrase,issues",
+        "ytrack issue link APP-3 --json phrase,issues; echo \"---\"; ytrack issue view APP-7 --json summary,links 2\u003e\u00261 | head -40"
       ],
       "calls": [
         {
@@ -33,39 +31,6 @@
             "issue",
             "link",
             "--list-types"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-7",
-            "--json",
-            "idReadable,summary,parent"
-          ],
-          "exit": 1,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-3",
-            "--json",
-            "idReadable,summary"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-7",
-            "--json",
-            "idReadable,summary"
           ],
           "exit": 0,
           "day": "2026-12-24"
@@ -86,7 +51,129 @@
           "argv": [
             "issue",
             "link",
+            "APP-7",
+            "--json",
+            "phrase,issues"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "link",
             "APP-3",
+            "--json",
+            "phrase,issues"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-7",
+            "--json",
+            "summary,links"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "APP-7 is now a subtask of APP-3. I created it as a \"parent for\" link from APP-3 to APP-7, which is the Subtask link type. The `--list-types` output shows its phrases in English only, so I couldn't confirm the Spanish labels in your instance.\n\nThe link shows on APP-3 (`parent for: APP-7`). Checking from APP-7's side, `ytrack issue link APP-7` reported \"no links\", which doesn't match. I didn't dig into why. If you want to confirm it in the web UI, open APP-7 and look for \"subtask of APP-3\"."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 7,
+      "tokens": {
+        "input": 10,
+        "output": 963,
+        "cacheCreation": 12304,
+        "cacheRead": 94909
+      },
+      "costUSD": 0.00409259,
+      "durationMs": 11008,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue link --list-types",
+        "ytrack issue view APP-3 --json idReadable,summary,project; ytrack issue view APP-7 --json idReadable,summary,project",
+        "ytrack issue link APP-3 APP-7 --type 'parent for'; ytrack issue link APP-7 --json phrase,issues",
+        "ytrack issue link APP-3 --json phrase,issues; ytrack issue link APP-7 --json phrase,issues"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "link",
+            "--list-types"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-3",
+            "--json",
+            "idReadable,summary,project"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-7",
+            "--json",
+            "idReadable,summary,project"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "link",
+            "APP-3",
+            "APP-7",
+            "--type",
+            "parent for"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "link",
+            "APP-7",
+            "--json",
+            "phrase,issues"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "link",
+            "APP-3",
+            "--json",
+            "phrase,issues"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "link",
+            "APP-7",
             "--json",
             "phrase,issues"
           ],
@@ -94,25 +181,26 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-7 (\"New payment form\") is now a subtask of APP-3 (\"Checkout redesign\"). I ran `ytrack issue link APP-3 APP-7 --type 'parent for'`, and a read-back of APP-3's links shows APP-7 under \"parent for\".\n\nThe instance's link-type names are English in the CLI output (`parent for` / `subtask of`), so I used the English phrase. The Spanish UI labels don't affect the command."
+      "answer": "APP-7 is now a subtask of APP-3. YouTrack lists the link on APP-3 as \"parent for APP-7\". The reverse view on APP-7 reports \"no links\", which looks like the CLI showing only the outward side of a link for that issue. A quick look at APP-7 in the web UI would confirm it shows \"subtask of APP-3\".\n\nI used the link type `Subtask` (outward phrase \"parent for\", inward \"subtask of\"), created with `ytrack issue link APP-3 APP-7 --type 'parent for'`. Nothing else was changed."
     },
     {
-      "run": 2,
+      "run": 3,
       "status": "pass",
-      "turns": 5,
+      "turns": 6,
       "tokens": {
-        "input": 8,
-        "output": 777,
-        "cacheCreation": 11612,
-        "cacheRead": 71284
+        "input": 10,
+        "output": 983,
+        "cacheCreation": 12126,
+        "cacheRead": 94283
       },
-      "costUSD": 0.0036527400000000002,
-      "durationMs": 9480,
+      "costUSD": 0.00409473,
+      "durationMs": 11217,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
         "ytrack issue link --list-types",
-        "ytrack issue link APP-7 APP-3 --type 'subtask of' \u0026\u0026 ytrack issue link APP-7 --json phrase,issues"
+        "ytrack issue link APP-3 APP-7 --type 'parent for' \u0026\u0026 ytrack issue link APP-7 --json phrase,issues",
+        "ytrack issue link APP-3 --json phrase,issues; echo \"---\"; ytrack issue view APP-7 --json summary,links 2\u003e\u00261 | head -50"
       ],
       "calls": [
         {
@@ -128,10 +216,10 @@
           "argv": [
             "issue",
             "link",
-            "APP-7",
             "APP-3",
+            "APP-7",
             "--type",
-            "subtask of"
+            "parent for"
           ],
           "exit": 0,
           "day": "2026-12-24"
@@ -146,9 +234,31 @@
           ],
           "exit": 0,
           "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "link",
+            "APP-3",
+            "--json",
+            "phrase,issues"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-7",
+            "--json",
+            "summary,links"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
         }
       ],
-      "answer": "APP-7 is now a subtask of APP-3. I ran `ytrack issue link APP-7 APP-3 --type 'subtask of'`, and reading APP-7's links back shows `subtask of` → APP-3.\n\nYour instance is in Spanish, but the CLI uses English built-in names, so the link type is `subtask of` in both the command and the output. The link is set on the YouTrack side; I didn't change anything else on either issue."
+      "answer": "APP-7 is now a subtask of APP-3. The link is set as \"APP-3 parent for APP-7\", which is YouTrack's subtask link type.\n\nWhen I read APP-7 back, the link command reported \"APP-7 has no links\", but reading APP-3 shows APP-7 under \"parent for\". I think the APP-7 read is just not showing the inward side of the link, but I didn't confirm that in YouTrack's web UI. If the issue page doesn't show APP-3 as its parent, that's the place to check.\n\nThe CLI takes the English link phrases, so the Spanish UI made no difference here."
     }
   ]
 }

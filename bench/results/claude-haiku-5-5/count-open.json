@@ -1,9 +1,9 @@
 {
   "case": "count-open",
   "model": "claude-haiku-5-5",
-  "key": "1-c0374e8590f6271f-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 2,
-  "graded": 2,
+  "key": "1-c0374e8590f6271f-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 209,
-        "cacheCreation": 11012,
-        "cacheRead": 49540
+        "output": 224,
+        "cacheCreation": 11388,
+        "cacheRead": 49965
       },
-      "costUSD": 0.0029367,
-      "durationMs": 7607,
+      "costUSD": 0.0030236500000000006,
+      "durationMs": 9806,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -42,12 +42,42 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 196,
-        "cacheCreation": 10986,
-        "cacheRead": 49514
+        "output": 224,
+        "cacheCreation": 11388,
+        "cacheRead": 49965
       },
-      "costUSD": 0.0029247400000000003,
-      "durationMs": 8224,
+      "costUSD": 0.0030236500000000006,
+      "durationMs": 9530,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue count 'project: APP #Unresolved'"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "count",
+            "project: APP #Unresolved"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "137"
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 215,
+        "cacheCreation": 11369,
+        "cacheRead": 49946
+      },
+      "costUSD": 0.0030151600000000002,
+      "durationMs": 7591,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [

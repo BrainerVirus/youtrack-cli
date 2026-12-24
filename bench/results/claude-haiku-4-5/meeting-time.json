@@ -1,7 +1,7 @@
 {
   "case": "meeting-time",
   "model": "claude-haiku-4-5",
-  "key": "1-55945961b1404590-032f6968f1740df0-claude-haiku-4-5",
+  "key": "1-55945961b1404590-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -11,17 +11,17 @@
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 476,
-        "cacheCreation": 11090,
-        "cacheRead": 56233
+        "input": 27,
+        "output": 1142,
+        "cacheCreation": 11962,
+        "cacheRead": 56460
       },
-      "costUSD": 0.0303459,
-      "durationMs": 11326,
+      "costUSD": 0.0354416,
+      "durationMs": 16533,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --text 'Meeting' --date 2026-12-24 --meeting"
+        "ytrack work-item add APP-123 --duration 1h30m --meeting --text 'Meeting'"
       ],
       "calls": [
         {
@@ -31,43 +31,6 @@
             "APP-123",
             "--duration",
             "1h30m",
-            "--text",
-            "Meeting",
-            "--date",
-            "2026-12-24",
-            "--meeting"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        }
-      ],
-      "answer": "Done! I've logged 1h 30m on APP-123 for today as a meeting. Work item ID: 115-3."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 28,
-        "output": 580,
-        "cacheCreation": 11187,
-        "cacheRead": 56236
-      },
-      "costUSD": 0.0310602,
-      "durationMs": 11579,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack work-item add APP-123 --duration '1h 30m' --meeting --text 'Meeting'"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "work-item",
-            "add",
-            "APP-123",
-            "--duration",
-            "1h 30m",
             "--meeting",
             "--text",
             "Meeting"
@@ -76,24 +39,24 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today. The work item ID is 115-3: https://acme.youtrack.cloud/issue/APP-123"
+      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today (2026-12-24). The work item was created with ID 115-3. If you'd like to add more details about the meeting topic, let me know and I can edit it."
     },
     {
-      "run": 3,
+      "run": 2,
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 590,
-        "cacheCreation": 11197,
-        "cacheRead": 56248
+        "input": 27,
+        "output": 516,
+        "cacheCreation": 11345,
+        "cacheRead": 56490
       },
-      "costUSD": 0.031131399999999997,
-      "durationMs": 11950,
+      "costUSD": 0.031080599999999996,
+      "durationMs": 12936,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration '1h 30m' --meeting"
+        "ytrack work-item add APP-123 --duration 1h30m --meeting"
       ],
       "calls": [
         {
@@ -102,14 +65,47 @@
             "add",
             "APP-123",
             "--duration",
-            "1h 30m",
+            "1h30m",
             "--meeting"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! Logged 1h 30m as a meeting on APP-123 for today (2026-12-24). Work item ID: 115-3."
+      "answer": "Done! I've logged 1h 30m as a meeting on APP-123 for today (2026-12-24). The work item ID is 115-3. You can view it here: https://acme.youtrack.cloud/issue/APP-123"
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 27,
+        "output": 520,
+        "cacheCreation": 11331,
+        "cacheRead": 56444
+      },
+      "costUSD": 0.031068000000000002,
+      "durationMs": 12468,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item add APP-123 --duration 1h30m --meeting"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "1h30m",
+            "--meeting"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "Done! I've logged a 1h 30m meeting on APP-123 for today (2026-12-24). The work item ID is 115-3. You can view it here: https://acme.youtrack.cloud/issue/APP-123"
     }
   ]
 }

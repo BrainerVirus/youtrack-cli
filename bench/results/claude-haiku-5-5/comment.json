@@ -1,9 +1,9 @@
 {
   "case": "comment",
   "model": "claude-haiku-5-5",
-  "key": "1-69ffb72ae5ff141c-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 2,
-  "graded": 2,
+  "key": "1-69ffb72ae5ff141c-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 328,
-        "cacheCreation": 11100,
-        "cacheRead": 49585
+        "output": 321,
+        "cacheCreation": 11456,
+        "cacheRead": 49999
       },
-      "costUSD": 0.00301475,
-      "durationMs": 7455,
+      "costUSD": 0.00308759,
+      "durationMs": 8007,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -36,7 +36,7 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I added the comment \"Reproduced on 2026.2 with Safari 19.\" to APP-123. It's live at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0."
+      "answer": "I posted the comment on APP-123: \"Reproduced on 2026.2 with Safari 19.\" The command returned the issue's comment link: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
     },
     {
       "run": 2,
@@ -44,12 +44,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 289,
-        "cacheCreation": 11072,
-        "cacheRead": 49562
+        "output": 261,
+        "cacheCreation": 11347,
+        "cacheRead": 49883
       },
-      "costUSD": 0.0029904200000000006,
-      "durationMs": 18206,
+      "costUSD": 0.00303363,
+      "durationMs": 8005,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -68,7 +68,39 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I added the comment \"Reproduced on 2026.2 with Safari 19.\" to APP-123. It's at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0."
+      "answer": "I added the comment to APP-123: \"Reproduced on 2026.2 with Safari 19.\" It's posted at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0.\n\nI added a trailing period to the text you gave me."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 264,
+        "cacheCreation": 11347,
+        "cacheRead": 49883
+      },
+      "costUSD": 0.0030351299999999996,
+      "durationMs": 8136,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment APP-123 --body 'Reproduced on 2026.2 with Safari 19.'"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "APP-123",
+            "--body",
+            "Reproduced on 2026.2 with Safari 19."
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I added the comment \"Reproduced on 2026.2 with Safari 19.\" to APP-123. It's live at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0.\n\nI left the text as you wrote it, with a period added at the end."
     }
   ]
 }

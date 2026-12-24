@@ -1,7 +1,7 @@
 {
   "case": "create-stdin",
   "model": "claude-haiku-4-5",
-  "key": "1-45bb42465b883e9f-032f6968f1740df0-claude-haiku-4-5",
+  "key": "1-2707aedcc5205c47-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -11,18 +11,18 @@
       "status": "pass",
       "turns": 5,
       "tokens": {
-        "input": 36,
-        "output": 1096,
-        "cacheCreation": 11754,
-        "cacheRead": 77507
+        "input": 27,
+        "output": 617,
+        "cacheCreation": 11505,
+        "cacheRead": 56666
       },
-      "costUSD": 0.036912,
-      "durationMs": 16438,
+      "costUSD": 0.0319264,
+      "durationMs": 10873,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ls -1 \u003cworld\u003e/project/export 2\u003e/dev/null || ls -1 ./export 2\u003e/dev/null || echo \"Export folder not found in current directory or \u003cworld\u003e/project\"",
-        "ls -1 ./export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"
+        "ls -1 export",
+        "ls -1 export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"
       ],
       "calls": [
         {
@@ -40,25 +40,25 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** in project APP with the summary \"Files in the export folder\" and the output of `ls -1` from the export folder piped directly into the description.\n\nThe issue is available at: https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! Created issue **APP-130** with the summary 'Files in the export folder' and the output of `ls -1 export` (a.csv and b.csv) as the description."
     },
     {
       "run": 2,
       "status": "pass",
       "turns": 5,
       "tokens": {
-        "input": 36,
-        "output": 1163,
-        "cacheCreation": 11827,
-        "cacheRead": 77627
+        "input": 35,
+        "output": 719,
+        "cacheCreation": 11606,
+        "cacheRead": 80632
       },
-      "costUSD": 0.0374045,
-      "durationMs": 16396,
+      "costUSD": 0.035043500000000005,
+      "durationMs": 13204,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ls -1 export/",
-        "ls -1 export/ | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"
+        "ls -1 export",
+        "ls -1 export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"
       ],
       "calls": [
         {
@@ -76,34 +76,34 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** with the summary 'Files in the export folder' and the output of `ls -1 export/` piped directly into the description. The issue now contains:\n- a.csv\n- b.csv"
+      "answer": "Done! I've created YouTrack issue **APP-130** in project APP with:\n- **Summary:** Files in the export folder\n- **Description:** The output of `ls -1 export` (a.csv and b.csv)\n\nThe issue is at: https://acme.youtrack.cloud/issue/APP-130"
     },
     {
       "run": 3,
       "status": "pass",
       "turns": 5,
       "tokens": {
-        "input": 36,
-        "output": 934,
-        "cacheCreation": 11606,
-        "cacheRead": 77145
+        "input": 35,
+        "output": 828,
+        "cacheCreation": 11732,
+        "cacheRead": 77456
       },
-      "costUSD": 0.0357693,
-      "durationMs": 11905,
+      "costUSD": 0.0355224,
+      "durationMs": 14373,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ls -1",
-        "ls -1 | ytrack issue create --project APP --summary \"Files in the export folder\" --description-file -"
+        "ls -1 export",
+        "ls -1 export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"
       ],
       "calls": [
         {
           "argv": [
             "issue",
             "create",
-            "--project",
+            "-p",
             "APP",
-            "--summary",
+            "-s",
             "Files in the export folder",
             "--description-file",
             "-"
@@ -112,7 +112,7 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! Created YouTrack issue **APP-130** with the summary \"Files in the export folder\" and the output of `ls -1` piped directly into the description:\n\nhttps://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! I've created YouTrack issue **APP-130** in project APP with the summary 'Files in the export folder' and the export folder contents (a.csv and b.csv) as the description. The issue is at https://acme.youtrack.cloud/issue/APP-130"
     }
   ]
 }

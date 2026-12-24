@@ -1,9 +1,9 @@
 {
   "case": "create-field",
   "model": "claude-haiku-5-5",
-  "key": "1-9639bbea4cfb3bff-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 2,
-  "graded": 2,
+  "key": "1-9639bbea4cfb3bff-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
@@ -12,17 +12,17 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 631,
-        "cacheCreation": 11549,
-        "cacheRead": 71361
+        "output": 582,
+        "cacheCreation": 11893,
+        "cacheRead": 71997
       },
-      "costUSD": 0.00361371,
-      "durationMs": 11220,
+      "costUSD": 0.00352287,
+      "durationMs": 10119,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack project fields APP",
-        "ytrack issue create -p APP -s 'Export times out on large projects' --field 'Severity=Show-stopper'"
+        "ytrack project fields APP 2\u003e\u00261; echo \"---\"; ytrack auth status 2\u003e\u00261",
+        "ytrack issue create -p APP -s 'Export times out on large projects' --field 'Severity=Show-stopper' 2\u003e\u00261"
       ],
       "calls": [
         {
@@ -30,6 +30,14 @@
             "project",
             "fields",
             "APP"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "auth",
+            "status"
           ],
           "exit": 0,
           "day": "2026-12-24"
@@ -49,7 +57,7 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nAPP's Severity values, lowest to highest: Cosmetic, Minor, Normal, Major, Show-stopper. I took the highest from the order the project lists them, since the CLI doesn't mark a ranking explicitly."
+      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nThe APP project's Severity values run Cosmetic, Minor, Normal, Major, Show-stopper, so Show-stopper is the highest. I left the other fields at their defaults."
     },
     {
       "run": 2,
@@ -57,12 +65,12 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 465,
-        "cacheCreation": 11364,
-        "cacheRead": 71216
+        "output": 522,
+        "cacheCreation": 11756,
+        "cacheRead": 72007
       },
-      "costUSD": 0.00346826,
-      "durationMs": 13300,
+      "costUSD": 0.0034655700000000003,
+      "durationMs": 13235,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -94,7 +102,54 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper. It is the highest value the APP project allows; the list runs Cosmetic, Minor, Normal, Major, Show-stopper.\n\nhttps://acme.youtrack.cloud/issue/APP-130"
+      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nShow-stopper is the highest Severity value in project APP. The allowed values are Cosmetic, Minor, Normal, Major and Show-stopper, listed from lowest to highest. The create command reported success, and I did not add a description."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 506,
+        "cacheCreation": 11751,
+        "cacheRead": 72009
+      },
+      "costUSD": 0.0035545900000000003,
+      "durationMs": 12707,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack project fields APP",
+        "ytrack issue create -p APP -s 'Export times out on large projects' --field 'Severity=Show-stopper' --json idReadable,summary,customFields"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "project",
+            "fields",
+            "APP"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "create",
+            "-p",
+            "APP",
+            "-s",
+            "Export times out on large projects",
+            "--field",
+            "Severity=Show-stopper",
+            "--json",
+            "idReadable,summary,customFields"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nShow-stopper is the highest value in APP's Severity field (the order is Cosmetic, Minor, Normal, Major, Show-stopper). The create command reported success, but I did not read the issue back to confirm the severity value was saved."
     }
   ]
 }

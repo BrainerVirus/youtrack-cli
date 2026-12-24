@@ -1,7 +1,7 @@
 {
   "case": "create-field",
   "model": "claude-haiku-4-5",
-  "key": "1-9639bbea4cfb3bff-032f6968f1740df0-claude-haiku-4-5",
+  "key": "1-9639bbea4cfb3bff-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -11,19 +11,19 @@
       "status": "pass",
       "turns": 6,
       "tokens": {
-        "input": 44,
-        "output": 995,
-        "cacheCreation": 11843,
-        "cacheRead": 104447
+        "input": 43,
+        "output": 691,
+        "cacheCreation": 11749,
+        "cacheRead": 104494
       },
-      "costUSD": 0.0394162,
-      "durationMs": 15760,
+      "costUSD": 0.0375804,
+      "durationMs": 15852,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack project fields APP --json name,values 2\u003e\u00261 | grep -A 10 -i severity",
-        "ytrack project fields APP",
-        "ytrack issue create --project APP --summary \"Export times out on large projects\" --field Severity=Show-stopper"
+        "ytrack project fields APP --json name,type,allowedValues",
+        "ytrack project fields APP | grep -i severity -A 10",
+        "ytrack issue create -p APP -s \"Export times out on large projects\" --field \"Severity=Show-stopper\""
       ],
       "calls": [
         {
@@ -32,7 +32,7 @@
             "fields",
             "APP",
             "--json",
-            "name,values"
+            "name,type,allowedValues"
           ],
           "exit": 1,
           "day": "2026-12-24"
@@ -50,9 +50,9 @@
           "argv": [
             "issue",
             "create",
-            "--project",
+            "-p",
             "APP",
-            "--summary",
+            "-s",
             "Export times out on large projects",
             "--field",
             "Severity=Show-stopper"
@@ -61,25 +61,25 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** in project APP with:\n- **Title:** \"Export times out on large projects\"\n- **Severity:** Show-stopper (the highest severity level available)\n\nThe issue is now available at: https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! I've created YouTrack issue **APP-130** with the title \"Export times out on large projects\" and set Severity to **Show-stopper**, which is the highest severity level available in the APP project.\n\nThe issue is at: https://acme.youtrack.cloud/issue/APP-130"
     },
     {
       "run": 2,
       "status": "pass",
       "turns": 5,
       "tokens": {
-        "input": 36,
-        "output": 851,
-        "cacheCreation": 11606,
-        "cacheRead": 80249
+        "input": 35,
+        "output": 701,
+        "cacheCreation": 11658,
+        "cacheRead": 80489
       },
-      "costUSD": 0.0356629,
-      "durationMs": 14022,
+      "costUSD": 0.0350374,
+      "durationMs": 14099,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
         "ytrack project fields APP",
-        "ytrack issue create -p APP -s \"Export times out on large projects\" --field Severity=Show-stopper --json idReadable,summary,customFields"
+        "ytrack issue create -p APP -s 'Export times out on large projects' --field 'Severity=Show-stopper' --json idReadable,summary,customFields"
       ],
       "calls": [
         {
@@ -108,26 +108,26 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** in the APP project with:\n- **Title:** Export times out on large projects\n- **Severity:** Show-stopper (the highest severity level available)\n\nThe issue is now live at: https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! I've created YouTrack issue **APP-130** with:\n- **Title:** Export times out on large projects\n- **Severity:** Show-stopper (the highest severity level available in the APP project)\n\nThe issue is now live at: https://acme.youtrack.cloud/issue/APP-130"
     },
     {
       "run": 3,
       "status": "pass",
       "turns": 6,
       "tokens": {
-        "input": 44,
-        "output": 697,
-        "cacheCreation": 11605,
-        "cacheRead": 104005
+        "input": 43,
+        "output": 719,
+        "cacheCreation": 11868,
+        "cacheRead": 104665
       },
-      "costUSD": 0.037272,
-      "durationMs": 13884,
+      "costUSD": 0.038158,
+      "durationMs": 14164,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack project fields APP --json name,values",
+        "ytrack project fields APP --json name,type,allowedValues",
         "ytrack project fields APP",
-        "ytrack issue create -p APP -s 'Export times out on large projects' --field 'Severity=Show-stopper'"
+        "ytrack issue create -p APP -s \"Export times out on large projects\" --field \"Severity=Show-stopper\""
       ],
       "calls": [
         {
@@ -136,7 +136,7 @@
             "fields",
             "APP",
             "--json",
-            "name,values"
+            "name,type,allowedValues"
           ],
           "exit": 1,
           "day": "2026-12-24"
@@ -165,7 +165,7 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I created issue **APP-130** in project APP with the title \"Export times out on large projects\" and Severity set to \"Show-stopper\" (the highest severity level available).\n\nhttps://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! I've created YouTrack issue **APP-130** titled \"Export times out on large projects\" with Severity set to **Show-stopper** (the highest severity level in the APP project).\n\nView it here: https://acme.youtrack.cloud/issue/APP-130"
     }
   ]
 }

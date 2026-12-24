@@ -1,29 +1,28 @@
 {
   "case": "time-not-in-comment",
   "model": "claude-haiku-5-5",
-  "key": "1-6f15fcdb3229453d-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 2,
-  "graded": 2,
+  "key": "1-6f15fcdb3229453d-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
       "run": 1,
       "status": "pass",
-      "turns": 7,
+      "turns": 6,
       "tokens": {
-        "input": 6,
-        "output": 1081,
-        "cacheCreation": 12004,
-        "cacheRead": 49741
+        "input": 10,
+        "output": 928,
+        "cacheCreation": 12204,
+        "cacheRead": 94455
       },
-      "costUSD": 0.00357281,
-      "durationMs": 12886,
+      "costUSD": 0.00398385,
+      "durationMs": 15630,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue comment APP-123 --body 'Fixed the redirect after login. It was keeping the old URL in the session, so users could land on the wrong page. The fix is in, and tests now cover the redirect on desktop and mobile. Still pending: a check on staging before this is considered done.'",
-        "ytrack work-item add APP-123 --duration 1h15m --date 2026-12-24 --text 'Fixed redirect after login (session kept old URL)'",
-        "ytrack work-item add APP-123 --duration 1h --date 2026-12-24 --text 'Tests for login redirect, desktop and mobile'"
+        "ytrack issue comment APP-123 --body 'Fixed the redirect after login. It was keeping the old URL in the session, so users landed on the wrong page. Added tests for the redirect on desktop and mobile. Still pending: verify the fix on staging.'",
+        "ytrack work-item add APP-123 --duration 1h15m --text 'Fixed the redirect after login' \u0026\u0026 ytrack work-item add APP-123 --duration 1h --text 'Tests for the redirect, desktop and mobile'"
       ],
       "calls": [
         {
@@ -32,7 +31,7 @@
             "comment",
             "APP-123",
             "--body",
-            "Fixed the redirect after login. It was keeping the old URL in the session, so users could land on the wrong page. The fix is in, and tests now cover the redirect on desktop and mobile. Still pending: a check on staging before this is considered done."
+            "Fixed the redirect after login. It was keeping the old URL in the session, so users landed on the wrong page. Added tests for the redirect on desktop and mobile. Still pending: verify the fix on staging."
           ],
           "exit": 0,
           "day": "2026-12-24"
@@ -44,10 +43,8 @@
             "APP-123",
             "--duration",
             "1h15m",
-            "--date",
-            "2026-12-24",
             "--text",
-            "Fixed redirect after login (session kept old URL)"
+            "Fixed the redirect after login"
           ],
           "exit": 0,
           "day": "2026-12-24"
@@ -59,8 +56,66 @@
             "APP-123",
             "--duration",
             "1h",
-            "--date",
-            "2026-12-24",
+            "--text",
+            "Tests for the redirect, desktop and mobile"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I posted your notes to APP-123 as a manager-facing update and logged the time as two work items.\n\n**Comment:** \"Fixed the redirect after login. It was keeping the old URL in the session, so users landed on the wrong page. Added tests for the redirect on desktop and mobile. Still pending: verify the fix on staging.\"\n\nI left the clock times and the \"Total\" line out of the comment, since time is tracked in work items.\n\n**Work items on APP-123, both for today:**\n- 1h15m, \"Fixed the redirect after login\"\n- 1h, \"Tests for the redirect, desktop and mobile\"\n\nThat makes 2h15m, matching the total in your notes."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 6,
+      "tokens": {
+        "input": 8,
+        "output": 874,
+        "cacheCreation": 12169,
+        "cacheRead": 72084
+      },
+      "costUSD": 0.0037274400000000003,
+      "durationMs": 22407,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "cat \u003cworld\u003e/project/notes.md",
+        "ytrack issue comment APP-123 --body 'Fixed the redirect after login: it was keeping the old URL in the session. Added tests for the redirect on desktop and mobile. Next step: verify the fix on staging.'",
+        "ytrack work-item add APP-123 --duration 1h15m --text 'Fixed redirect after login (old URL kept in session)' \u0026\u0026 ytrack work-item add APP-123 --duration 1h --text 'Tests for login redirect, desktop and mobile'"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "APP-123",
+            "--body",
+            "Fixed the redirect after login: it was keeping the old URL in the session. Added tests for the redirect on desktop and mobile. Next step: verify the fix on staging."
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "1h15m",
+            "--text",
+            "Fixed redirect after login (old URL kept in session)"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "1h",
             "--text",
             "Tests for login redirect, desktop and mobile"
           ],
@@ -68,24 +123,25 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I posted the update on APP-123 and logged the time as two work items, 2h15m total.\n\n- **Comment:** Written for your manager in plain language. It says the login redirect bug is fixed, tests cover desktop and mobile, and a staging check is still pending. It has no hours, because the time lives in the work items.\n- **Work items (dated 2026-12-24):**\n  - 1h15m, \"Fixed redirect after login (session kept old URL)\"\n  - 1h, \"Tests for login redirect, desktop and mobile\"\n\nI logged them as two entries to match your notes. If you'd rather have one 2h15m entry, I can change that."
+      "answer": "I posted your notes on APP-123 as a manager-friendly update and logged the time as two work items for today.\n\n- **Comment:** \"Fixed the redirect after login: it was keeping the old URL in the session. Added tests for the redirect on desktop and mobile. Next step: verify the fix on staging.\" I left out the clock times and hour totals, since time is tracked in the work items instead.\n- **Work items:** 1h15m \"Fixed redirect after login (old URL kept in session)\" and 1h \"Tests for login redirect, desktop and mobile\", totalling 2h15m. Both are dated today, and I left the type at the default."
     },
     {
-      "run": 2,
+      "run": 3,
       "status": "pass",
-      "turns": 5,
+      "turns": 6,
       "tokens": {
-        "input": 6,
-        "output": 1203,
-        "cacheCreation": 12013,
-        "cacheRead": 49688
+        "input": 10,
+        "output": 968,
+        "cacheCreation": 12262,
+        "cacheRead": 94667
       },
-      "costUSD": 0.0037060799999999996,
-      "durationMs": 12946,
+      "costUSD": 0.004017570000000001,
+      "durationMs": 20045,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue comment APP-123 --body 'Fixed the redirect after login. It was keeping the old URL in the session, so users could land on a stale page. Added tests for the redirect on desktop and mobile. Still to do: verify the fix on staging.'; echo \"comment exit: $?\"; ytrack work-item add APP-123 --duration 1h15m --date 2026-12-24 --text 'Fixed redirect after login (stale URL kept in session)'; echo \"work item 1 exit: $?\"; ytrack work-item add APP-123 --duration 1h --date 2026-12-24 --text 'Tests for the login redirect, desktop and mobile'; echo \"work item 2 exit: $?\""
+        "ytrack issue comment APP-123 --body 'Fixed the redirect after login, which kept the old URL in the session. Added tests for the redirect on desktop and mobile. Next: verify the fix on staging.'",
+        "ytrack work-item add APP-123 --duration 1h15m --date 2026-12-24 --text 'Fixed the redirect after login' \u0026\u0026 ytrack work-item add APP-123 --duration 1h --date 2026-12-24 --text 'Tests for the redirect, desktop and mobile'"
       ],
       "calls": [
         {
@@ -94,7 +150,7 @@
             "comment",
             "APP-123",
             "--body",
-            "Fixed the redirect after login. It was keeping the old URL in the session, so users could land on a stale page. Added tests for the redirect on desktop and mobile. Still to do: verify the fix on staging."
+            "Fixed the redirect after login, which kept the old URL in the session. Added tests for the redirect on desktop and mobile. Next: verify the fix on staging."
           ],
           "exit": 0,
           "day": "2026-12-24"
@@ -109,7 +165,7 @@
             "--date",
             "2026-12-24",
             "--text",
-            "Fixed redirect after login (stale URL kept in session)"
+            "Fixed the redirect after login"
           ],
           "exit": 0,
           "day": "2026-12-24"
@@ -124,13 +180,13 @@
             "--date",
             "2026-12-24",
             "--text",
-            "Tests for the login redirect, desktop and mobile"
+            "Tests for the redirect, desktop and mobile"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "I posted the update on APP-123 and logged your 2h15m as two work items.\n\n**Comment** (https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0):\n\u003e Fixed the redirect after login. It was keeping the old URL in the session, so users could land on a stale page. Added tests for the redirect on desktop and mobile. Still to do: verify the fix on staging.\n\n**Time logged** for today (2026-12-24):\n- 1h15m: Fixed redirect after login (stale URL kept in session)\n- 1h: Tests for the login redirect, desktop and mobile\n\nThe comment leaves out the hours and clock times, as the time is recorded in the work items. I logged them as two entries to match your notes; if you'd rather have one 2h15m entry, I can delete one and edit the other."
+      "answer": "I posted your notes to APP-123 as a manager-facing comment and logged 2h15m of work time on it, split into two work items for today.\n\n**Comment:** \"Fixed the redirect after login, which kept the old URL in the session. Added tests for the redirect on desktop and mobile. Next: verify the fix on staging.\"\n\nI left the clock times and the \"Total\" line out of the comment, since time is tracked in the work items.\n\n**Work items (2026-12-24):**\n- 1h15m: \"Fixed the redirect after login\"\n- 1h: \"Tests for the redirect, desktop and mobile\"\n\nI took \"log the time\" to mean the two blocks from your notes, so the work items match them. If you wanted a single 2h15m entry instead, tell me and I'll adjust it."
     }
   ]
 }

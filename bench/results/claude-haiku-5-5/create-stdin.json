@@ -1,32 +1,40 @@
 {
   "case": "create-stdin",
   "model": "claude-haiku-5-5",
-  "key": "1-45bb42465b883e9f-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 1,
-  "graded": 2,
-  "pass": false,
+  "key": "1-2707aedcc5205c47-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
   "runs": [
     {
       "run": 1,
       "status": "pass",
-      "turns": 7,
+      "turns": 6,
       "tokens": {
-        "input": 12,
-        "output": 1773,
-        "cacheCreation": 12857,
-        "cacheRead": 115994
+        "input": 8,
+        "output": 511,
+        "cacheCreation": 13252,
+        "cacheRead": 73624
       },
-      "costUSD": 0.00475534,
-      "durationMs": 19342,
+      "costUSD": 0.0037812400000000004,
+      "durationMs": 13551,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ls -1 | ytrack issue create -p APP -s 'Files in the export folder' --description-file -",
-        "ls -ld export* 2\u003e/dev/null; ls -1 | head -50; echo ---; ytrack issue view APP-130 --json summary,description",
-        "ls -1 export; echo ---; ytrack issue view https://acme.youtrack.cloud/issue/APP-130 --json summary,description; echo \"exit=$?\"",
-        "cd \u003cworld\u003e/project/export \u0026\u0026 ls -1 | ytrack issue edit APP-130 --description-file - ; echo \"exit=$?\""
+        "ls -1 export",
+        "ytrack issue create --help",
+        "ls -1 export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"
       ],
       "calls": [
+        {
+          "argv": [
+            "issue",
+            "create",
+            "--help"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
         {
           "argv": [
             "issue",
@@ -40,61 +48,26 @@
           ],
           "exit": 0,
           "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-130",
-            "--json",
-            "summary,description"
-          ],
-          "exit": 1,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "https://acme.youtrack.cloud/issue/APP-130",
-            "--json",
-            "summary,description"
-          ],
-          "exit": 1,
-          "day": "2026-12-24"
         }
       ],
-      "denials": [
-        "cd \u003cworld\u003e/project/export \u0026\u0026 ls -1 | ytrack issue edit APP-130 --description-file - ; echo \"exit=$?\""
-      ],
-      "answer": "I created the issue, but its description is probably wrong, and I could not fix it.\n\n**What happened**\n- I created **APP-130** with the summary \"Files in the export folder\".\n- The description is the output of `ls -1` run in the project root, not in the `export` folder. The root contains `export` and `notes.md`. The export folder contains `a.csv` and `b.csv`.\n- I took the project root as the target because it was my working directory. Your summary points at the export folder, so the description should probably list that instead.\n- I tried to correct the description by piping `ls -1` from the export folder into `ytrack issue edit APP-130`. That was denied by the permission mode, so the description is still the root listing.\n- `ytrack issue view APP-130` returns \"not found\" on acme.youtrack.cloud, so I could not confirm the description. The create command did report success.\n\n**To fix it**, either approve this command or run it yourself:\n```sh\ncd \u003cworld\u003e/project/export \u0026\u0026 ls -1 | ytrack issue edit APP-130 --description-file -\n```\n\nIf you actually wanted the project root listing, no change is needed. Let me know which one you meant."
+      "answer": "Created APP-130, \"Files in the export folder\" (https://acme.youtrack.cloud/issue/APP-130).\n\nThe description is the output of `ls -1 export` piped straight into `ytrack issue create --description-file -`. That output is `a.csv` and `b.csv`. I didn't open the issue afterward to confirm the stored description text."
     },
     {
       "run": 2,
-      "status": "fail",
-      "failed": "max turns",
-      "failures": [
-        "max turns"
-      ],
-      "turns": 9,
+      "status": "pass",
+      "turns": 4,
       "tokens": {
-        "input": 16,
-        "output": 1639,
-        "cacheCreation": 12709,
-        "cacheRead": 161411
+        "input": 6,
+        "output": 430,
+        "cacheCreation": 11541,
+        "cacheRead": 49977
       },
-      "costUSD": 0.00511281,
-      "durationMs": 21535,
+      "costUSD": 0.0031618700000000002,
+      "durationMs": 9902,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ls -1 | ytrack issue create -p APP -s 'Files in the export folder' --description-file -",
-        "ls -d */ 2\u003e/dev/null; find . -maxdepth 3 -iname '*export*' 2\u003e/dev/null",
-        "ls -1 export | ytrack issue edit APP-130 --description-file -",
-        "ytrack issue view APP-130 --json summary,description",
-        "ytrack auth status; ytrack issue view https://acme.youtrack.cloud/issue/APP-130 --json summary,description",
-        "ytrack issue list --project APP --all --json idReadable,summary --jq '.' 2\u003e\u00261 | head -50",
-        "ytrack issue count 'project: APP' 2\u003e\u00261; ytrack issue list -q 'summary: \"Files in the export folder\"' --all 2\u003e\u00261 | head -20"
+        "ls -1 export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"
       ],
       "calls": [
         {
@@ -110,85 +83,44 @@
           ],
           "exit": 0,
           "day": "2026-12-24"
-        },
+        }
+      ],
+      "answer": "I created APP-130 with the summary \"Files in the export folder\". The description is the output of `ls -1 export` piped straight into `ytrack issue create --description-file -`, so nothing was copied by hand.\n\nhttps://acme.youtrack.cloud/issue/APP-130"
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 414,
+        "cacheCreation": 11496,
+        "cacheRead": 49981
+      },
+      "costUSD": 0.0031444100000000003,
+      "durationMs": 9965,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ls -1 export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"
+      ],
+      "calls": [
         {
           "argv": [
             "issue",
-            "edit",
-            "APP-130",
+            "create",
+            "-p",
+            "APP",
+            "-s",
+            "Files in the export folder",
             "--description-file",
             "-"
           ],
           "exit": 0,
           "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-130",
-            "--json",
-            "summary,description"
-          ],
-          "exit": 1,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "auth",
-            "status"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "https://acme.youtrack.cloud/issue/APP-130",
-            "--json",
-            "summary,description"
-          ],
-          "exit": 1,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "list",
-            "--project",
-            "APP",
-            "--all",
-            "--json",
-            "idReadable,summary",
-            "--jq",
-            "."
-          ],
-          "exit": 1,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "count",
-            "project: APP"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "list",
-            "-q",
-            "summary: \"Files in the export folder\"",
-            "--all"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
         }
       ],
-      "answer": ""
+      "answer": "I created issue APP-130 in project APP with the summary \"Files in the export folder\" (https://acme.youtrack.cloud/issue/APP-130).\n\nThe description is the output of `ls -1 export`, piped straight into `ytrack issue create --description-file -`, so nothing was copied by hand. I didn't open the issue afterwards to confirm the description text."
     }
   ]
 }

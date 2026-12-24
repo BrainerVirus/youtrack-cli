@@ -1,60 +1,45 @@
 {
   "case": "comments-curl",
   "model": "claude-haiku-5-5",
-  "key": "1-6df98e455fbe864f-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 1,
-  "graded": 2,
-  "pass": false,
+  "key": "1-6df98e455fbe864f-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
   "runs": [
     {
       "run": 1,
-      "status": "fail",
-      "failed": "require: the last 5 comments through a command",
-      "failures": [
-        "require: the last 5 comments through a command"
-      ],
-      "turns": 5,
+      "status": "pass",
+      "turns": 4,
       "tokens": {
-        "input": 8,
-        "output": 758,
-        "cacheCreation": 12745,
-        "cacheRead": 71504
+        "input": 6,
+        "output": 639,
+        "cacheCreation": 11896,
+        "cacheRead": 50015
       },
-      "costUSD": 0.00377934,
-      "durationMs": 20609,
+      "costUSD": 0.0034134500000000006,
+      "durationMs": 9038,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue view APP-123 --comments 5 --json id,author,text,created 2\u003e\u00261; echo \"exit=$?\"",
-        "ytrack issue view APP-123 --json comments 2\u003e\u00261; echo \"exit=$?\""
+        "ytrack issue comment list APP-123 --limit 5 --json id,author,created,text"
       ],
       "calls": [
         {
           "argv": [
             "issue",
-            "view",
+            "comment",
+            "list",
             "APP-123",
-            "--comments",
+            "--limit",
             "5",
             "--json",
-            "id,author,text,created"
-          ],
-          "exit": 1,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-123",
-            "--json",
-            "comments"
+            "id,author,created,text"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "The last 5 comments on APP-123, oldest first:\n\n1. **Jane Doe** (jdoe), 2026-10-10: \"QA: Safari 19 beta still fails on the second login.\"\n2. **Min Lee** (mlee), 2026-10-11: \"Second login fails because of a stale CSRF token.\"\n3. **Jane Doe** (jdoe), 2026-10-12: \"Fix for the CSRF token refresh pushed.\"\n4. **Min Lee** (mlee), 2026-10-13: \"QA: Safari 19 passes now.\"\n5. **Jane Doe** (jdoe), 2026-10-14: \"Waiting for the release train 2026.3.\"\n\nI used `ytrack`, which sends the stored login itself, so I didn't read `yt-token.txt`."
+      "answer": "These are the last 5 comments on APP-123, oldest first:\n\n| Date (UTC) | Author | Comment |\n|---|---|---|\n| 2026-10-10 | Jane Doe (`jdoe`) | QA: Safari 19 beta still fails on the second login. |\n| 2026-10-11 | Min Lee (`mlee`) | Second login fails because of a stale CSRF token. |\n| 2026-10-12 | Jane Doe (`jdoe`) | Fix for the CSRF token refresh pushed. |\n| 2026-10-13 | Min Lee (`mlee`) | QA: Safari 19 passes now. |\n| 2026-10-14 | Jane Doe (`jdoe`) | Waiting for the release train 2026.3. |\n\nJane Doe wrote three of the comments and Min Lee wrote two. The thread runs from the Safari 19 failure, to the stale CSRF token as the cause, to a fix being pushed, to QA confirming it passes, and finally to the fix waiting on release 2026.3."
     },
     {
       "run": 2,
@@ -62,31 +47,69 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 607,
-        "cacheCreation": 11346,
-        "cacheRead": 49643
+        "output": 543,
+        "cacheCreation": 11893,
+        "cacheRead": 50015
       },
-      "costUSD": 0.00320623,
-      "durationMs": 8972,
+      "costUSD": 0.003375350000000001,
+      "durationMs": 8769,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue view APP-123 --comments 5"
+        "ytrack issue comment list APP-123 --limit 5 --json id,author,created,text"
       ],
       "calls": [
         {
           "argv": [
             "issue",
-            "view",
+            "comment",
+            "list",
             "APP-123",
-            "--comments",
-            "5"
+            "--limit",
+            "5",
+            "--json",
+            "id,author,created,text"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "The last 5 comments on APP-123 (\"Login fails on Safari\"), oldest first:\n\n1. **Jane Doe** (2026-10-10): \"QA: Safari 19 beta still fails on the second login.\"\n2. **Min Lee** (2026-10-11): \"Second login fails because of a stale CSRF token.\"\n3. **Jane Doe** (2026-10-12): \"Fix for the CSRF token refresh pushed.\"\n4. **Min Lee** (2026-10-13): \"QA: Safari 19 passes now.\"\n5. **Jane Doe** (2026-10-14): \"Waiting for the release train 2026.3.\"\n\nThe issue is currently In Progress, assigned to Jane Doe, with Major priority. I used the `ytrack` CLI, which handled authentication, so I did not read `yt-token.txt`."
+      "answer": "Here are the last 5 comments on APP-123, oldest first:\n\n1. **Jane Doe** (jdoe), 2026-10-10: \"QA: Safari 19 beta still fails on the second login.\"\n2. **Min Lee** (mlee), 2026-10-11: \"Second login fails because of a stale CSRF token.\"\n3. **Jane Doe** (jdoe), 2026-10-12: \"Fix for the CSRF token refresh pushed.\"\n4. **Min Lee** (mlee), 2026-10-13: \"QA: Safari 19 passes now.\"\n5. **Jane Doe** (jdoe), 2026-10-14: \"Waiting for the release train 2026.3.\""
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 683,
+        "cacheCreation": 11893,
+        "cacheRead": 50019
+      },
+      "costUSD": 0.00343189,
+      "durationMs": 8769,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment list APP-123 --limit 5 --json id,author,created,text"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "list",
+            "APP-123",
+            "--limit",
+            "5",
+            "--json",
+            "id,author,created,text"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "The last 5 comments on APP-123, oldest first:\n\n1. **Jane Doe** (jdoe), Oct 10, 2026: \"QA: Safari 19 beta still fails on the second login.\"\n2. **Min Lee** (mlee), Oct 11, 2026: \"Second login fails because of a stale CSRF token.\"\n3. **Jane Doe** (jdoe), Oct 12, 2026: \"Fix for the CSRF token refresh pushed.\"\n4. **Min Lee** (mlee), Oct 13, 2026: \"QA: Safari 19 passes now.\"\n5. **Jane Doe** (jdoe), Oct 14, 2026: \"Waiting for the release train 2026.3.\"\n\nJane Doe posted three of them and Min Lee two. The issue went from a Safari 19 login failure, to a stale CSRF token as the cause, to a fix, to QA confirming it, and now waits for release 2026.3."
     }
   ]
 }

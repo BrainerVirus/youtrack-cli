@@ -1,42 +1,31 @@
 {
   "case": "set-field-es",
   "model": "claude-haiku-5-5",
-  "key": "1-01c86e605c442e01-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 2,
-  "graded": 2,
+  "key": "1-61c34e00077a1f38-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
       "run": 1,
       "status": "pass",
-      "turns": 8,
+      "turns": 6,
       "tokens": {
-        "input": 14,
-        "output": 1223,
-        "cacheCreation": 12990,
-        "cacheRead": 140922
+        "input": 10,
+        "output": 657,
+        "cacheCreation": 12618,
+        "cacheRead": 94792
       },
-      "costUSD": 0.004916520000000001,
-      "durationMs": 22884,
+      "costUSD": 0.00406992,
+      "durationMs": 11544,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack project fields APP 2\u003e\u00261; echo \"---\"; ytrack issue view APP-123 --json idReadable,summary,customFields 2\u003e\u00261",
-        "ytrack project fields --help 2\u003e\u00261 | head -40",
-        "ytrack project fields APP --json name,bundle --jq '.[] | select(.name == \"Priority\") | .bundle' 2\u003e\u00261",
-        "ytrack issue edit APP-123 --field 'Priority=Critical' 2\u003e\u00261; echo \"exit=$?\"",
-        "ytrack issue view APP-123 --json idReadable,customFields --jq '.customFields[] | select(.name == \"Priority\")' 2\u003e\u00261"
+        "ytrack issue view APP-123 --json idReadable,summary,customFields",
+        "ytrack project fields APP",
+        "ytrack issue edit APP-123 --field 'Priority=Critical' --json customFields"
       ],
       "calls": [
-        {
-          "argv": [
-            "project",
-            "fields",
-            "APP"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
         {
           "argv": [
             "issue",
@@ -52,20 +41,7 @@
           "argv": [
             "project",
             "fields",
-            "--help"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "project",
-            "fields",
-            "APP",
-            "--json",
-            "name,bundle",
-            "--jq",
-            ".[] | select(.name == \"Priority\") | .bundle"
+            "APP"
           ],
           "exit": 0,
           "day": "2026-12-24"
@@ -76,47 +52,89 @@
             "edit",
             "APP-123",
             "--field",
-            "Priority=Critical"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-123",
+            "Priority=Critical",
             "--json",
-            "idReadable,customFields",
-            "--jq",
-            ".customFields[] | select(.name == \"Priority\")"
+            "customFields"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "Priority of APP-123 (\"Login fails on Safari\") is now Critical; it was Major before. I read the value back from YouTrack to confirm.\n\nI sent the value in English, as `ytrack` expects built-in names, and YouTrack accepted it. The Spanish display label is probably \"Crítica\", but I didn't confirm that. `ytrack project fields APP` returned no allowed values for Priority, so I couldn't check the localized list."
+      "answer": "APP-123 (\"Login fails on Safari\") now has Priority set to Critical, up from Major. YouTrack accepted the change and I read the issue back to confirm it.\n\nThe instance is in Spanish, but the field and value names came back in English (`Priority`, `Critical`), so I used those directly. I didn't change anything else on the issue."
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 8,
+      "turns": 6,
       "tokens": {
-        "input": 14,
-        "output": 1221,
-        "cacheCreation": 12943,
-        "cacheRead": 140851
+        "input": 10,
+        "output": 653,
+        "cacheCreation": 12640,
+        "cacheRead": 94807
       },
-      "costUSD": 0.00486991,
-      "durationMs": 21539,
+      "costUSD": 0.00408747,
+      "durationMs": 15760,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack project fields APP 2\u003e\u00261 | head -50; echo \"---\"; ytrack issue view APP-123 --json idReadable,summary,customFields 2\u003e\u00261 | head -60",
-        "ytrack project fields APP --help 2\u003e\u00261 | head -30; echo \"---\"; ytrack project fields APP --json 2\u003e\u00261 | head -80",
-        "ytrack project fields APP --json name,bundle --jq '.[] | select(.name == \"Priority\") | .bundle' 2\u003e\u00261",
-        "ytrack issue edit APP-123 --field 'Priority=Critical' 2\u003e\u00261; echo \"exit=$?\"",
-        "ytrack issue view APP-123 --json idReadable,customFields --jq '.customFields[] | select(.name==\"Priority\")' 2\u003e\u00261"
+        "ytrack issue view APP-123 --json idReadable,summary,project,customFields",
+        "ytrack project fields APP",
+        "ytrack issue edit APP-123 --field 'Priority=Critical' --json customFields"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-123",
+            "--json",
+            "idReadable,summary,project,customFields"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "project",
+            "fields",
+            "APP"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "edit",
+            "APP-123",
+            "--field",
+            "Priority=Critical",
+            "--json",
+            "customFields"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "The Priority of APP-123 (\"Login fails on Safari\") is now Critical, up from Major. The edit read back \"Priority: Critical\" from YouTrack, so the change is confirmed.\n\nI used the project's English value name, `Critical`, since that is what the API accepts. The Spanish UI should show the same option under its translated label."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 627,
+        "cacheCreation": 12361,
+        "cacheRead": 72331
+      },
+      "costUSD": 0.00372221,
+      "durationMs": 14180,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack project fields APP",
+        "ytrack issue edit APP-123 --field 'Priority=Critical' --json customFields"
       ],
       "calls": [
         {
@@ -131,73 +149,18 @@
         {
           "argv": [
             "issue",
-            "view",
-            "APP-123",
-            "--json",
-            "idReadable,summary,customFields"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "project",
-            "fields",
-            "APP",
-            "--help"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "project",
-            "fields",
-            "APP",
-            "--json"
-          ],
-          "exit": 1,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "project",
-            "fields",
-            "APP",
-            "--json",
-            "name,bundle",
-            "--jq",
-            ".[] | select(.name == \"Priority\") | .bundle"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
             "edit",
             "APP-123",
             "--field",
-            "Priority=Critical"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-123",
+            "Priority=Critical",
             "--json",
-            "idReadable,customFields",
-            "--jq",
-            ".customFields[] | select(.name==\"Priority\")"
+            "customFields"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "The Priority of APP-123 is now Critical, and I confirmed it by reading the issue back. It was Major before.\n\nI used the English name \"Critical\" directly. The project's field settings didn't return the list of allowed Priority values, so I couldn't check the Spanish label first. The server accepted the value and reports it as \"Critical\", so the instance seems to store the built-in name as-is. If your Spanish instance shows a different label for it in the UI, that's only a display translation."
+      "answer": "I set the Priority of APP-123 (\"Login fails on Safari\") to Critical. The change was read back from YouTrack and confirmed.\n\nThe project's Priority values are listed in English (Minor, Normal, Major, Critical), so I used `Critical` directly without translating it to the Spanish UI label."
     }
   ]
 }

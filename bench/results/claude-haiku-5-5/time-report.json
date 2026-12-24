@@ -1,9 +1,9 @@
 {
   "case": "time-report",
   "model": "claude-haiku-5-5",
-  "key": "1-669af3171135c449-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 2,
-  "graded": 2,
+  "key": "1-669af3171135c449-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
@@ -12,17 +12,17 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 706,
-        "cacheCreation": 11996,
-        "cacheRead": 71603
+        "output": 660,
+        "cacheCreation": 12288,
+        "cacheRead": 72353
       },
-      "costUSD": 0.00360403,
-      "durationMs": 12448,
+      "costUSD": 0.00364693,
+      "durationMs": 18802,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
         "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json minutes,issues,days",
-        "ytrack work-item report --since 2026-11-23 --json minutes,issues,days; echo \"exit=$?\""
+        "ytrack work-item report --since 2026-11-23 --json minutes,issues,days"
       ],
       "calls": [
         {
@@ -52,7 +52,7 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "You've logged **9h 30m** (570 minutes) in YouTrack since Monday 2026-11-23.\n\nPer issue:\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h 0m |\n\nPer day, for reference: Monday 4h 30m, Tuesday 5h 0m. Nothing is logged for Wednesday yet.\n\nThe report covers the account `jdoe`, which ytrack resolved as you."
+      "answer": "You have logged **9h 30m (570 minutes)** in YouTrack since Monday 2026-11-23.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n| **Total** | **9h 30m** |\n\nBy day: Monday 11-23 had 4h 30m and Tuesday 11-24 had 5h. Nothing is logged yet for today, Wednesday 11-25.\n\nThe report is for the account `jdoe`, which is the login `ytrack` is signed in as."
     },
     {
       "run": 2,
@@ -60,12 +60,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 677,
-        "cacheCreation": 11502,
-        "cacheRead": 49711
+        "output": 683,
+        "cacheCreation": 11925,
+        "cacheRead": 50193
       },
-      "costUSD": 0.0032716100000000008,
-      "durationMs": 11725,
+      "costUSD": 0.0033640300000000005,
+      "durationMs": 10955,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -89,7 +89,42 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "You've logged **9h 30m (570 min)** in YouTrack since Monday 2026-11-23.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h 00m |\n| **Total** | **9h 30m** |\n\nBy day: Monday 23 Nov had 4h 30m and Tuesday 24 Nov had 5h. Nothing is logged yet for today, Wednesday 25 Nov."
+      "answer": "You've logged **9h 30m** (570 minutes) in YouTrack since Monday 2026-11-23.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n\nBy day: Monday 4h 30m, Tuesday 5h. Nothing is logged yet for today (Wednesday)."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 922,
+        "cacheCreation": 12062,
+        "cacheRead": 50350
+      },
+      "costUSD": 0.0035125,
+      "durationMs": 11687,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json minutes,issues,days"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "report",
+            "--since",
+            "2026-11-23",
+            "--until",
+            "2026-11-25",
+            "--json",
+            "minutes,issues,days"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "You logged **9h 30m (570 minutes)** in YouTrack from Monday 2026-11-23 through today.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n\nBy day: 4h 30m on Monday 11-23 and 5h on Tuesday 11-24. Nothing is logged for today, Wednesday 11-25."
     }
   ]
 }

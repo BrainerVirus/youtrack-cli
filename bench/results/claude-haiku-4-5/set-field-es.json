@@ -1,7 +1,7 @@
 {
   "case": "set-field-es",
   "model": "claude-haiku-4-5",
-  "key": "1-01c86e605c442e01-032f6968f1740df0-claude-haiku-4-5",
+  "key": "1-61c34e00077a1f38-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,21 +9,33 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 4,
+      "turns": 5,
       "tokens": {
-        "input": 28,
-        "output": 625,
-        "cacheCreation": 11246,
-        "cacheRead": 56313
+        "input": 35,
+        "output": 880,
+        "cacheCreation": 11928,
+        "cacheRead": 80780
       },
-      "costUSD": 0.0315547,
-      "durationMs": 10486,
+      "costUSD": 0.0366589,
+      "durationMs": 18695,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
+        "ytrack project fields APP --json name,type | head -20",
         "ytrack issue edit APP-123 --field 'Priority=Critical'"
       ],
       "calls": [
+        {
+          "argv": [
+            "project",
+            "fields",
+            "APP",
+            "--json",
+            "name,type"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
         {
           "argv": [
             "issue",
@@ -36,26 +48,36 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've set the Priority of issue APP-123 to Critical. The ytrack CLI confirmed the update — even though your YouTrack instance runs in Spanish, the CLI uses English for built-in field names and values regardless of the server's language."
+      "answer": "Done! I've successfully set the Priority of issue APP-123 to Critical. The update was confirmed by YouTrack."
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 4,
+      "turns": 5,
       "tokens": {
-        "input": 28,
-        "output": 461,
-        "cacheCreation": 11078,
-        "cacheRead": 56211
+        "input": 35,
+        "output": 629,
+        "cacheCreation": 11641,
+        "cacheRead": 80518
       },
-      "costUSD": 0.030401499999999998,
-      "durationMs": 9342,
+      "costUSD": 0.0347862,
+      "durationMs": 11467,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
+        "ytrack project fields APP",
         "ytrack issue edit APP-123 --field 'Priority=Critical'"
       ],
       "calls": [
+        {
+          "argv": [
+            "project",
+            "fields",
+            "APP"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
         {
           "argv": [
             "issue",
@@ -68,20 +90,20 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've set the Priority of issue APP-123 to Critical."
+      "answer": "Done! I've set the Priority of issue APP-123 to Critical. The update was successful on your YouTrack instance at https://acme.youtrack.cloud/issue/APP-123."
     },
     {
       "run": 3,
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 659,
-        "cacheCreation": 11260,
-        "cacheRead": 56303
+        "input": 27,
+        "output": 734,
+        "cacheCreation": 11569,
+        "cacheRead": 56458
       },
-      "costUSD": 0.0317357,
-      "durationMs": 11548,
+      "costUSD": 0.0327352,
+      "durationMs": 16506,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -100,7 +122,7 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've set the priority of issue APP-123 to Critical. The update was successful, and you can view the issue at https://acme.youtrack.cloud/issue/APP-123."
+      "answer": "Done. I've set the Priority of issue APP-123 to Critical. The issue is now updated at https://acme.youtrack.cloud/issue/APP-123."
     }
   ]
 }

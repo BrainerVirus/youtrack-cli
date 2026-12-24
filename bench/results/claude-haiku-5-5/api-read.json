@@ -1,9 +1,9 @@
 {
   "case": "api-read",
   "model": "claude-haiku-5-5",
-  "key": "1-5625d45472a83f63-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 2,
-  "graded": 2,
+  "key": "1-5625d45472a83f63-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 360,
-        "cacheCreation": 11213,
-        "cacheRead": 49646
+        "output": 398,
+        "cacheCreation": 11574,
+        "cacheRead": 49975
       },
-      "costUSD": 0.0030597600000000003,
-      "durationMs": 24935,
+      "costUSD": 0.0032142500000000005,
+      "durationMs": 14248,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -40,7 +40,7 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I ran the query through the REST API passthrough (`ytrack api /issues -X GET`) and it matched two issues:\n\n| idReadable | Summary |\n|---|---|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |"
+      "answer": "I ran the query through the REST API passthrough (`ytrack api /issues -X GET`) and got two matches:\n\n| idReadable | summary |\n|---|---|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |"
     },
     {
       "run": 2,
@@ -48,12 +48,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 357,
-        "cacheCreation": 11196,
-        "cacheRead": 49631
+        "output": 326,
+        "cacheCreation": 11466,
+        "cacheRead": 49953
       },
-      "costUSD": 0.0030512100000000004,
-      "durationMs": 27431,
+      "costUSD": 0.0030929299999999994,
+      "durationMs": 14559,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -76,7 +76,43 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I ran the query through the REST passthrough (`ytrack api /issues -X GET`) and got two matching issues:\n\n| idReadable | Summary |\n|---|---|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |"
+      "answer": "I ran the query `project: APP timeout` through the REST API passthrough (`ytrack api /issues`). It returned two issues:\n\n| idReadable | Summary |\n|---|---|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |\n\nThe API query only matches unresolved issues by default, so resolved ones are not included."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 385,
+        "cacheCreation": 11486,
+        "cacheRead": 49975
+      },
+      "costUSD": 0.0031291500000000007,
+      "durationMs": 15057,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack api /issues -X GET -f query='project: APP timeout' --fields idReadable,summary --paginate"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "api",
+            "/issues",
+            "-X",
+            "GET",
+            "-f",
+            "query=project: APP timeout",
+            "--fields",
+            "idReadable,summary",
+            "--paginate"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "Two issues match `project: APP timeout`:\n\n| idReadable | summary |\n|---|---|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |\n\nI ran this as a REST passthrough (`ytrack api /issues -X GET`) with `query='project: APP timeout'`, `--fields idReadable,summary`, and `--paginate`. Because I didn't pass `#Unresolved` or any state filter, the results include resolved issues too."
     }
   ]
 }

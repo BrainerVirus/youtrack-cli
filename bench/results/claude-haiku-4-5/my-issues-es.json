@@ -1,7 +1,7 @@
 {
   "case": "my-issues-es",
   "model": "claude-haiku-4-5",
-  "key": "1-a4b5b672465539c6-032f6968f1740df0-claude-haiku-4-5",
+  "key": "1-a4b5b672465539c6-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 624,
-        "cacheCreation": 11216,
-        "cacheRead": 56280
+        "output": 531,
+        "cacheCreation": 11338,
+        "cacheRead": 56510
       },
-      "costUSD": 0.0314159,
-      "durationMs": 12217,
+      "costUSD": 0.0313069,
+      "durationMs": 13292,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list --project APP --assignee me --json idReadable,summary,state"
+        "ytrack issue list --project APP --assignee me"
       ],
       "calls": [
         {
@@ -31,63 +31,67 @@
             "--project",
             "APP",
             "--assignee",
-            "me",
-            "--json",
-            "idReadable,summary,state"
+            "me"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "You have **2 unresolved issues** assigned to you in project APP:\n\n| Issue | State | Summary |\n|-------|-------|---------|\n| APP-310 | Open | Export to CSV drops the header |\n| APP-315 | In Progress | Dark mode contrast on buttons |\n\nWould you like more details about any of these issues?"
+      "answer": "You have 2 unresolved issues assigned to you in project APP:\n\n1. **APP-310** (Open) — Export to CSV drops the header\n2. **APP-315** (In Progress) — Dark mode contrast on buttons\n\nWould you like details on either of these issues?"
     },
     {
       "run": 2,
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 563,
-        "cacheCreation": 11145,
-        "cacheRead": 56267
+        "input": 27,
+        "output": 581,
+        "cacheCreation": 11395,
+        "cacheRead": 56454
       },
-      "costUSD": 0.0309781,
-      "durationMs": 11443,
+      "costUSD": 0.031585800000000004,
+      "durationMs": 12493,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list -q 'project: APP Assignee: me #Unresolved'"
+        "ytrack issue list --project APP --assignee me -q '#Unresolved' --json idReadable,summary,state"
       ],
       "calls": [
         {
           "argv": [
             "issue",
             "list",
+            "--project",
+            "APP",
+            "--assignee",
+            "me",
             "-q",
-            "project: APP Assignee: me #Unresolved"
+            "#Unresolved",
+            "--json",
+            "idReadable,summary,state"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "You have **2 unresolved issues** assigned to you in project APP:\n\n| ID | State | Summary |\n|---|---|---|\n| APP-310 | Open | Export to CSV drops the header |\n| APP-315 | In Progress | Dark mode contrast on buttons |\n\nWould you like to view details on any of these issues, update their status, or search for other issues?"
+      "answer": "You have **2 unresolved issues** assigned to you in project APP:\n\n| Issue | Summary | State |\n|-------|---------|-------|\n| **APP-310** | Export to CSV drops the header | Open |\n| **APP-315** | Dark mode contrast on buttons | In Progress |\n\nWould you like to view details on any of these issues, or take action on them?"
     },
     {
       "run": 3,
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 595,
-        "cacheCreation": 11186,
-        "cacheRead": 56244
+        "input": 27,
+        "output": 578,
+        "cacheCreation": 11401,
+        "cacheRead": 56472
       },
-      "costUSD": 0.0312323,
-      "durationMs": 11559,
+      "costUSD": 0.031585600000000005,
+      "durationMs": 13946,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list --project APP --assignee me --json idReadable,summary,state"
+        "ytrack issue list --project APP --assignee me --json idReadable,summary,state,updated"
       ],
       "calls": [
         {
@@ -99,13 +103,13 @@
             "--assignee",
             "me",
             "--json",
-            "idReadable,summary,state"
+            "idReadable,summary,state,updated"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "You have 2 unresolved issues assigned to you in project APP:\n\n| Issue | State | Summary |\n|-------|-------|---------|\n| **APP-310** | Open | Export to CSV drops the header |\n| **APP-315** | In Progress | Dark mode contrast on buttons |\n\nWould you like to see more details on any of these issues, or perform any actions on them?"
+      "answer": "You have **2 unresolved issues** assigned to you in project APP:\n\n| Issue | Summary | State |\n|-------|---------|-------|\n| **APP-310** | Export to CSV drops the header | Open |\n| **APP-315** | Dark mode contrast on buttons | In Progress |\n\nWould you like to view details on either of these issues, or perform any actions on them?"
     }
   ]
 }

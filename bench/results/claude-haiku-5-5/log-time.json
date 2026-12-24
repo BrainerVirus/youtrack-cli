@@ -1,28 +1,61 @@
 {
   "case": "log-time",
   "model": "claude-haiku-5-5",
-  "key": "1-fd654376b92f2d39-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 2,
-  "graded": 2,
+  "key": "1-fd654376b92f2d39-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
       "run": 1,
       "status": "pass",
-      "turns": 5,
+      "turns": 4,
       "tokens": {
-        "input": 8,
-        "output": 710,
-        "cacheCreation": 11543,
-        "cacheRead": 71466
+        "input": 6,
+        "output": 318,
+        "cacheCreation": 11429,
+        "cacheRead": 49900
       },
-      "costUSD": 0.00351056,
-      "durationMs": 10598,
+      "costUSD": 0.0030764000000000004,
+      "durationMs": 5779,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-24 --type 'Code review' --text 'Code review'",
-        "ytrack work-item list APP-123 --author me --since 2026-12-24 --json id,date,duration,text,type"
+        "ytrack work-item add APP-123 --duration 1h30m --text 'Code review'"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "1h30m",
+            "--text",
+            "Code review"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I logged 1h30m on APP-123 for today (2026-12-24) with the text \"Code review\". The work item ID is 115-3.\n\nI didn't set a work item type, so YouTrack's default applies."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 350,
+        "cacheCreation": 11490,
+        "cacheRead": 50001
+      },
+      "costUSD": 0.0031056100000000004,
+      "durationMs": 6810,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-24 --type \"Code review\" --text \"Code review\""
       ],
       "calls": [
         {
@@ -41,37 +74,22 @@
           ],
           "exit": 0,
           "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "work-item",
-            "list",
-            "APP-123",
-            "--author",
-            "me",
-            "--since",
-            "2026-12-24",
-            "--json",
-            "id,date,duration,text,type"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
         }
       ],
-      "answer": "I logged 1h30m on APP-123 for today (2026-12-24) as work item 115-3, with the description \"Code review\".\n\nThe list check confirms the duration, date and text, but the output doesn't show the work item type. I passed `--type 'Code review'` and the command didn't fail, so that name should have matched an existing type, but I didn't confirm it. If you want it under a different type, I can edit the item."
+      "answer": "Logged 1h30m on APP-123 for 2026-12-24 as a \"Code review\" work item, with the text \"Code review\". The work item ID is 115-3."
     },
     {
-      "run": 2,
+      "run": 3,
       "status": "pass",
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 298,
-        "cacheCreation": 11109,
-        "cacheRead": 49575
+        "output": 360,
+        "cacheCreation": 11484,
+        "cacheRead": 49999
       },
-      "costUSD": 0.00299915,
-      "durationMs": 5226,
+      "costUSD": 0.0031943899999999996,
+      "durationMs": 15431,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -94,7 +112,7 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I logged 1h30m on APP-123 for code review, dated 2026-12-24. The work item ID is 115-3."
+      "answer": "I logged 1h30m of code review time on APP-123, dated 2026-12-24, with the text \"Code review\". The work item ID is 115-3: https://acme.youtrack.cloud/issue/APP-123\n\nI didn't set a work type, so YouTrack's default applies."
     }
   ]
 }

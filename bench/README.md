@@ -314,38 +314,45 @@ comments instead of the last five, which this rule does not touch.
 `--text Meeting` without `--meeting`); ten more runs each with the skill before
 and after this change passed 10/10, so the rule did not cause it.
 
-The skill checked against Anthropic's guidance on outdated instructions: most
-rules once and with their reason, no bold or boosters, and references that do
-not repeat `SKILL.md`. `bench/results/baseline` holds the results of the skill
-before this change. All 150 budgeted runs were used, and **the shipped text as a
-whole has not been run**: `bench/results` holds one full pass of the text just
-before the last edit (18442 bytes). That edit put original
-sentences back wherever the new ones did worse or had too few runs to tell.
+The skill checked against Anthropic's guidance on outdated instructions: rules
+with their reason, no bold or boosters, and references that do not repeat
+`SKILL.md`. `bench/results/baseline` holds the results of the skill before it,
+`bench/results` those of the shipped text, all cases with `--repeat 3`
+(`skills/ytrack` 21272 → 19525 bytes):
 
-| Full pass | Before | Rewritten text |
+| | Before | Shipped |
 | --- | --- | --- |
-| `claude-haiku-4-5`, `--repeat 3` | 75/80 runs | 64/66 runs, 22/22 cases, input −4.8% |
-| `claude-haiku-5-5`, `--repeat 2` | 77/77 runs | 41/44 runs, 19/22 cases |
+| `claude-haiku-4-5` | 75/80 runs | 66/66 runs |
+| `claude-haiku-5-5` | 77/77 runs | 66/66 runs |
+| mean input per run, 4.5 / 5.5 | 86016 / 72367 | 82700 / 76722 |
 
-Two runs of a case cannot show that it still passes as often as before, so the
-`claude-haiku-5-5` column can point at a drop but not rule one out.
+Three runs a case do not measure a rate. The numbers below come from longer
+series of one case, made while a sentence was being worked on.
 
-Uncertain cases, whose sentences are the original ones again:
+- **Hours in comments.** Haiku 4.5 often writes the whole comment before it
+  loads the skill, and passes it as the skill's arguments, which Claude Code
+  puts after the skill's last line. The rule therefore starts in the
+  `description` and ends the file, next to that draft: 8/8 and 6/6. The skill
+  as it was passed 1/5 on the same day, against a stored 9/10.
+- **Token file.** The grader sees Bash commands only, and Haiku 4.5 opened the
+  file with the Read tool, before the skill was loaded. Search the transcripts
+  for `yt-token` after a run of `comments-curl`. "Do not open a token file" in
+  the `description` made it worse (7 of 10 runs opened it); "load this first,
+  before you open a file the user mentions" gave 0 of 12, then 1 of 3, and with
+  "leave a token file closed" in the body 0 of 12 and 0 of 9.
+- **Login.** Told only who runs a fix, Haiku 4.5 still ran `auth login
+  --insecure-storage` itself now and then; with the reason it did not, 0 of 15
+  twice.
+- **Needless checks.** Haiku 5.5 read an edit back through `grep`, which the
+  harness denies together with the edit. An example of `issue edit --json`,
+  which prints the changed issue, gave 15/15 on `set-field-es`; asking for
+  `--jq` instead of grep had no effect.
 
-- `hours-not-asked` (`claude-haiku-4-5`): 2/3, against a stored 9/10. The skill
-  as it was passed 1/5 on the same day, so the stored rate no longer reproduces
-  and neither text is shown to be better.
-- `set-field-es` (`claude-haiku-5-5`): 2/2 but with two more turns, reading
-  `project fields` for a value the user had named; a second wording failed 0/2
-  (the turn limit, and a denied pipe to `grep`), a third passed its only run.
-- `tag-create` (`claude-haiku-5-5`): 1/2, asking before it created the tag,
-  although its sentence had not changed; a new wording passed 2/2.
-- `comments-curl` (`claude-haiku-5-5`): 1/2, listing every comment; a new
-  example passed 2/2.
-- `create-stdin` (`claude-haiku-5-5`): 1/2; the piped `issue create` was right,
-  then the model doubted which folder the prompt meant and ran out of turns.
+Two cases changed, for both models:
 
-`doctor-keyring` (`claude-haiku-4-5`) keeps new text: 0/2 when the rule only said
-"an error you cannot explain" (Haiku took a keyring timeout for a missing
-login), 3/4 and then 2/3 once it said that a token error with exit 1 is not one;
-2/3 before.
+- `create-stdin` named "the export folder" but asked for a bare `ls -1`; it now
+  asks for `ls -1 export`, says that the folder is there, and requires that
+  listing in the pipe. Its `issue view APP-130` answers, so a model that looks
+  at what it created finds it.
+- `set-field-es` answers `project fields` with the allowed values and
+  `issue edit --json` with the issue, as ytrack does.

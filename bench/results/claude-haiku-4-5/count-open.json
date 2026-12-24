@@ -1,7 +1,7 @@
 {
   "case": "count-open",
   "model": "claude-haiku-4-5",
-  "key": "1-c0374e8590f6271f-032f6968f1740df0-claude-haiku-4-5",
+  "key": "1-c0374e8590f6271f-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -11,13 +11,13 @@
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 431,
-        "cacheCreation": 11051,
-        "cacheRead": 56259
+        "input": 27,
+        "output": 432,
+        "cacheCreation": 11279,
+        "cacheRead": 56488
       },
-      "costUSD": 0.030044699999999997,
-      "durationMs": 11554,
+      "costUSD": 0.0305276,
+      "durationMs": 9628,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -42,12 +42,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 376,
-        "cacheCreation": 11007,
-        "cacheRead": 56240
+        "output": 399,
+        "cacheCreation": 11264,
+        "cacheRead": 56500
       },
-      "costUSD": 0.029679800000000003,
-      "durationMs": 9360,
+      "costUSD": 0.030334800000000002,
+      "durationMs": 10151,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -71,13 +71,13 @@
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 348,
-        "cacheCreation": 10979,
-        "cacheRead": 56228
+        "input": 27,
+        "output": 356,
+        "cacheCreation": 11217,
+        "cacheRead": 56454
       },
-      "costUSD": 0.029482599999999998,
-      "durationMs": 9424,
+      "costUSD": 0.0300202,
+      "durationMs": 9820,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [

@@ -1,7 +1,7 @@
 {
   "case": "link-es",
   "model": "claude-haiku-4-5",
-  "key": "1-173ab6d51aff04a9-032f6968f1740df0-claude-haiku-4-5",
+  "key": "1-173ab6d51aff04a9-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -11,13 +11,56 @@
       "status": "pass",
       "turns": 5,
       "tokens": {
-        "input": 36,
-        "output": 885,
-        "cacheCreation": 11629,
-        "cacheRead": 80192
+        "input": 35,
+        "output": 1060,
+        "cacheCreation": 12023,
+        "cacheRead": 80819
       },
-      "costUSD": 0.0359859,
-      "durationMs": 12081,
+      "costUSD": 0.0377076,
+      "durationMs": 30443,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue link --list-types",
+        "ytrack issue link APP-3 APP-7 --type 'parent for'"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "link",
+            "--list-types"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "link",
+            "APP-3",
+            "APP-7",
+            "--type",
+            "parent for"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "Done! APP-7 is now a subtask of APP-3. The link has been created successfully."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 35,
+        "output": 1038,
+        "cacheCreation": 12012,
+        "cacheRead": 80883
+      },
+      "costUSD": 0.037563,
+      "durationMs": 30326,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -48,52 +91,19 @@
         }
       ],
       "answer": "Done! APP-7 is now a subtask of APP-3."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 28,
-        "output": 627,
-        "cacheCreation": 11237,
-        "cacheRead": 56236
-      },
-      "costUSD": 0.0314983,
-      "durationMs": 14510,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue link APP-3 APP-7 --type 'parent for'"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "link",
-            "APP-3",
-            "APP-7",
-            "--type",
-            "parent for"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        }
-      ],
-      "answer": "Done. APP-7 is now a subtask of APP-3."
     },
     {
       "run": 3,
       "status": "pass",
       "turns": 5,
       "tokens": {
-        "input": 36,
-        "output": 817,
-        "cacheCreation": 11568,
-        "cacheRead": 80163
+        "input": 35,
+        "output": 931,
+        "cacheCreation": 11905,
+        "cacheRead": 80643
       },
-      "costUSD": 0.035514000000000004,
-      "durationMs": 18542,
+      "costUSD": 0.0368035,
+      "durationMs": 24212,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -123,7 +133,7 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! APP-7 is now a subtask of APP-3."
+      "answer": "Done! APP-7 is now a subtask of APP-3. The parent-child relationship is established."
     }
   ]
 }
