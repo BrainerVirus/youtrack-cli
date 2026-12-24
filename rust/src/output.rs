@@ -64,6 +64,10 @@ pub fn write_json(io: &Io, p: &Parsed, doc: &[u8]) -> Result<()> {
     while rest.peek().is_some() {
         let v = rest.value(0).map_err(Fault::Other)?;
         jq::prettify(&mut out, &v, "  ", true, jq::Escape::Go, 0);
+        if rest.peek().is_some() {
+            // go-gh puts a comma between documents too.
+            out.push_str("\x1b[1;38m,\x1b[m");
+        }
         out.push('\n');
     }
     print(out.as_bytes())

@@ -10,7 +10,9 @@ use std::rc::Rc;
 
 use crate::fault::{Fault, Result, quoted};
 use crate::http::now_ms;
-use crate::jq::{DAYS, MONTHS, Reader, Regex, Time, Value, days, local_zone, plain, to_bytes};
+use crate::jq::{
+    DAYS, MONTHS, Reader, Regex, Time, Value, days, deep, local_zone, plain, to_bytes,
+};
 use crate::output::{Io, column_widths, display_width, print, truncate};
 
 use Value::{Arr, Bool, Float, Int, Null, Obj, Str};
@@ -978,7 +980,14 @@ impl Parser<'_> {
             Kind::Number => match number(&t.text) {
                 Some(n) => Part::Number(t.text, n),
                 None => {
-                    return self.fail(format!("illegal number syntax: {}", quoted(&t.text)));
+                    let digits = t.text.trim_start_matches(['+', '-']);
+                    let long = digits.bytes().all(|b| b.is_ascii_digit() || b == b'_');
+                    let why = if long {
+                        "integer overflow"
+                    } else {
+                        "illegal number syntax"
+                    };
+                    return self.fail(format!("{why}: {}", quoted(&t.text)));
                 }
             },
             Kind::LeftParen => {
@@ -1079,6 +1088,11 @@ fn number(text: &str) -> Option<Number> {
     let int = int.or(float
         .filter(|f| f.fract() == 0.0 && f.abs() < 9.2e18)
         .map(|f| f as i64));
+    // Digits alone must fit in 64 bits, if only without a sign.
+    let digits = lower.bytes().all(|b| b.is_ascii_digit());
+    if int.is_none() && digits && (sign == "-" || lower.parse::<u64>().is_err()) {
+        return None;
+    }
     (int.is_some() || float.is_some()).then_some(Number { int, float })
 }
 
@@ -1540,8 +1554,8 @@ impl Run<'_> {
                 let Some(list) = templates.get(name) else {
                     return self.fail(format!("template {} not defined", quoted(name)));
                 };
-                if self.depth == 1000 {
-                    return self.fail("exceeded maximum template depth (1000)");
+                if self.depth == 100_000 {
+                    return self.fail("exceeded maximum template depth (100000)");
                 }
                 let dot = match p {
                     Some(p) => self.pipeline(dot, p)?,
@@ -1975,7 +1989,9 @@ impl Run<'_> {
                     let cell = scalar(&v).map_err(|e| format!("failed to write table row: {e}"))?;
                     row.push(cell);
                 }
-                self.rows.push(row);
+                if !row.is_empty() {
+                    self.rows.push(row);
+                }
                 text(String::new())
             }
             "tablerender" => {
@@ -2053,10 +2069,8 @@ impl Run<'_> {
                     line += &" ".repeat(fill);
                 }
             }
-            if !row.is_empty() {
-                self.out.extend(to_bytes(&line));
-                self.out.push(b'\n');
-            }
+            self.out.extend(to_bytes(&line));
+            self.out.push(b'\n');
         }
         Ok(())
     }
@@ -2212,14 +2226,14 @@ fn relation(name: &str, a: &[Seen]) -> Outcome<bool> {
             (Nothing, _) | (_, Nothing) => Ok(false),
             (a, b) if a.type_name() != b.type_name() => Err(format!(
                 "non-comparable types {}: {}, {}: {}",
-                shown(&a.any()),
+                verbatim(&a.any(), 's', "", None),
                 a.type_name(),
                 b.type_name(),
                 shown(&b.any())
             )),
             (_, b) => Err(format!(
                 "non-comparable type {}: {}",
-                shown(&b.any()),
+                verbatim(&b.any(), 's', "", None),
                 b.type_name()
             )),
         }
@@ -2322,10 +2336,23 @@ fn time_ago(ago: i64) -> String {
     format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
 }
 
+/// Go's time package quotes text its own way: only ASCII stays as it is.
+fn time_quoted(s: &str) -> String {
+    let mut out = String::from("\"");
+    for b in s.bytes() {
+        match b {
+            b'"' | b'\\' => out.extend(['\\', b as char]),
+            b' '..=b'\x7f' => out.push(b as char),
+            b => out += &format!("\\x{b:02x}"),
+        }
+    }
+    out + "\""
+}
+
 /// Go's time.Parse with RFC 3339.
 fn parse_time(text: &str) -> Outcome<Time> {
     let layout = "2006-01-02T15:04:05Z07:00";
-    let head = format!("parsing time {}", quoted(text));
+    let head = format!("parsing time {}", time_quoted(text));
     let mut rest = text;
     let mut fields = [0i64; 6];
     let steps = [
@@ -2339,9 +2366,9 @@ fn parse_time(text: &str) -> Outcome<Time> {
     let unlike = |rest: &str, part: &str| {
         Err(format!(
             "{head} as {}: cannot parse {} as {}",
-            quoted(layout),
-            quoted(rest),
-            quoted(part)
+            time_quoted(layout),
+            time_quoted(rest),
+            time_quoted(part)
         ))
     };
     let mut nanos = 0;
@@ -2393,7 +2420,7 @@ fn parse_time(text: &str) -> Outcome<Time> {
         rest = &rest[6..];
     }
     if !rest.is_empty() {
-        return Err(format!("{head}: extra text: {}", quoted(rest)));
+        return Err(format!("{head}: extra text: {}", time_quoted(rest)));
     }
     if days(year, month + 1, 1) - days(year, month, 1) < day {
         return Err(format!("{head}: day out of range"));
@@ -2528,6 +2555,11 @@ fn format_time(t: &Time, layout: &str) -> String {
 }
 
 pub fn render(doc: &[u8], template: &str, io: &Io) -> Result<()> {
+    // Templates may call themselves up to 100,000 deep.
+    deep(|_| run(doc, template, io))
+}
+
+fn run(doc: &[u8], template: &str, io: &Io) -> Result<()> {
     let parser = Parser {
         lexer: Lexer {
             src: template,

@@ -11,6 +11,15 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::client::verify_server_name;
+use rustls::crypto::{CryptoProvider, aws_lc_rs};
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::server::ParsedCertificate;
+use rustls::{
+    CertificateError, ClientConfig, ClientConnection, DigitallySignedStruct, StreamOwned,
+};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use ureq::config::Config;
@@ -50,7 +59,10 @@ pub struct Response {
     pub status: String,
     /// Sorted by name; a repeated header has its values joined with ", ".
     pub headers: Headers,
-    body: std::result::Result<Vec<u8>, ureq::Error>,
+    /// What arrived of the body.
+    pub received: Vec<u8>,
+    /// How reading the rest failed.
+    cut: Option<ureq::Error>,
 }
 
 #[derive(Deserialize, Default)]
@@ -87,13 +99,16 @@ impl Response {
             .map_or("", |(_, v)| v)
     }
 
-    /// The body, or how reading it failed.
+    /// The whole body, or how reading it failed.
     pub fn body(&self) -> std::result::Result<&[u8], String> {
-        self.body.as_deref().map_err(|e| match e {
-            ureq::Error::Timeout(_) => "context deadline exceeded (Client.Timeout or context cancellation while reading body)".into(),
-            ureq::Error::Io(e) if e.kind() == ErrorKind::UnexpectedEof => "unexpected EOF".into(),
-            e => e.to_string(),
-        })
+        match &self.cut {
+            None => Ok(&self.received),
+            Some(ureq::Error::Timeout(_)) => Err("context deadline exceeded (Client.Timeout or context cancellation while reading body)".into()),
+            Some(ureq::Error::Io(e)) if e.kind() == ErrorKind::UnexpectedEof => {
+                Err("unexpected EOF".into())
+            }
+            Some(e) => Err(e.to_string()),
+        }
     }
 
     fn ok(&self) -> bool {
@@ -101,8 +116,12 @@ impl Response {
     }
 }
 
-/// Go's canonical form of a header name: Content-Type, X-Request-Id.
+/// Go's canonical form of a header name: Content-Type, X-Request-Id. A name that is not valid stays
+/// as it is.
 pub fn canonical(name: &str) -> String {
+    if !name.chars().all(token_char) {
+        return name.into();
+    }
     let mut upper = true;
     name.chars()
         .map(|c| {
@@ -293,13 +312,12 @@ impl Client {
             .tls_config(
                 TlsConfig::builder()
                     .root_certs(RootCerts::PlatformVerifier)
+                    .unversioned_rustls_crypto_provider(tls_provider())
                     .build(),
             )
             .build();
         let wire = Arc::new(Mutex::new(Wire::default()));
-        let connector = Dial
-            .chain(RustlsConnector::default())
-            .chain(Tap(wire.clone()));
+        let connector = Dial.chain(Tls::default()).chain(Tap(wire.clone()));
         Client {
             agent: Agent::with_parts(config, connector, NoResolver),
             wire,
@@ -438,23 +456,23 @@ impl Client {
             })
             .filter(|(n, _)| n != "Transfer-Encoding" && n != "Trailer")
             .collect();
-        let mut body = if method == "HEAD" {
-            Ok(vec![])
-        } else {
-            resp.body_mut().with_config().limit(u64::MAX).read_to_vec()
-        };
+        let mut received = vec![];
+        let mut cut = None;
+        if method != "HEAD" {
+            let body = resp.body_mut().with_config().limit(u64::MAX);
+            cut = body.reader().read_to_end(&mut received).err();
+        }
         let packed = headers
             .iter()
             .any(|(n, v)| n == "Content-Encoding" && v.eq_ignore_ascii_case("gzip"));
         if gzip && packed {
             headers.retain(|(n, _)| n != "Content-Encoding" && n != "Content-Length");
-            body = body.and_then(|packed| {
-                let mut plain = vec![];
-                if !packed.is_empty() {
-                    flate2::read::MultiGzDecoder::new(&packed[..]).read_to_end(&mut plain)?;
-                }
-                Ok(plain)
-            });
+            let packed = std::mem::take(&mut received);
+            if !packed.is_empty() {
+                let mut plain = flate2::read::MultiGzDecoder::new(&packed[..]);
+                let broken = plain.read_to_end(&mut received).err();
+                cut = cut.or(broken);
+            }
         }
         Ok(Response {
             proto: proto.into(),
@@ -464,7 +482,8 @@ impl Client {
                 s => s.into(),
             },
             headers: join_headers(headers),
-            body,
+            received,
+            cut: cut.map(ureq::Error::from),
         })
     }
 
@@ -655,8 +674,7 @@ impl Client {
         if r.ok() {
             return Ok(());
         }
-        let e: ErrorBody =
-            serde_json::from_slice(r.body.as_deref().unwrap_or_default()).unwrap_or_default();
+        let e: ErrorBody = serde_json::from_slice(&r.received).unwrap_or_default();
         let (code, desc) = (
             e.error.unwrap_or_default(),
             e.error_description.unwrap_or_default(),
@@ -694,8 +712,8 @@ impl Client {
         self.check(&r)?;
         if let Err(why) = r.body() {
             let short = path.split('?').next().unwrap_or_default();
-            let why = match r.body {
-                Err(ureq::Error::Timeout(_)) => self
+            let why = match r.cut {
+                Some(ureq::Error::Timeout(_)) => self
                     .timed_out(method, &format!("{}{short}", self.base))
                     .message()
                     .to_string(),
@@ -703,7 +721,7 @@ impl Client {
             };
             return Err(Fault::Other(format!("decoding {short} response: {why}")));
         }
-        Ok(r.body.unwrap_or_default())
+        Ok(r.received)
     }
 
     pub fn json<T: DeserializeOwned>(
@@ -818,31 +836,69 @@ impl From<ureq::Error> for NetError {
                 }
                 ErrorKind::BrokenPipe => error("write tcp: write: broken pipe".into(), true),
                 // rustls reports a refused certificate this way.
-                ErrorKind::InvalidData => error(tls_message(&e.to_string()), false),
+                ErrorKind::InvalidData => {
+                    let own = e.get_ref().and_then(|e| e.downcast_ref());
+                    error(own.map_or(e.to_string(), tls_message), false)
+                }
                 _ => error(e.to_string(), true),
             },
-            ureq::Error::Rustls(e) => error(tls_message(&e.to_string()), false),
+            ureq::Error::Rustls(e) => error(tls_message(&e), false),
             e => error(e.to_string(), false),
         }
     }
 }
 
-/// Go's words for the certificate errors people search for.
-fn tls_message(e: &str) -> String {
-    let Some(why) = e.strip_prefix("invalid peer certificate: ") else {
+/// Go's words for a failed handshake.
+fn tls_message(e: &rustls::Error) -> String {
+    let rustls::Error::InvalidCertificate(why) = e else {
         return format!("tls: {e}");
     };
-    let why = match why {
-        "UnknownIssuer" => "x509: certificate signed by unknown authority",
-        w if w.starts_with("certificate expired") => {
-            "x509: certificate has expired or is not yet valid"
-        }
-        w if w.contains("CaUsedAsEndEntity") => {
-            "x509: the server's own certificate is a CA certificate, which this build does not accept"
-        }
-        w => w,
+    let period = |time: &UnixTime, side: &str, limit: &UnixTime| {
+        let at = |t: &UnixTime| rfc3339(t.as_secs() as i64 * 1000);
+        format!(
+            "certificate has expired or is not yet valid: current time {} is {side} {}",
+            at(time),
+            at(limit)
+        )
     };
-    format!("tls: failed to verify certificate: {why}")
+    let why = match why {
+        // The second: an authority of that name is trusted, but it did not sign this.
+        CertificateError::UnknownIssuer | CertificateError::BadSignature => {
+            "certificate signed by unknown authority".into()
+        }
+        CertificateError::InvalidPurpose | CertificateError::InvalidPurposeContext { .. } => {
+            "certificate specifies an incompatible key usage".into()
+        }
+        CertificateError::ExpiredContext { time, not_after } => period(time, "after", not_after),
+        CertificateError::NotValidYetContext { time, not_before } => {
+            period(time, "before", not_before)
+        }
+        CertificateError::NotValidForNameContext {
+            expected,
+            presented,
+        } => {
+            let host = expected.to_str();
+            let ip = matches!(expected, ServerName::IpAddress(_));
+            // Written as DnsName("example.com") and IpAddress(10.0.0.1).
+            let kind = if ip { "IpAddress(" } else { "DnsName(" };
+            let names: Vec<&str> = presented
+                .iter()
+                .filter_map(|n| n.strip_prefix(kind)?.strip_suffix(')'))
+                .map(|n| n.trim_matches('"'))
+                .collect();
+            match (names.is_empty(), ip) {
+                (true, true) => format!(
+                    "cannot validate certificate for {host} because it doesn't contain any IP SANs"
+                ),
+                (true, false) => {
+                    format!("certificate is not valid for any names, but wanted to match {host}")
+                }
+                _ => format!("certificate is valid for {}, not {host}", names.join(", ")),
+            }
+        }
+        other => other.to_string(),
+    };
+    format!("tls: failed to verify certificate: x509: {why}")
 }
 
 /// A connection that could not be made.
@@ -874,6 +930,20 @@ impl DialError {
         }
         .into_ureq()
     }
+}
+
+/// The cryptography for TLS. X25519 comes before the NIST curves: rustls sends key shares for the
+/// first post-quantum and the first classical group, and X25519's is part of the hybrid one, so it
+/// costs nothing. With P-384 second, as in rustls's own order, every connection would compute one.
+fn tls_provider() -> Arc<CryptoProvider> {
+    let mut provider = aws_lc_rs::default_provider();
+    provider.kx_groups = vec![
+        aws_lc_rs::kx_group::X25519MLKEM768,
+        aws_lc_rs::kx_group::X25519,
+        aws_lc_rs::kx_group::SECP256R1,
+        aws_lc_rs::kx_group::SECP384R1,
+    ];
+    Arc::new(provider)
 }
 
 /// Dial resolves names itself, since a proxy resolves them instead when there is one.
@@ -1272,6 +1342,285 @@ impl Connector<()> for Dial {
     }
 }
 
+/// TLS with the system's trusted certificates.
+///
+/// Go accepts a server certificate that is a CA itself when the system trusts that very
+/// certificate, which is common on self-hosted servers. rustls's checks refuse any CA used that way,
+/// so on the systems where ytrack uses them the connection is made again with OwnCertificate.
+#[derive(Debug, Default)]
+struct Tls(RustlsConnector);
+
+impl Connector<Box<dyn Transport>> for Tls {
+    type Out = Box<dyn Transport>;
+
+    fn connect(
+        &self,
+        details: &ConnectionDetails,
+        chained: Option<Box<dyn Transport>>,
+    ) -> std::result::Result<Option<Self::Out>, ureq::Error> {
+        let again = cfg!(all(unix, not(target_vendor = "apple")));
+        match self.0.connect(details, chained) {
+            Ok(done) => Ok(done.map(|t| Box::new(t) as Self::Out)),
+            Err(e) if again && e.to_string().contains("CaUsedAsEndEntity") => {
+                let link = Dial.connect(details, None)?;
+                link.map(|l| own_certificate(details, l)).transpose()
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// Accepts only a certificate that is itself in the system's trust store, is valid now and for the
+/// server's name, and may identify a server.
+#[derive(Debug)]
+struct OwnCertificate {
+    trusted: Vec<CertificateDer<'static>>,
+    provider: Arc<CryptoProvider>,
+}
+
+impl ServerCertVerifier for OwnCertificate {
+    fn verify_server_cert(
+        &self,
+        own: &CertificateDer,
+        _: &[CertificateDer],
+        name: &ServerName,
+        _: &[u8],
+        now: UnixTime,
+    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
+        if !self.trusted.iter().any(|t| t == own) {
+            return Err(CertificateError::UnknownIssuer.into());
+        }
+        let (from, to, for_servers) = certificate_use(own).ok_or(CertificateError::BadEncoding)?;
+        if now < from {
+            return Err(CertificateError::NotValidYetContext {
+                time: now,
+                not_before: from,
+            }
+            .into());
+        }
+        if now > to {
+            return Err(CertificateError::ExpiredContext {
+                time: now,
+                not_after: to,
+            }
+            .into());
+        }
+        if !for_servers {
+            return Err(CertificateError::InvalidPurpose.into());
+        }
+        verify_server_name(&ParsedCertificate::try_from(own)?, name)?;
+        Ok(ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer,
+        signed: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        let known = &self.provider.signature_verification_algorithms;
+        rustls::crypto::verify_tls12_signature(message, cert, signed, known)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer,
+        signed: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        let known = &self.provider.signature_verification_algorithms;
+        rustls::crypto::verify_tls13_signature(message, cert, signed, known)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
+    }
+}
+
+/// The first DER element of `b`: its tag, its content and what follows it.
+fn der(b: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+    let (tag, first) = (*b.first()?, usize::from(*b.get(1)?));
+    let (start, len) = if first < 0x80 {
+        (2, first)
+    } else {
+        let size = first & 0x7F;
+        let bytes = b.get(2..2 + size).filter(|_| (1..=4).contains(&size))?;
+        (
+            2 + size,
+            bytes.iter().fold(0, |n, b| n << 8 | usize::from(*b)),
+        )
+    };
+    let end = start.checked_add(len)?;
+    Some((tag, b.get(start..end)?, &b[end..]))
+}
+
+/// A certificate's first and last valid time, and whether its extended key usage, if it has one,
+/// includes TLS servers.
+fn certificate_use(cert: &[u8]) -> Option<(UnixTime, UnixTime, bool)> {
+    let (_, whole, _) = der(cert)?;
+    let (_, mut rest, _) = der(whole)?;
+    // An optional version; then the serial number, the algorithm and the issuer.
+    if rest.first() == Some(&0xA0) {
+        rest = der(rest)?.2;
+    }
+    for _ in 0..3 {
+        rest = der(rest)?.2;
+    }
+    let (_, validity, mut rest) = der(rest)?;
+    let time = |b: &[u8]| -> Option<UnixTime> {
+        let (tag, text, _) = der(b)?;
+        let text = std::str::from_utf8(text).ok()?.strip_suffix('Z')?;
+        let text = match (tag, text.len()) {
+            (0x17, 12) if text < "50" => format!("20{text}"),
+            (0x17, 12) => format!("19{text}"),
+            (0x18, 14) => text.to_string(),
+            _ => return None,
+        };
+        let n = |at: std::ops::Range<usize>| text.get(at)?.parse::<i64>().ok();
+        let days = crate::jq::days(n(0..4)?, n(4..6)?, n(6..8)?);
+        let secs = days * 86_400 + n(8..10)? * 3600 + n(10..12)? * 60 + n(12..14)?;
+        let secs = u64::try_from(secs).unwrap_or(0);
+        Some(UnixTime::since_unix_epoch(Duration::from_secs(secs)))
+    };
+    let (from, to) = (time(validity)?, time(der(validity)?.2)?);
+    let mut for_servers = true;
+    while let Some((tag, content, next)) = der(rest) {
+        rest = next;
+        if tag != 0xA3 {
+            continue;
+        }
+        let mut extensions = der(content)?.1;
+        while let Some((_, extension, next)) = der(extensions) {
+            extensions = next;
+            let (_, id, value) = der(extension)?;
+            if id != [0x55, 0x1D, 0x25] {
+                continue;
+            }
+            // Past the optional "critical", an octet string that holds a list of purposes.
+            let (tag, mut value, after) = der(value)?;
+            if tag == 0x01 {
+                value = der(after)?.1;
+            }
+            let mut purposes = der(value)?.1;
+            for_servers = false;
+            while let Some((_, purpose, next)) = der(purposes) {
+                purposes = next;
+                let server = [0x2B, 6, 1, 5, 5, 7, 3, 1];
+                for_servers |= purpose == server || purpose == [0x55, 0x1D, 0x25, 0];
+            }
+        }
+    }
+    Some((from, to, for_servers))
+}
+
+/// The certificates the system trusts, from the places Go looks in.
+fn trusted_certificates() -> Vec<CertificateDer<'static>> {
+    const FILES: [&str; 6] = [
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+        "/etc/pki/tls/cacert.pem",
+        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+        "/etc/ssl/cert.pem",
+    ];
+    let (file, dirs) = (env("SSL_CERT_FILE"), env("SSL_CERT_DIR"));
+    let known = FILES.iter().find(|f| std::path::Path::new(f).exists());
+    let file = match file.as_str() {
+        "" => known.map(std::path::PathBuf::from),
+        own => Some(own.into()),
+    };
+    let dirs = if dirs.is_empty() {
+        "/etc/ssl/certs:/etc/pki/tls/certs"
+    } else {
+        &dirs
+    };
+    let in_dirs = dirs
+        .split(':')
+        .filter_map(|d| std::fs::read_dir(d).ok())
+        .flatten()
+        .filter_map(|e| Some(e.ok()?.path()));
+    file.into_iter()
+        .chain(in_dirs)
+        .filter_map(|f| CertificateDer::pem_file_iter(f).ok())
+        .flatten()
+        .filter_map(std::result::Result::ok)
+        .collect()
+}
+
+/// A TLS connection to a server whose certificate must pass OwnCertificate.
+fn own_certificate(
+    details: &ConnectionDetails,
+    link: Box<dyn Transport>,
+) -> std::result::Result<Box<dyn Transport>, ureq::Error> {
+    let provider = tls_provider();
+    let verifier = OwnCertificate {
+        trusted: trusted_certificates(),
+        provider: provider.clone(),
+    };
+    let config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_no_client_auth();
+    let host = details.uri.host().unwrap_or_default();
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let name = ServerName::try_from(host.to_string())
+        .map_err(|_| DialError::fixed(format!("invalid host name {host}")))?;
+    let mut tls = ClientConnection::new(Arc::new(config), name)?;
+    let mut link = TransportAdapter::new(link, details.current_time.clone());
+    link.set_timeout(details.timeout);
+    tls.complete_io(&mut link)?;
+    let config = details.config;
+    Ok(Box::new(Secured {
+        stream: StreamOwned::new(tls, link),
+        buffers: LazyBuffers::new(config.input_buffer_size(), config.output_buffer_size()),
+    }))
+}
+
+struct Secured {
+    stream: StreamOwned<ClientConnection, TransportAdapter>,
+    buffers: LazyBuffers,
+}
+
+impl Debug for Secured {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("Secured")
+    }
+}
+
+impl Transport for Secured {
+    fn buffers(&mut self) -> &mut dyn Buffers {
+        &mut self.buffers
+    }
+
+    fn transmit_output(
+        &mut self,
+        amount: usize,
+        t: NextTimeout,
+    ) -> std::result::Result<(), ureq::Error> {
+        self.stream.get_mut().set_timeout(t);
+        self.stream.write_all(&self.buffers.output()[..amount])?;
+        Ok(())
+    }
+
+    fn await_input(&mut self, t: NextTimeout) -> std::result::Result<bool, ureq::Error> {
+        self.stream.get_mut().set_timeout(t);
+        let n = self.stream.read(self.buffers.input_append_buf())?;
+        self.buffers.input_appended(n);
+        Ok(n > 0)
+    }
+
+    fn is_open(&mut self) -> bool {
+        self.stream.get_mut().get_mut().is_open()
+    }
+
+    fn is_tls(&self) -> bool {
+        true
+    }
+}
+
 /// Asks an HTTP proxy for a connection to `target`.
 fn tunnel(
     link: Box<dyn Transport>,
@@ -1660,4 +2009,100 @@ pub fn escape(s: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The 16-bit numbers in a list extension of a ClientHello; `skip` finds the next entry.
+    fn hello_groups(extension: u16) -> Vec<u16> {
+        let config = ClientConfig::builder_with_provider(tls_provider())
+            .with_safe_default_protocol_versions()
+            .expect("known versions")
+            .with_root_certificates(rustls::RootCertStore::empty())
+            .with_no_client_auth();
+        let name = ServerName::try_from("example.com").expect("a name");
+        let mut c = ClientConnection::new(Arc::new(config), name).expect("a client");
+        let mut records = vec![];
+        c.write_tls(&mut records).expect("a hello");
+        let mut b = vec![];
+        let mut rest = &records[..];
+        while rest.len() > 5 {
+            let len = usize::from(u16::from_be_bytes([rest[3], rest[4]]));
+            b.extend(&rest[5..5 + len]);
+            rest = &rest[5 + len..];
+        }
+        let two = |at: usize| u16::from_be_bytes([b[at], b[at + 1]]);
+        // Header, version, random; then the session, the ciphers and the compression methods.
+        let mut at = 4 + 2 + 32;
+        at += 1 + usize::from(b[at]);
+        at += 2 + usize::from(two(at));
+        at += 1 + usize::from(b[at]) + 2;
+        while two(at) != extension {
+            at += 4 + usize::from(two(at + 2));
+        }
+        let end = at + 4 + usize::from(two(at + 2));
+        at += 6;
+        let mut groups = vec![];
+        while at < end {
+            groups.push(two(at));
+            // A key share carries its key.
+            at += if extension == 51 {
+                4 + usize::from(two(at + 2))
+            } else {
+                2
+            };
+        }
+        groups
+    }
+
+    #[test]
+    fn given_a_tls_client_it_computes_no_extra_key_share() {
+        let (hybrid, x25519, p256, p384) = (0x11EC, 0x1D, 0x17, 0x18);
+        assert_eq!(hello_groups(51), [hybrid, x25519]);
+        assert_eq!(hello_groups(10), [hybrid, x25519, p256, p384]);
+    }
+
+    #[test]
+    fn given_no_proxy_entries_it_matches_hosts_as_go() {
+        let direct = |list: &str, host: &str| skips_proxy(list, host, 443);
+        assert!(direct("", "localhost") && direct("", "127.0.0.2") && direct("", "::1"));
+        assert!(direct("acme.com", "acme.com") && direct("acme.com", "a.acme.com"));
+        assert!(!direct("acme.com", "notacme.com") && !direct(".acme.com", "acme.com"));
+        assert!(direct("*.acme.com", "a.acme.com") && direct("x, *", "any"));
+        assert!(direct("acme.com:443", "acme.com") && !direct("acme.com:80", "acme.com"));
+        assert!(direct("10.0.0.0/8", "10.2.3.4") && !direct("10.0.0.0/8", "11.2.3.4"));
+        assert!(direct("fd00::/8", "fd12::1") && !direct("10.0.0.0/8", "acme.com"));
+    }
+
+    #[test]
+    fn given_a_retry_after_it_reads_seconds_and_dates() {
+        assert_eq!(retry_after(" 7 "), Some(Duration::from_secs(7)));
+        assert_eq!(
+            retry_after("Sun, 06 Nov 1994 08:49:37 GMT"),
+            Some(Duration::ZERO)
+        );
+        let far = retry_after("Fri, 01 Jan 2100 00:00:00 GMT").expect("a date");
+        assert!(far > Duration::from_secs(86_400 * 365));
+        assert_eq!(
+            [retry_after(""), retry_after("-1"), retry_after("soon")],
+            [None; 3]
+        );
+    }
+
+    #[test]
+    fn given_locations_it_resolves_them_as_go() {
+        let at = |l: &str| {
+            Url::parse("http://h/a/b?q")
+                .and_then(|u| u.join(l))
+                .map(|u| u.to_string())
+        };
+        assert_eq!(at("c"), Ok("http://h/a/c".into()));
+        assert_eq!(at("../c?x"), Ok("http://h/c?x".into()));
+        assert_eq!(at("/c d"), Ok("http://h/c%20d".into()));
+        assert_eq!(at("?z"), Ok("http://h/a/b?z".into()));
+        assert_eq!(at("//g/x"), Ok("http://g/x".into()));
+        assert_eq!(at("https://g"), Ok("https://g".into()));
+    }
 }

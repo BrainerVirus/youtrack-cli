@@ -582,7 +582,7 @@ pub fn math1(name: &str, x: f64) -> Option<f64> {
         "significand" => frexp(x).0 * 2.0,
         "fabs" => x.abs(),
         "sqrt" => x.sqrt(),
-        "cbrt" => libm::cbrt(x),
+        "cbrt" => cbrt(x),
         "exp" => x.exp(),
         "exp10" => 10f64.powf(x),
         "exp2" => x.exp2(),
@@ -642,6 +642,28 @@ pub fn math2(name: &str, x: f64, y: f64) -> Option<f64> {
         "pow" => x.powf(y),
         _ => return None,
     })
+}
+
+/// Go's cube root (FreeBSD's s_cbrt.c), which can differ from others in the last digit.
+fn cbrt(x: f64) -> f64 {
+    if x == 0.0 || !x.is_finite() {
+        return x;
+    }
+    let size = x.abs();
+    let mut t = f64::from_bits(size.to_bits() / 3 + (715_094_163 << 32));
+    if size < f64::MIN_POSITIVE {
+        t = (1u64 << 54) as f64 * size;
+        t = f64::from_bits(t.to_bits() / 3 + (696_219_795 << 32));
+    }
+    // 23 bits by a rational approximation, then one step of Newton's method.
+    let r = t * t / size;
+    let s = 5.428_571_428_571_428e-1 + r * t;
+    t *= 3.571_428_571_428_571_5e-1
+        + 1.607_142_857_142_857_2 / (s + 1.414_285_714_285_714_4 + -7.053_061_224_489_796e-1 / s);
+    t = f64::from_bits((t.to_bits() & (0xF_FFFF_FFFC << 28)) + (1 << 30));
+    let r = size / (t * t);
+    t += t * ((r - t) / (t + t + r));
+    t.copysign(x)
 }
 
 /// Orders so large that the result is 0 are answered at once, as in gojq, not by a long recurrence.

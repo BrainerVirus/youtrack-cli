@@ -59,7 +59,20 @@ impl<'a> Reader<'a> {
             b'\'' => r"'\''".into(),
             b'"' => "'\"'".into(),
             c if c < 0x80 => format!("'{}'", quoted(&(c as char).to_string()).trim_matches('"')),
-            c => format!("'{}'", c as char),
+            c => {
+                // The whole character, unless it is not valid UTF-8.
+                let from = &self.text[self.at.min(self.text.len())..];
+                let start = (0..4).find_map(|back| {
+                    let from = &self.text[self.at.checked_sub(back)?..];
+                    (from.first() == Some(&c)).then_some(from)
+                });
+                let part = start.unwrap_or(from);
+                let first = part.utf8_chunks().next().map_or("", |k| k.valid());
+                match first.chars().next() {
+                    Some(c) => format!("'{c}'"),
+                    None => format!("'\\x{c:02x}'"),
+                }
+            }
         };
         Err(format!("invalid character {shown} {context}"))
     }
@@ -182,13 +195,24 @@ impl<'a> Reader<'a> {
         Ok(Json::Num(text.into_owned()))
     }
 
-    pub fn hex4(&mut self) -> std::result::Result<u32, String> {
+    fn bad_escape<T>(&self, start: usize) -> std::result::Result<T, String> {
+        let len = if self.text.get(start + 1) == Some(&b'u') {
+            6
+        } else {
+            2
+        };
+        let shown = &self.text[start..self.text.len().min(start + len)];
+        let shown = String::from_utf8_lossy(shown);
+        Err(format!("invalid escape sequence `{shown}` in string"))
+    }
+
+    fn hex4(&mut self) -> std::result::Result<u32, String> {
+        let start = self.at - 2;
         let mut n = 0;
         for _ in 0..4 {
-            let c = self.next()?;
-            match (c as char).to_digit(16) {
+            match (self.next()? as char).to_digit(16) {
                 Some(d) => n = n * 16 + d,
-                None => return self.bad(c, r"in \u hexadecimal character escape"),
+                None => return self.bad_escape(start),
             }
         }
         Ok(n)
@@ -227,9 +251,9 @@ impl<'a> Reader<'a> {
                         }
                         push(&mut out, high);
                     }
-                    c => return self.bad(c, "in string escape code"),
+                    _ => return self.bad_escape(self.at - 2),
                 },
-                c if c < 0x20 => return self.bad(c, "in string literal"),
+                c if c < 0x20 => return self.bad(c, "in string"),
                 c => out.push(c),
             }
         }
@@ -239,10 +263,16 @@ impl<'a> Reader<'a> {
 impl Json {
     /// As Go's json.Unmarshal gives it: every number a float.
     pub fn decode(self) -> std::result::Result<Val, String> {
+        // Go 1.27 names the place of a number that is the whole document this way.
+        let place = if let Json::Num(_) = self {
+            ".0"
+        } else {
+            "Go value"
+        };
         self.build(&|n| match n.parse::<f64>() {
             Ok(f) if f.is_finite() => Ok(Float(f)),
             _ => Err(format!(
-                "json: cannot unmarshal number {n} into Go value of type float64"
+                "json: cannot unmarshal number {n} into {place} of type float64"
             )),
         })
     }

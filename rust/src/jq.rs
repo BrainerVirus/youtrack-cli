@@ -39,7 +39,7 @@ pub fn filter(doc: &[u8], query: &str, io: &Io) -> Result<()> {
 
 /// Runs `work` with a stack that a long recursion does not fill; its pages are only used when they
 /// are reached. `work` gets the lowest address it may use.
-fn deep<T: Send>(work: impl Fn(usize) -> Result<T> + Sync) -> Result<T> {
+pub fn deep<T: Send>(work: impl Fn(usize) -> Result<T> + Sync) -> Result<T> {
     let run = |size: usize| {
         std::thread::scope(|s| {
             let thread = std::thread::Builder::new().stack_size(size);

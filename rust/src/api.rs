@@ -216,7 +216,8 @@ fn add_field(params: &mut Params, field: &str, magic: bool) -> std::result::Resu
         at.insert(key.into(), value.unwrap_or(Param::Null));
         return Ok(());
     }
-    let Some(value) = value else {
+    // A typed null empties the list, as in gh.
+    let Some(value) = value.filter(|v| !matches!(v, Param::Null)) else {
         at.insert(key.into(), Param::List(vec![]));
         return Ok(());
     };
@@ -455,7 +456,7 @@ impl Call<'_> {
                 )));
             }
             let r = self.send(&format!("{base}$skip={skip}&$top={top}"))?;
-            let bytes = r.body().unwrap_or_default();
+            let bytes = &r.received[..];
             let mut page = Reader::new(bytes);
             let start = page.peek().map_or(0, |_| page.offset());
             let count = match page.value(0) {
@@ -587,9 +588,8 @@ pub fn run(app: &App, p: &Parsed) -> Result<()> {
     if r.code == 204 || call.method == "HEAD" {
         return Ok(());
     }
-    let body = r.body().map_err(Fault::Other)?;
     if silent {
-        return Ok(());
+        return r.body().map(|_| ()).map_err(Fault::Other);
     }
     let kind = r.header("Content-Type");
     let json = ["/json", "+json"].iter().any(|t| {
@@ -597,8 +597,14 @@ pub fn run(app: &App, p: &Parsed) -> Result<()> {
             .any(|(i, _)| matches!(kind[i + t.len()..].chars().next(), None | Some(';')))
     });
     if json || !p.text("jq").is_empty() || !p.text("template").is_empty() {
+        let body = r.body().map_err(Fault::Other)?;
         hint_fields(&query, body);
         return write_json(&app.io, p, body);
     }
-    print_text(&app.io, body)
+    // Text goes out as it arrives, so what came before an error is printed.
+    if let Err(why) = r.body() {
+        print(&r.received)?;
+        return Err(Fault::Other(why));
+    }
+    print_text(&app.io, &r.received)
 }
