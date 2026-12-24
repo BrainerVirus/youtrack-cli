@@ -53,11 +53,12 @@ was decided, why, and how YouTrack behaves where its documentation is silent.
    client first (in YouTrack from 2026.2, in Hub before that). A permanent token
    needs nobody else.
 
-7. **Credentials and precedence.** The OS keyring holds one entry per host. Login fails when
-   no keyring is available unless `--insecure-storage` is passed (file written
-   `0600`): a token never ends up in plain text without the user asking for it.
+7. **Credentials and precedence.** The OS keyring holds one entry per host.
+   Login fails when no keyring is available unless `--insecure-storage` is
+   passed (file written `0600`): a token never ends up in plain text without the user asking for it.
    Tokens never appear in argv, and `--debug` redacts `Authorization`.
-   `auth status` masks the token; `auth token` prints it on request.
+   `auth status` masks the token; `auth token` prints it on request. The full
+   rules are in [auth.md](auth.md#which-host-a-command-uses).
    - **The host follows the folder.** People work on several instances at once,
      so a host can be tied to folders (`ytrack auth paths`). What the user names
      (`--host`, an issue URL, `YTRACK_HOST`) comes before the folder, and the
@@ -70,8 +71,6 @@ was decided, why, and how YouTrack behaves where its documentation is silent.
      it never reaches a host that does not own the key.
    - **A host tied to other folders is private.** It is never contacted, used or
      named from outside them, not even in an error message.
-
-     The full rules are in [auth.md](auth.md#which-host-a-command-uses).
    - Token precedence: `YTRACK_TOKEN` (a runtime override for CI that is never
      saved by `auth login`), then the keyring entry for the host.
    - Config is YAML in the user config dir: `config.yml`, `hosts.yml`, which
@@ -80,7 +79,8 @@ was decided, why, and how YouTrack behaves where its documentation is silent.
    exit codes are a contract with another program, not only with people.
 9. **Supported servers: YouTrack Cloud, and Server 2025.1 or later.** Only Cloud
    is tested: Server has no public instance for the weekly contract check, and
-   the [integration suite](integration-tests.md) runs on a Cloud one. ytrack uses `/api/users/me` and avoids the Hub user endpoints that
+   the [integration suite](integration-tests.md) runs on a Cloud one. ytrack
+   uses `/api/users/me` and avoids the Hub user endpoints that
    [moved in 2026.1](https://www.jetbrains.com/help/youtrack/devportal/hub-rest-api-deprecated-endpoints-2026-1.html).
 10. **Commands are workflows, not endpoints.** `ytrack api` reaches the whole
     REST API, custom endpoints of YouTrack apps included, and accepts both

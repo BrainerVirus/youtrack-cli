@@ -122,10 +122,9 @@ download one from).
 ## Releases
 
 The maintainer cuts releases from an up-to-date `main` with
-`make release VERSION=vX.Y.Z`. First rename the
-`Unreleased` section of `CHANGELOG.md` to the version, in a PR: a stable tag
-without its section fails. The command runs the tests, tags `main` and pushes the
-tag. The `Release` workflow then builds and runs each platform on a machine of
+`make release VERSION=vX.Y.Z`. First, in a PR, rename the `Unreleased` section
+of `CHANGELOG.md` to the version: the release of a stable tag without its section
+fails. The command runs the tests, tags `main` and pushes the tag. The `Release` workflow then builds and runs each platform on a machine of
 its own kind (`build.yml`), packs the archives (`scripts/release/package.sh`),
 signs the checksums file with cosign keyless (the workflow's GitHub OIDC
 identity), and publishes the GitHub release with notes that start with the
