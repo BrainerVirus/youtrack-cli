@@ -33,9 +33,9 @@ func fakeUpstreams(t *testing.T) (endpoints, *[]string) {
 	mux.HandleFunc("/proxy/", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "not found: module unknown", http.StatusGone)
 	})
-	mux.HandleFunc("/repos/goreleaser/goreleaser/releases", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/repos/rust-lang/rust/releases", func(w http.ResponseWriter, r *http.Request) {
 		auth = append(auth, r.Header.Get("Authorization"))
-		_, _ = w.Write([]byte(`[{"tag_name":"v2.21.0-rc1","prerelease":true},{"tag_name":"v2.20.7","html_url":"https://gh.example/v2.20.7","body":"notes"},{"tag_name":"v2.20.6","draft":true}]`))
+		_, _ = w.Write([]byte(`[{"tag_name":"1.102.0-beta.1","prerelease":true},{"tag_name":"1.101.0","html_url":"https://gh.example/1.101.0","body":"notes"},{"tag_name":"1.100.1","draft":true}]`))
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -65,12 +65,12 @@ func TestSourcesReadTheUpstreamAPIs(t *testing.T) {
 		t.Errorf("youtrackRelease = %+v, want %+v", yt, want)
 	}
 
-	rels, err := e.githubReleases(ctx, "goreleaser/goreleaser")
+	rels, err := e.githubReleases(ctx, "rust-lang/rust")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rels) != 1 || rels[0].Version != "v2.20.7" || rels[0].Notes != "notes" {
-		t.Errorf("githubReleases = %+v, want only the published v2.20.7", rels)
+	if len(rels) != 1 || rels[0].Version != "1.101.0" || rels[0].Notes != "notes" {
+		t.Errorf("githubReleases = %+v, want only the published 1.101.0", rels)
 	}
 	if len(*auth) != 1 || (*auth)[0] != "Bearer tok" {
 		t.Errorf("GitHub requests carried %q, want the token", *auth)

@@ -1,7 +1,7 @@
 // Command upstream keeps ytrack current with what it depends on: the Go
 // toolchain, the next majors of key modules, YouTrack releases, the REST API
-// description of youtrack.jetbrains.com, and the tools that build and sign
-// releases. It proposes the safe changes as PRs that merge themselves once
+// description of youtrack.jetbrains.com, and the Rust compiler and cosign that
+// build and sign releases. It proposes the safe changes as PRs that merge themselves once
 // CI passes, opens one issue per signal for everything a human must look at,
 // and tracks CI failures on main and the automation branches.
 // docs/automation.md describes the decisions and the workflows.
@@ -124,7 +124,7 @@ func gather(ctx context.Context, e endpoints, pins Pins) inputs {
 			in.Majors[k.path] = moduleMajor{Path: next, Release: rel}
 		}
 	}
-	in.Releaser, in.ReleaserE = e.githubReleases(ctx, "goreleaser/goreleaser")
+	in.Rust, in.RustErr = e.githubReleases(ctx, "rust-lang/rust")
 	in.Cosign, in.CosignErr = e.githubReleases(ctx, "sigstore/cosign")
 	in.OpenAPI, in.OpenAPIE = e.get(ctx, e.OpenAPI, false)
 	return in

@@ -22,7 +22,7 @@ const (
 	itemGo       = "go"
 	itemYouTrack = "youtrack"
 	itemOpenAPI  = "openapi"
-	itemReleaser = "goreleaser"
+	itemRust     = "rust"
 	itemCosign   = "cosign"
 )
 
@@ -37,8 +37,8 @@ type inputs struct {
 	// that major exists.
 	Majors    map[string]moduleMajor
 	MajorErrs []error
-	Releaser  []release
-	ReleaserE error
+	Rust      []release
+	RustErr   error
 	Cosign    []release
 	CosignErr error
 	OpenAPI   []byte
@@ -92,8 +92,8 @@ func buildPlan(pins Pins, in inputs) Plan {
 	decideGo(&p, in)
 	decideYouTrack(&p, in)
 	decideMajors(&p, in)
-	decideSigning(&p, itemReleaser, "GoReleaser", pins.Releaser, in.Releaser, in.ReleaserE)
-	decideSigning(&p, itemCosign, "cosign", pins.Cosign, in.Cosign, in.CosignErr)
+	decideReleaseTool(&p, rustTool, pins.Rust, in.Rust, in.RustErr)
+	decideReleaseTool(&p, cosignTool, pins.Cosign, in.Cosign, in.CosignErr)
 	decideOpenAPI(&p, in)
 	return p
 }
@@ -128,8 +128,8 @@ func decideGo(p *Plan, in inputs) {
 		to := v.plain()
 		p.PRs = append(p.PRs, PR{
 			Branch: branchGo,
-			Title:  "fix(deps): go " + to + " toolchain",
-			Body: fmt.Sprintf("Go %s is out; this moves go.mod's `toolchain` line from go%s to go%s, which release builds and CI (setup-go reads go.mod) use.\n\n"+
+			Title:  "build(deps): go " + to + " toolchain",
+			Body: fmt.Sprintf("Go %s is out; this moves go.mod's `toolchain` line from go%s to go%s, which CI (setup-go reads go.mod) and the program `go install` builds use.\n\n"+
 				"Release notes: %s\n\nOpened by the daily `upstream` workflow (docs/automation.md); it merges itself (squash) once CI passes.\n",
 				to, cur.plain(), to, byRaw[v.raw].URL),
 			Files: map[string]string{fileGoMod: bumpToolchain(p.Pins.GoMod, to)},
@@ -147,7 +147,7 @@ func decideGo(p *Plan, in inputs) {
 			Item: itemGo, Version: v.line(),
 			Title: fmt.Sprintf("Go %s released: move ytrack's toolchain by hand", v.line()),
 			Body: fmt.Sprintf("Go **%s** is out (a new %s release; ytrack builds with go%s).\n\n"+
-				"The pipeline bumps only patch releases of go.mod's `toolchain` line. Read the release notes, then raise `toolchain` (and `go` when ytrack should need the new release) in a PR; `make lint`, `make test` and `make snapshot` show what changed.\n\n"+
+				"The pipeline bumps only patch releases of go.mod's `toolchain` line. Read the release notes, then raise `toolchain` (and `go` when ytrack should need the new release) in a PR; `make lint` and `make test` show what changed.\n\n"+
 				"- %s\n- https://go.dev/doc/go%s\n",
 				v.plain(), k, cur.plain(), byRaw[v.raw].URL, v.line()),
 		})
@@ -213,16 +213,37 @@ func decideMajors(p *Plan, in inputs) {
 	}
 }
 
-// decideSigning: the tools that build and sign releases (pinned in
-// release.yml) are never bumped automatically; any newer release is an issue.
-func decideSigning(p *Plan, item, name, pinned string, rs []release, err error) {
+// releaseTool is a program every release depends on, pinned to an exact version.
+type releaseTool struct {
+	item, name string
+	file       string // where the pin is
+	why        string // why a person moves the pin
+	how        string // what to do once the notes are read
+}
+
+var (
+	rustTool = releaseTool{
+		item: itemRust, name: "Rust", file: fileRust,
+		why: "It compiles every ytrack release, and some stable versions had miscompilations that a later patch fixed (the comment in that file names them), so it is never bumped automatically.",
+		how: "Read the notes and the open regressions, wait for the first patch release if there is doubt, then change `channel` in a PR: CI runs `make lint` and `make test`, and the Build workflow builds and runs every platform.",
+	}
+	cosignTool = releaseTool{
+		item: itemCosign, name: "cosign", file: fileRelease,
+		why: "It signs every release, and every installed ytrack must accept that signature, so it is never bumped automatically.",
+		how: "Read the notes, change the exact version by hand, then publish a release candidate (`make release VERSION=vX.Y.Z-rc.1`) and install it with `ytrack upgrade --version`.",
+	}
+)
+
+// decideReleaseTool opens one issue for the newest release above the pin,
+// whatever kind of release it is.
+func decideReleaseTool(p *Plan, t releaseTool, pinned string, rs []release, err error) {
 	if err != nil {
-		p.fail(item, err)
+		p.fail(t.item, err)
 		return
 	}
 	cur, ok := parseVersion(pinned)
 	if !ok {
-		p.fail(item, fmt.Errorf("cannot parse the pinned version %q", pinned))
+		p.fail(t.item, fmt.Errorf("cannot parse the pinned version %q", pinned))
 		return
 	}
 	avail, byRaw := versions(rs)
@@ -233,19 +254,17 @@ func decideSigning(p *Plan, item, name, pinned string, rs []release, err error) 
 		}
 	}
 	if top == nil {
-		p.linef("%-12s %s: up to date", item, pinned)
+		p.linef("%-12s %s: up to date", t.item, pinned)
 		return
 	}
 	r := byRaw[top.raw]
-	body := fmt.Sprintf("%s **%s** is out (a %s release; release.yml pins `%s`).\n\n"+
-		"It builds or signs every ytrack release, and `internal/sigverify` pins the signing identity, so it is never bumped automatically. Read the notes, then bump the exact version in `.github/workflows/release.yml` by hand and try `make snapshot`.\n\n- %s\n%s",
-		name, top.raw, classify(cur, *top), pinned, r.URL, notesBlock(r.Notes))
 	p.Reviews = append(p.Reviews, Review{
-		Item: item, Version: top.raw,
-		Title: fmt.Sprintf("%s %s released: release-signing toolchain update needs review", name, top.raw),
-		Body:  body,
+		Item: t.item, Version: top.raw,
+		Title: fmt.Sprintf("%s %s released: release toolchain update needs review", t.name, top.raw),
+		Body: fmt.Sprintf("%s **%s** is out (a %s release; `%s` pins `%s`).\n\n%s\n\n%s\n\n- %s\n%s",
+			t.name, top.raw, classify(cur, *top), t.file, pinned, t.why, t.how, r.URL, notesBlock(r.Notes)),
 	})
-	p.linef("%-12s %s -> %s: review issue (signing)", item, pinned, top.raw)
+	p.linef("%-12s %s -> %s: review issue (release toolchain)", t.item, pinned, top.raw)
 }
 
 // decideOpenAPI compares youtrack.jetbrains.com's description with the
