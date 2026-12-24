@@ -33,6 +33,7 @@ func TestParityInterrupted(t *testing.T) {
 		{"JSON", http.MethodGet, []string{"api", "/issues", "--jq", "."}},
 		{"a write", http.MethodPost, []string{"issue", "comment", "APP-1", "--body", "text"}},
 		{"a comment from the editor", http.MethodPost, []string{"issue", "comment", "APP-1", "--editor"}},
+		{"a comment changed in the editor", http.MethodPost, []string{"issue", "comment", "edit", "APP-1", "4-1", "--editor"}},
 		{"a work item", http.MethodPost, []string{"work-item", "add", "APP-1", "--duration", "5m"}},
 	} {
 		for _, sig := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
@@ -92,7 +93,7 @@ func TestParityInterrupted(t *testing.T) {
 				if want.code != 2 || !strings.Contains(want.stderr, "cancelled") {
 					t.Fatalf("Go: exit %d\n%s", want.code, want.stderr)
 				}
-				if c.name == "a comment from the editor" && !strings.HasSuffix(want.stderr, "my long text") {
+				if strings.HasPrefix(c.name, "a comment ") && !strings.HasSuffix(want.stderr, "my long text") {
 					t.Fatalf("Go kept no draft:\n%s", want.stderr)
 				}
 				compare(t, run(b.rust), want)

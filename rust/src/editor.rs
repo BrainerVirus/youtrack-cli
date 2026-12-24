@@ -57,7 +57,14 @@ pub fn temp_file(prefix: &str, suffix: &str, text: &str) -> std::io::Result<Path
         let name = format!("{prefix}{}{suffix}", seed % 10_000_000_000);
         let path = std::env::temp_dir().join(name);
         match options.open(&path) {
-            Ok(mut f) => return f.write_all(text.as_bytes()).map(|()| path),
+            Ok(mut f) => {
+                let written = f.write_all(text.as_bytes());
+                drop(f);
+                if written.is_err() {
+                    let _ = std::fs::remove_file(&path);
+                }
+                return written.map(|()| path);
+            }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
         }
@@ -98,9 +105,8 @@ fn run(command: &str, path: &Path) -> Result<()> {
 
 /// The text after the user edited `initial` in a file ending in `suffix`. The editor writes to
 /// stderr, so stdout stays clean.
-pub fn edit(command: &str, suffix: &str, initial: &str) -> Result<String> {
+fn edit(command: &str, suffix: &str, initial: &str) -> Result<String> {
     let path = temp_file("ytrack-", suffix, initial).map_err(|e| Fault::Other(os_error(&e)))?;
-    let _guard = interrupt::on_cancel(Some(&path), "");
     let text = run(command, &path)
         .and_then(|()| std::fs::read(&path).map_err(|e| Fault::Other(os_error(&e))));
     let _ = std::fs::remove_file(&path);
@@ -161,11 +167,22 @@ impl Source {
         self.text.is_some() || !self.file.is_empty() || self.editor
     }
 
-    /// The text; the editor starts with `initial`, and what it leaves loses trailing blanks.
+    /// The text; the editor starts with `initial`, and what it leaves loses trailing blanks. A
+    /// signal waits for the editor to end. A comment is then still to be kept with `Draft::keep`.
     pub fn read(&self, initial: &str) -> Result<String> {
         if self.editor {
-            let text = edit(&command(), ".md", initial)?;
-            return Ok(text.trim_end_matches([' ', '\t', '\r', '\n']).into());
+            interrupt::hold();
+            let text = edit(&command(), ".md", initial)
+                .map(|t| t.trim_end_matches([' ', '\t', '\r', '\n']).to_string());
+            let keeps = self.what == "comment";
+            if keeps && text.as_ref().is_ok_and(|t| !t.trim().is_empty()) {
+                return text;
+            }
+            return if interrupt::release() {
+                Err(Fault::Cancelled)
+            } else {
+                text
+            };
         }
         let mut bytes = vec![];
         match self.file.as_str() {
@@ -190,20 +207,27 @@ impl Source {
 pub struct Draft {
     path: PathBuf,
     note: String,
-    _guard: interrupt::Guard,
+    guard: Option<interrupt::Guard>,
 }
 
 impl Draft {
-    /// `what` says what did not happen if it fails, such as "the comment was not posted".
+    /// `what` says what did not happen if it fails, such as "the comment was not posted". Ends the
+    /// command here when a signal came while the text was written.
     pub fn keep(what: &str, text: &str) -> Option<Draft> {
-        let path = temp_file("ytrack-comment-", ".md", text).ok()?;
-        let note = format!("! {what}; your text is saved in {}\n", path.display());
-        let guard = interrupt::on_cancel(None, &note);
-        Some(Draft {
-            path,
-            note,
-            _guard: guard,
-        })
+        let path = temp_file("ytrack-comment-", ".md", text).ok();
+        let draft = path.map(|path| {
+            let note = format!("! {what}; your text is saved in {}\n", path.display());
+            let guard = Some(interrupt::on_cancel(None, &note));
+            Draft { path, note, guard }
+        });
+        if interrupt::release() {
+            if let Some(draft) = draft {
+                draft.tell();
+            }
+            eprintln!("cancelled");
+            std::process::exit(2);
+        }
+        draft
     }
 
     /// Says where the text is and leaves it there.
@@ -215,6 +239,8 @@ impl Draft {
 
 impl Drop for Draft {
     fn drop(&mut self) {
+        // First, so that a signal does not name a file that is gone.
+        self.guard = None;
         if !self.path.as_os_str().is_empty() {
             let _ = std::fs::remove_file(&self.path);
         }

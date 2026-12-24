@@ -89,7 +89,11 @@ hosts:
     user: jdoe
     storage: file
     paths: [~/work/**, "~/work/a: b/*"]
-  "{B}": {url: "http://{B}", user: "123", auth: token, storage: file}
+  "{B}":
+    url: http://{B}
+    user: "123"
+    auth: token
+    storage: file
 `
 
 const twoTokens = `"{A}": "{TOKEN}"
@@ -167,6 +171,16 @@ var authFlows = []struct {
 		ytrack("auth", "paths", "add", "/a?", "--host", "{B}"),
 		ytrack("auth", "paths", "add", "", "--host", "{B}"),
 		ytrack("auth", "paths", "add", "!x", "--host", "{B}"),
+	}},
+	{name: "a linked worktree outside the folder of its main checkout", files: map[string]string{
+		"hosts.yml": twoHosts + "    paths: [~/repo/**]\n", "credentials.yml": twoTokens,
+		"../repo/.git/worktrees/wt/commondir": "../..\n", "../tree/.git": "gitdir: ../repo/.git/worktrees/wt\n",
+		"../tree/sub/file": "", "../module/.git": "gitdir: ../repo/.git/modules/m\n", "../repo/.git/modules/m/HEAD": "",
+	}, steps: []step{
+		ytrack("auth", "status", "--json", "host,active,resolvedBy,matchedPath").in("tree"),
+		ytrack("auth", "status", "--json", "host,active,resolvedBy,matchedPath").in("tree/sub"),
+		ytrack("auth", "status", "--json", "host,active,resolvedBy,matchedPath").in("module"),
+		ytrack("auth", "status", "--json", "host,active,resolvedBy,matchedPath").in("repo"),
 	}},
 	{name: "switch", files: map[string]string{"hosts.yml": twoHosts, "config.yml": "browser: 'x y'\ncheck_update: false\ntimezone: America/Santiago\n"}, steps: []step{
 		ytrack("auth", "switch"),
@@ -322,7 +336,11 @@ func compareFlow(t *testing.T, goBin, bin, bus string, files map[string]string, 
 			t.Fatal(err)
 		}
 		for name, text := range files {
-			if err := os.WriteFile(filepath.Join(e.config(), name), []byte(e.fill(text)), 0o600); err != nil {
+			file := filepath.Join(e.config(), name)
+			if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte(e.fill(text)), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -550,6 +568,13 @@ func privateBus(t *testing.T) string {
 // directory of its own, and returns the bus address.
 func privateKeyring(t *testing.T) string {
 	t.Helper()
+	return startKeyring(t, true)
+}
+
+// startKeyring is privateKeyring, or without login a gnome-keyring that has
+// only its session collection.
+func startKeyring(t *testing.T, login bool) string {
+	t.Helper()
 	if runtime.GOOS != "linux" {
 		if os.Getenv(osKeyring) == "" {
 			t.Skip("set PARITY_OS_KEYRING=1 to use this machine's keyring")
@@ -569,14 +594,18 @@ func privateKeyring(t *testing.T) string {
 	t.Cleanup(func() { _ = os.RemoveAll(home) })
 	env := []string{"DBUS_SESSION_BUS_ADDRESS=" + bus, "XDG_RUNTIME_DIR=" + home, "XDG_DATA_HOME=" + home}
 	// --unlock creates the login collection with the password on stdin.
-	start(t, home, "test", env, "gnome-keyring-daemon", "--foreground", "--unlock", "--components=secrets")
-	waitFor(t, "the login collection", func() bool {
+	args, collection := []string{"--foreground", "--components=secrets"}, "session"
+	if login {
+		args, collection = append(args, "--unlock"), "login"
+	}
+	start(t, home, "test", env, "gnome-keyring-daemon", args...)
+	waitFor(t, "the "+collection+" collection", func() bool {
 		cmd := exec.CommandContext(t.Context(), "dbus-send", "--bus="+bus, "--print-reply", "--reply-timeout=1000", "--dest=org.freedesktop.secrets",
 			"/org/freedesktop/secrets", "org.freedesktop.DBus.Properties.Get",
 			"string:org.freedesktop.Secret.Service", "string:Collections")
 		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}, env...)
 		out, err := cmd.Output()
-		return err == nil && strings.Contains(string(out), "/collection/login")
+		return err == nil && strings.Contains(string(out), "/collection/"+collection)
 	})
 	return bus
 }
@@ -600,7 +629,7 @@ func start(t *testing.T, home, stdin string, env []string, name string, args ...
 
 func waitFor(t *testing.T, what string, ready func() bool) {
 	t.Helper()
-	for range 100 {
+	for range 400 {
 		if ready() {
 			return
 		}

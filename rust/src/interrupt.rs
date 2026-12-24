@@ -1,7 +1,34 @@
 //! Ctrl-C and SIGTERM: "cancelled" and exit 2 for every command, as in the Go build. Questions and
 //! upgrades have more to undo and handle the signals themselves while they run.
 
+use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
+
 pub use system::{Guard, on_cancel, watch};
+
+const FREE: u8 = 0;
+const HELD: u8 = 1;
+const SIGNALLED: u8 = 2;
+
+/// Whether the user's text is somewhere a signal must not end the command: in the editor, or on its
+/// way from there to a file.
+static HOLD: AtomicU8 = AtomicU8::new(FREE);
+
+/// From here to `release` the first signal is only remembered. The next one ends the process as if
+/// ytrack did not handle signals, which leaves the editor's file behind.
+pub fn hold() {
+    HOLD.store(HELD, SeqCst);
+}
+
+/// Signals cancel the command again. Says whether one came meanwhile.
+pub fn release() -> bool {
+    HOLD.swap(FREE, SeqCst) == SIGNALLED
+}
+
+/// Called by the handlers: remembers the signal if it has to wait.
+fn held() -> bool {
+    HOLD.compare_exchange(HELD, SIGNALLED, SeqCst, SeqCst)
+        .is_ok()
+}
 
 #[cfg(unix)]
 mod system {
@@ -21,6 +48,7 @@ mod system {
     }
 
     const SIGNALS: [c_int; 2] = [2, 15]; // SIGINT, SIGTERM
+    const DEFAULT: usize = 0;
 
     static REMOVE: AtomicPtr<c_char> = AtomicPtr::new(null_mut());
     static SAY: AtomicPtr<c_char> = AtomicPtr::new(null_mut());
@@ -29,6 +57,12 @@ mod system {
     extern "C" fn cancel(_: c_int) {
         // SAFETY: a stored pointer is a C string that is never freed.
         unsafe {
+            if super::held() {
+                for s in SIGNALS {
+                    signal(s, DEFAULT);
+                }
+                return;
+            }
             let (path, text) = (REMOVE.load(SeqCst), SAY.load(SeqCst));
             if !path.is_null() {
                 unlink(path);
@@ -89,6 +123,13 @@ mod system {
 
     unsafe extern "system" fn cancel(event: u32) -> BOOL {
         if event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT {
+            return 0;
+        }
+        if super::held() {
+            return 1;
+        }
+        // The second one while the editor is open: Windows ends the process.
+        if super::HOLD.load(super::SeqCst) == super::SIGNALLED {
             return 0;
         }
         // Held to the end, so the command cannot go on to another file meanwhile.
