@@ -3,8 +3,9 @@
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-use crate::config::Config;
+use crate::config::{Config, env, os_error};
 use crate::fault::{Fault, Result, quoted};
+use crate::jq::days;
 
 /// YouTrack stores minutes in 32 bits.
 const MAX_MINUTES: u128 = i32::MAX as u128;
@@ -40,7 +41,8 @@ fn scaled(whole: &str, fraction: &str) -> (u128, bool) {
 /// up and case is ignored. Days and weeks are refused: their length depends on the work schedule.
 pub fn parse_duration(s: &str) -> Result<i64> {
     let fail = |why: String| Err(Fault::Other(format!("invalid duration {}{why}", quoted(s))));
-    let text = s.trim().to_lowercase();
+    // Go lowers a dotted capital I to a plain i, so MİN is a unit there.
+    let text = s.trim().replace('İ', "i").to_lowercase();
     if text.is_empty() {
         return Err(Fault::Other(
             "empty duration; use e.g. 1h30m, 90m or 1.5h".into(),
@@ -54,10 +56,10 @@ pub fn parse_duration(s: &str) -> Result<i64> {
         while !rest.is_empty() {
             let (whole, mut after) = digits(rest);
             let mut fraction = "";
-            if let Some((f, next)) = after.strip_prefix('.').map(digits) {
-                if !f.is_empty() {
-                    (fraction, after) = (f, next);
-                }
+            if let Some((f, next)) = after.strip_prefix('.').map(digits)
+                && !f.is_empty()
+            {
+                (fraction, after) = (f, next);
             }
             after = after.trim_start_matches(space);
             let end = after
@@ -89,7 +91,7 @@ pub fn parse_duration(s: &str) -> Result<i64> {
     if total == 0 && !dropped {
         return fail(": it must be more than 0 minutes".into());
     }
-    if total > MAX_MINUTES * SCALE {
+    if total > MAX_MINUTES * SCALE || (dropped && total == MAX_MINUTES * SCALE) {
         return fail(": too long".into());
     }
     if dropped || !total.is_multiple_of(SCALE) {
@@ -124,9 +126,7 @@ pub fn parse_day(raw: &str) -> Option<Date> {
 
 /// A day as YouTrack stores it: midnight UTC, whatever the time zone here.
 pub fn day_ms(day: Date) -> i64 {
-    let start = day.to_datetime(jiff::civil::Time::midnight());
-    let at = TimeZone::UTC.to_timestamp(start);
-    at.map_or(0, |t| t.as_millisecond())
+    days(day.year().into(), day.month().into(), day.day().into()) * 86_400_000
 }
 
 /// The day of a work item: "auto" or "" is today in `zone`, else YYYY-MM-DD.
@@ -142,16 +142,72 @@ pub fn work_date(raw: &str, now_ms: i64, zone: &TimeZone) -> Result<Date> {
     })
 }
 
-/// config.yml's timezone, else the system's (which honours TZ).
+/// Reads the first file of a zone among `folders`. jiff's own lookup lists the whole database first
+/// and ignores case, which Go does not.
+fn read_zone(name: &str, folders: &[String]) -> std::result::Result<TimeZone, String> {
+    let mut first = None;
+    for folder in folders {
+        let why = match std::fs::read(format!("{folder}/{name}")) {
+            Ok(data) => match TimeZone::tzif(name, &data) {
+                Ok(zone) => return Ok(zone),
+                Err(_) => "malformed time zone information".into(),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => os_error(&e),
+        };
+        first.get_or_insert(why);
+    }
+    Err(first.unwrap_or_else(|| format!("unknown time zone {name}")))
+}
+
+fn zone_folders() -> Vec<String> {
+    ["share/zoneinfo", "share/lib/zoneinfo", "lib/locale/TZ"]
+        .map(|f| format!("/usr/{f}"))
+        .into_iter()
+        .chain(["/etc/zoneinfo".into()])
+        .collect()
+}
+
+/// The system's zone: $TZ as Go reads it (a name or a file, else UTC), or /etc/localtime.
+#[cfg(unix)]
+fn system() -> TimeZone {
+    let zone = match std::env::var("TZ") {
+        Err(_) => read_zone("localtime", &["/etc".into()]),
+        Ok(tz) => match tz.strip_prefix(':').unwrap_or(&tz) {
+            "" | "UTC" => return TimeZone::UTC,
+            file if file.starts_with('/') => read_zone(file, &[String::new()]),
+            name => read_zone(name, &zone_folders()),
+        },
+    };
+    zone.unwrap_or(TimeZone::UTC)
+}
+
+#[cfg(not(unix))]
+fn system() -> TimeZone {
+    TimeZone::system()
+}
+
+/// The zone called `name`, from $ZONEINFO or the system's database.
+fn named(name: &str) -> std::result::Result<TimeZone, String> {
+    if name.contains("..") || name.starts_with(['/', '\\']) {
+        return Err("time: invalid location name".into());
+    }
+    let own = env("ZONEINFO");
+    let mut folders = zone_folders();
+    if !own.is_empty() {
+        folders.insert(0, own);
+    }
+    read_zone(name, &folders)
+}
+
+/// config.yml's timezone, else the system's.
 pub fn zone(c: &Config) -> Result<TimeZone> {
     match c.timezone().trim() {
-        "" | "Local" => Ok(TimeZone::system()),
+        "" | "Local" => Ok(system()),
         "UTC" => Ok(TimeZone::UTC),
-        name => TimeZone::get(name).map_err(|_| {
+        name => named(name).map_err(|why| {
             let shown = quoted(c.timezone());
-            Fault::Other(format!(
-                "invalid timezone {shown} in config.yml: unknown time zone {name}"
-            ))
+            Fault::Other(format!("invalid timezone {shown} in config.yml: {why}"))
         }),
     }
 }
@@ -169,6 +225,7 @@ mod tests {
             ("1.5h", 90),
             ("1.1h", 66),
             ("0.5m 0.5m", 1),
+            ("2 M\u{130}N", 2),
             ("2147483647", i64::from(i32::MAX)),
         ] {
             assert_eq!(parse_duration(text).unwrap(), minutes, "{text}");
@@ -183,6 +240,7 @@ mod tests {
             ("1.01h", "whole number"),
             ("0.0000000000000000000000000000001h", "whole number"),
             ("2147483648", "too long"),
+            ("2147483647.0000000000000000000000001m", "too long"),
             ("99999999999999999999999999999999999999999999h", "too long"),
             ("1d", "days and weeks"),
             ("2 weeks", "days and weeks"),
@@ -199,6 +257,10 @@ mod tests {
     #[test]
     fn given_days_it_takes_only_those_that_exist() {
         assert_eq!(day_ms(parse_day("2026-1-5").unwrap()), 1_767_571_200_000);
+        assert_eq!(
+            day_ms(parse_day("9999-12-31").unwrap()),
+            253_402_214_400_000
+        );
         for bad in [
             "2026-02-30",
             "1969-12-31",
