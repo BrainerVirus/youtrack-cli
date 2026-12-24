@@ -83,14 +83,10 @@ What you may notice:
 - `ytrack upgrade --version` insists on the release you name: it refuses the
   signature, or the answer from GitHub, of another one.
 
-Known differences, all in rare `--jq` filters:
-
-- Trigonometric, hyperbolic, gamma, error and Bessel functions may differ in
-  the last digits.
-- Recursion that is not the last step of a function fails past some 100,000
-  levels.
-- Regular expressions know the usual Unicode classes and scripts, not all of
-  them.
+The rest are corner cases: stricter TLS, proxy and redirect rules, HTTP/1.1
+instead of HTTP/2, and details of some `--jq` functions. The full list is in
+[Known differences](design/rust-port.md#known-differences). If ytrack stopped
+working with your server after the upgrade, look there first.
 
 To go back, run `ytrack upgrade --version v0.10.1`. Turn off the
 [background upgrade](#background-upgrade) too, or it installs the latest

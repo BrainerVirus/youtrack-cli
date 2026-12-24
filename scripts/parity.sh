@@ -15,7 +15,12 @@ mkdir -p "$out"
 YTRACK_VERSION=$version cargo build --release --locked --manifest-path rust/Cargo.toml --target-dir rust/target
 rm -f "$out/ytrack$exe"
 cp "rust/target/release/ytrack$exe" "$out/"
-go build -ldflags "-X github.com/BrainerVirus/youtrack-cli/internal/build.Version=$version" -o "$out/ytrack-go$exe" ./cmd/ytrack-go
+# Releases use -trimpath, without which Go finds time zones in this machine's
+# GOROOT. ytrack brings its own zones to Windows, so there the reference keeps
+# GOROOT's to compare with.
+trim=-trimpath
+if [ "$(go env GOOS)" = windows ]; then trim=; fi
+go build $trim -ldflags "-X github.com/BrainerVirus/youtrack-cli/internal/build.Version=$version" -o "$out/ytrack-go$exe" ./cmd/ytrack-go
 
 export PARITY_GO="$root/$out/ytrack-go$exe" PARITY_PORTS="rust=$root/$out/ytrack$exe"
 go test -count=1 "$@" ./test/parity
