@@ -114,8 +114,8 @@ func (w WorkItem) Day() string {
 	return w.Date.UTC().Format(worktime.DateLayout)
 }
 
-// Presentation is YouTrack's rendering of the duration, or ytrack's own when
-// YouTrack sent none.
+// Presentation is the duration's text, or its hours and minutes when YouTrack
+// sent none.
 func (w WorkItem) Presentation() string {
 	if w.Duration != "" {
 		return w.Duration

@@ -111,6 +111,55 @@ pub fn format_minutes(minutes: i64) -> String {
     }
 }
 
+/// A period from its ISO 8601 form: P1W2DT4H30M is "1w 2d 4h 30m" and PT0S "0m".
+fn iso_period(id: &str) -> Option<String> {
+    let mut rest = id.strip_prefix('P')?;
+    let mut parts = vec![];
+    for unit in ['W', 'D', 'T', 'H', 'M', 'S'] {
+        if unit == 'T' {
+            // Without a T, an M would be months.
+            match rest.strip_prefix(unit) {
+                Some(clock) => rest = clock,
+                None => break,
+            }
+            continue;
+        }
+        let (n, after) = digits(rest);
+        let Some(after) = after.strip_prefix(unit).filter(|_| !n.is_empty()) else {
+            continue;
+        };
+        rest = after;
+        match n.trim_start_matches('0') {
+            "" => {}
+            _ if unit == 'S' => return None,
+            n => parts.push(format!("{n}{}", unit.to_ascii_lowercase())),
+        }
+    }
+    if !rest.is_empty() {
+        return None;
+    }
+    if parts.is_empty() {
+        parts.push("0m".into());
+    }
+    Some(parts.join(" "))
+}
+
+/// The text of a period or a duration in the units w, d, h and m, as an English instance shows it
+/// and as --field takes it. YouTrack translates the units of its presentation, `shown` ("1s 2d" is a
+/// week and two days in Spanish), but not the ID of a period, from which the text is made. The ID of
+/// a work item's duration holds only its minutes: there `shown` stays when it is in those units, and
+/// otherwise the minutes are given in hours and minutes. "" stays "".
+pub fn plain_period(id: &str, shown: &str, minutes: i64) -> String {
+    let plain = |c: char| c.is_ascii_digit() || "wdhm -".contains(c);
+    iso_period(id).unwrap_or_else(|| {
+        if shown.chars().all(plain) {
+            shown.into()
+        } else {
+            format_minutes(minutes)
+        }
+    })
+}
+
 /// An existing YYYY-MM-DD day from 1970 on; one-digit months and days are fine.
 pub fn parse_day(raw: &str) -> Option<Date> {
     let mut parts = raw.trim().split('-');
@@ -271,6 +320,29 @@ mod tests {
         ] {
             let f = parse_duration(text).unwrap_err();
             assert!(f.message().contains(why), "{text}: {}", f.message());
+        }
+    }
+
+    #[test]
+    fn given_a_period_in_any_language_it_is_in_the_units_a_field_takes() {
+        for (id, shown, minutes, want) in [
+            ("P1W2DT4H30M", "1w 2d 4h 30m", 3630, "1w 2d 4h 30m"),
+            ("P1W2DT4H30M", "1s 2d 4h 30m", 3630, "1w 2d 4h 30m"),
+            ("P60WT1M", "60s 1m", 144_001, "60w 1m"),
+            ("PT0S", "0 мин", 0, "0m"),
+            ("P3D", "3 д", 1440, "3d"),
+            // Months and seconds are not known.
+            ("P1M", "1w", 2400, "1w"),
+            ("PT5S", "", 0, ""),
+            // Durations, whose ID is their minutes.
+            ("1590", "26h 30m", 1590, "26h 30m"),
+            ("480", "1d", 480, "1d"),
+            ("1590", "26 ч 30 мин", 1590, "26h 30m"),
+            // Without an ID, or a text.
+            ("", "1s 2d", 3360, "56h"),
+            ("", "", 90, ""),
+        ] {
+            assert_eq!(plain_period(id, shown, minutes), want, "{id} {shown}");
         }
     }
 

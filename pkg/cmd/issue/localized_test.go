@@ -99,3 +99,98 @@ func TestLinkLocalizedPhrases(t *testing.T) {
 		}
 	})
 }
+
+// everyActivity is the history of NSR-41, which has one change of each kind
+// whose field or value YouTrack translates, as an English instance shows it:
+// kind, field, removed and added.
+const everyActivity = `created|created||
+summary|summary|Dark mode|Dark mode toggle
+description|description||Follow the system
+fields|Priority|Major|Normal
+fields|Phase_2 2026||beta
+fields|Estimation||3630
+links|Depends on||NSR-40
+links|Relates to||NSR-40
+links|Parent for|NSR-40|
+work|work||Pairing
+WorkItemDurationCategory||1w|60h 30m
+comments|comments||Ship it
+attachments|attachments||dark.png
+tags|tag||sso
+StarCategory|star||Star
+visibility|visible to||Developers
+resolved|resolved date||1791350000000
+`
+
+func TestActivitiesInAnyLanguage(t *testing.T) {
+	args := []string{
+		"issue", "activities", "NSR-41", "--category",
+		"created,summary,description,fields,links,work,comments,attachments,tags,visibility,resolved,StarCategory,WorkItemDurationCategory",
+	}
+	for _, spanish := range []bool{false, true} {
+		t.Run(map[bool]string{false: "on an English instance", true: "on a Spanish instance"}[spanish]+", the table and the JSON have the canonical names", func(t *testing.T) {
+			env, yt := withHistory(t)
+			yt.SeedEveryActivity()
+			yt.Localized = spanish
+			mustRun(t, env, append(args, "--jq", `.[] | "\(.category)|\(.field)|\(.removed | join(","))|\(.added | join(","))"`)...)
+			if got := env.Stdout.String(); got != everyActivity {
+				t.Errorf("got:\n%s\nwant:\n%s", got, everyActivity)
+			}
+			env.Reset()
+			mustRun(t, env, args...)
+			var rows strings.Builder
+			for line := range strings.Lines(env.Stdout.String()) {
+				_, row, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\tjdoe\t")
+				rows.WriteString(strings.ReplaceAll(row, "\t", "|") + "\n")
+			}
+			if rows.String() != everyActivity {
+				t.Errorf("table:\n%s\nwant:\n%s", rows.String(), everyActivity)
+			}
+		})
+	}
+
+	t.Run("given no change of a link, it does not ask for the link types", func(t *testing.T) {
+		env, yt := withHistory(t)
+		mustRun(t, env, "issue", "activities", "NSR-40")
+		if n := len(requests(yt, http.MethodGet, "/api/issueLinkTypes")); n != 0 {
+			t.Errorf("asked %d times", n)
+		}
+	})
+
+	t.Run("given a link type that is gone, it keeps YouTrack's name", func(t *testing.T) {
+		env, yt := withHistory(t)
+		yt.SeedEveryActivity()
+		yt.LinkTypes = []map[string]any{}
+		mustRun(t, env, "issue", "activities", "NSR-41", "-c", "links", "--jq", ".[0].field")
+		if got := env.Stdout.String(); got != "Depends on\n" {
+			t.Errorf("got %q", got)
+		}
+	})
+}
+
+func TestPeriodsInAnyLanguage(t *testing.T) {
+	for _, spanish := range []bool{false, true} {
+		t.Run(map[bool]string{false: "on an English instance", true: "on a Spanish instance"}[spanish]+", an estimate reads as it can be typed", func(t *testing.T) {
+			env, yt := writable(t)
+			yt.Localized = spanish
+			const estimate = "1w 2d 4h 30m"
+			mustRun(t, env, "issue", "edit", "NSR-40", "--field", "Estimation="+estimate)
+			env.Reset()
+			mustRun(t, env, "issue", "view", "NSR-40")
+			if !strings.Contains(env.Stdout.String(), " "+estimate+"\n") {
+				t.Errorf("view:\n%s", env.Stdout)
+			}
+			const shown = `.customFields[] | select(.name == "Estimation").value | "\(.minutes) \(.presentation)"`
+			env.Reset()
+			mustRun(t, env, "issue", "view", "NSR-40", "--jq", shown)
+			if got := env.Stdout.String(); got != "3630 "+estimate+"\n" {
+				t.Errorf("view --json: %q", got)
+			}
+			env.Reset()
+			mustRun(t, env, "issue", "list", "--jq", ".[0] | "+shown)
+			if got := env.Stdout.String(); got != "3630 "+estimate+"\n" {
+				t.Errorf("list --json: %q", got)
+			}
+		})
+	}
+}

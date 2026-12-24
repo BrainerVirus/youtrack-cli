@@ -227,3 +227,28 @@ func TestLocation(t *testing.T) {
 		t.Errorf("unknown zone: err = %v", err)
 	}
 }
+
+func TestPlainPeriod(t *testing.T) {
+	for _, tt := range []struct {
+		why, id, shown string
+		minutes        int
+		want           string
+	}{
+		{"in English", "P1W2DT4H30M", "1w 2d 4h 30m", 3630, "1w 2d 4h 30m"},
+		{"in Spanish", "P1W2DT4H30M", "1s 2d 4h 30m", 3630, "1w 2d 4h 30m"},
+		{"without a part between others", "P60WT1M", "60s 1m", 144001, "60w 1m"},
+		{"of nothing", "PT0S", "0 мин", 0, "0m"},
+		{"of days", "P3D", "3 д", 1440, "3d"},
+		{"with months, which it does not know", "P1M", "1w", 2400, "1w"},
+		{"with seconds", "PT5S", "", 0, ""},
+		{"a duration, whose id is its minutes", "1590", "26h 30m", 1590, "26h 30m"},
+		{"a duration of a day", "480", "1d", 480, "1d"},
+		{"a duration in Russian", "1590", "26 ч 30 мин", 1590, "26h 30m"},
+		{"without an id, in Spanish", "", "1s 2d", 3360, "56h"},
+		{"without a text", "", "", 90, ""},
+	} {
+		if got := PlainPeriod(tt.id, tt.shown, tt.minutes); got != tt.want {
+			t.Errorf("%s: PlainPeriod(%q, %q, %d) = %q, want %q", tt.why, tt.id, tt.shown, tt.minutes, got, tt.want)
+		}
+	}
+}

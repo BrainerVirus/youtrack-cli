@@ -181,7 +181,10 @@ JSON fields:
 					return err
 				}
 				list, err = adapter.ListActivities(cmd.Context(), client, ref.ID, adapter.ActivityQuery{Categories: ids, Limit: limit})
-				return shared.NotFound(err, ref.ID, host)
+				if err != nil {
+					return shared.NotFound(err, ref.ID, host)
+				}
+				return adapter.NameLinks(cmd.Context(), client, list)
 			})
 			if err != nil {
 				return err

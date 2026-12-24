@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `issue activities` names what changed the same way whatever the instance's language: `State`, `tag`, `work`, `Depends on`. On a Spanish instance it printed `Estado`, `etiqueta`, `trabajo`, `Depende de`, so a script that selected a field by name found nothing.
+- Periods such as an estimate are always shown in `w`, `d`, `h` and `m`, the units `--field` takes. A Spanish instance's `1s 2d 4h 30m` was printed as it came, and ytrack refused it when typed back.
 - `timezone` in `config.yml` works on Windows.
 - Ctrl-C at a question cancels at once; it used to take a second one.
 

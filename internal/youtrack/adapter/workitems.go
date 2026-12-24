@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/BrainerVirus/youtrack-cli/internal/worktime"
 	"github.com/BrainerVirus/youtrack-cli/internal/youtrack/adapter/customfields"
 	"github.com/BrainerVirus/youtrack-cli/internal/youtrack/transport"
 )
@@ -17,7 +18,7 @@ type WorkItem struct {
 	// Date is the day the work was done, at midnight UTC.
 	Date     time.Time
 	Minutes  int
-	Duration string // YouTrack's presentation, e.g. "1h 30m"
+	Duration string // its text in any language's instance, e.g. "1h 30m"
 	Author   *User
 	// Type is the work item type's name, "" when it has none.
 	Type            string
@@ -54,7 +55,8 @@ type wireWorkItem struct {
 func (w wireWorkItem) domain() WorkItem {
 	wi := WorkItem{ID: w.ID, Date: millis(w.Date), Author: w.Author.domain(), Text: w.Text}
 	if w.Duration != nil {
-		wi.Minutes, wi.Duration = w.Duration.Minutes, w.Duration.Presentation
+		wi.Minutes = w.Duration.Minutes
+		wi.Duration = worktime.PlainPeriod("", w.Duration.Presentation, wi.Minutes)
 	}
 	if w.Type != nil {
 		wi.Type = w.Type.Name

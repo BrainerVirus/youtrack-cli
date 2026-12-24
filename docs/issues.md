@@ -74,7 +74,10 @@ ytrack query list                                       # saved searches: id, na
   `attachments`, `links`, `tags`, `work`, `project`, `visibility`, `votes`,
   or a YouTrack category ID such as `CustomFieldCategory`. `--limit` caps the
   number of changes. `--json` fields: `id`, `timestamp`, `author`,
-  `category`, `field`, `added`, `removed`.
+  `category`, `field`, `added`, `removed`. The field has the same name in
+  every language: a custom field's own name (`State`), YouTrack's English
+  word (`summary`, `tag`, `resolved date`, `work`) or, for a link, the link
+  type's own phrase (`Depends on`).
 - `issue watchers` lists who gets the issue's notifications; `starred` is
   true for those who starred it (the others watch through a tag or a saved
   search).
@@ -447,3 +450,17 @@ word `comment` is a command like any other (`comment for me` is applied as
 Names the UI shows in the instance's language (`Estado`, `En curso`,
 `depende de`) are accepted as aliases by `--field` and `issue link --type`,
 as described above.
+
+What ytrack prints does not follow the language either. YouTrack translates
+the units of a period (`1s 2d` for one week and two days in Spanish); ytrack
+always shows `1w 2d`, which `--field` takes back. Three kinds of text are
+printed as YouTrack gives them:
+
+- names that people on the instance chose, or that YouTrack gave when it was
+  set up: fields such as `Estimación`, work item types, groups, tags, link
+  types you added, and saved searches with their queries;
+- its answers to what you type: the parts and suggestions of
+  `issue command --dry-run` and `--assist`, and of
+  `issue list --query-assist`;
+- the text of its error messages, in your profile's language. Scripts should
+  use the exit code.

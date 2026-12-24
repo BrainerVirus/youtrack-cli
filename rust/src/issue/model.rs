@@ -6,6 +6,7 @@ use serde_json::value::RawValue;
 use super::issue_url;
 use crate::config::Host;
 use crate::output::{json_str, rfc3339};
+use crate::worktime::plain_period;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -113,6 +114,8 @@ pub fn kind_of(wire: &str) -> &'static str {
 
 #[derive(Deserialize)]
 pub struct WirePeriod {
+    #[serde(default)]
+    pub id: Option<String>,
     pub minutes: i64,
     pub presentation: Option<String>,
 }
@@ -128,9 +131,10 @@ pub fn decode_value(kind: &str, raw: &str) -> Option<Option<Value>> {
             .ok()
             .filter(|u| u.login.is_some())
             .map(Value::Person)?,
-        "period" => serde_json::from_str::<WirePeriod>(raw)
-            .ok()
-            .map(|p| Value::Period(p.minutes, p.presentation.unwrap_or_default()))?,
+        "period" => serde_json::from_str::<WirePeriod>(raw).ok().map(|p| {
+            let (id, shown) = (p.id.unwrap_or_default(), p.presentation.unwrap_or_default());
+            Value::Period(p.minutes, plain_period(&id, &shown, p.minutes))
+        })?,
         "date" => Value::Date(raw.parse().ok()?),
         "datetime" => Value::Moment(raw.parse().ok()?),
         "text" => {
@@ -404,7 +408,7 @@ pub fn projection(attrs: &[String]) -> (String, String) {
     }
     let mut filters = String::new();
     if has("customFields") {
-        parts.push("customFields(name,projectCustomField(field(fieldType(id))),value(name,login,fullName,minutes,presentation,text))");
+        parts.push("customFields(name,projectCustomField(field(fieldType(id))),value(name,login,fullName,id,minutes,presentation,text))");
     } else {
         for (name, field) in [
             ("state", "State"),
