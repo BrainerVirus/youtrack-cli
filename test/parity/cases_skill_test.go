@@ -495,7 +495,13 @@ func TestSkillRace(t *testing.T) {
 			}
 			want := newHome(t)
 			runSkill(t, goBin, want, skill("install"))
-			if d := firstDiff(tree(t, home), tree(t, want)); d != "" {
+			// The folders are listed in the order they were recorded in.
+			sorted := func(tree string) string {
+				lines := strings.Split(tree, "\n")
+				slices.Sort(lines)
+				return strings.Join(lines, "\n")
+			}
+			if d := firstDiff(sorted(tree(t, home)), sorted(tree(t, want))); d != "" {
 				t.Errorf("files differ %s", d)
 			}
 		})

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -225,6 +226,12 @@ func (l *doctorLab) both(t *testing.T, c doctorCase) outcome {
 	}
 	if d := firstDiff(report(got), report(want)); d != "" {
 		t.Errorf("the first difference is %s", d)
+	}
+	// The cases expect a keyring that does not answer, which only the missing
+	// bus of Linux gives: macOS always has one.
+	aboutKeyring := slices.Contains([]string{`"overall": "warn"`, "cannot read the token", "X the OS keyring does not answer"}, c.want)
+	if runtime.GOOS != "linux" && aboutKeyring {
+		return got
 	}
 	if want.code != c.code || !strings.Contains(want.stdout+want.stderr, l.fill(c.want)) {
 		t.Errorf("the Go build exits %d, want %d with %q\n%s%s", want.code, c.code, l.fill(c.want), want.stdout, want.stderr)
