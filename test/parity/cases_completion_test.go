@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -410,6 +411,10 @@ func TestCompletionInShells(t *testing.T) {
 				return string(out)
 			}
 			want := offered(goBin)
+			if shell == "bash" && runtime.GOOS != "linux" && idle(want) {
+				version, _ := exec.CommandContext(t.Context(), path, "-c", "echo $BASH_VERSION; ls /usr/share/bash-completion/bash_completion").CombinedOutput()
+				t.Skipf("the Go build completes nothing in this bash either: its script needs bash 4 and the bash-completion package, and here is\n%s", version)
+			}
 			// The lines that must offer something, so an idle driver fails.
 			for _, sign := range []string{"issue", "list", "--limit", "id,summary", "NSR-1", "NSR", "fields"} {
 				if !strings.Contains(want, sign) {
@@ -428,6 +433,16 @@ func TestCompletionInShells(t *testing.T) {
 			}
 		})
 	}
+}
+
+// idle reports whether a driver's output offers nothing for any line.
+func idle(out string) bool {
+	for _, offers := range byLine(out) {
+		if strings.TrimSpace(offers) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // byLine splits a driver's output by the line each part answers.
