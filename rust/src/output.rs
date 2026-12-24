@@ -146,6 +146,7 @@ pub fn sanitize(s: &str, cell: bool) -> String {
 
 /// What the process's streams can do.
 pub struct Io {
+    pub in_tty: bool,
     pub out_tty: bool,
     pub color: bool,
     pub err_color: bool,
@@ -153,6 +154,11 @@ pub struct Io {
 }
 
 impl Io {
+    /// Whether questions may be asked: never from a pipe or a script.
+    pub fn can_prompt(&self) -> bool {
+        self.in_tty && self.out_tty
+    }
+
     pub fn system() -> Io {
         let (out_tty, err_tty) = (
             std::io::stdout().is_terminal(),
@@ -168,6 +174,7 @@ impl Io {
             80
         };
         Io {
+            in_tty: std::io::stdin().is_terminal(),
             out_tty,
             color: allowed && (out_tty || forced),
             err_color: allowed && (err_tty || forced),

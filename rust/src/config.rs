@@ -353,6 +353,11 @@ impl Config {
         })
     }
 
+    /// The zone that decides today's date for work items; "" is the system's.
+    pub fn timezone(&self) -> &str {
+        &self.prefs.timezone
+    }
+
     pub fn browser(&self) -> &str {
         &self.prefs.browser
     }
@@ -1031,6 +1036,11 @@ fn suggestable(c: &Config, keys: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Whether `auth paths` ties a host to other folders than this one.
+pub fn is_fenced(c: &Config, key: &str) -> bool {
+    suggestable(c, &[key.into()]).is_empty()
+}
+
 /// A Go duration such as 30s, 1m30s or 1.5h.
 fn parse_go_duration(s: &str) -> Option<Duration> {
     let number = |c: char| c.is_ascii_digit() || c == '.';
@@ -1365,18 +1375,7 @@ impl App {
     /// 404 starts the lookup and one more `run`; with `write` the lookup comes first, so a write
     /// never reaches a host that does not own the key. Several owners are named after the 404.
     /// Hosts that `auth paths` ties to other folders are never asked, used or named.
-    #[allow(dead_code)] // For the issue and work-item commands, which are not ported yet.
-    pub fn with_issue_host<T>(
-        &self,
-        id: &str,
-        service_url: &str,
-        write: bool,
-        run: impl FnMut(&Client, &Host) -> Result<T>,
-    ) -> Result<T> {
-        self.with_issue_host_in(&Config::load()?, id, service_url, write, run)
-    }
-
-    fn with_issue_host_in<T>(
+    pub fn with_issue_host_in<T>(
         &self,
         c: &Config,
         id: &str,

@@ -15,8 +15,8 @@ import (
 	"github.com/BrainerVirus/youtrack-cli/internal/cmdtest"
 )
 
-// readCases are command lines that change nothing on the server.
-var readCases = [][]string{
+// listCases are command lines that change nothing on the server.
+var listCases = [][]string{
 	{"issue", "list"},
 	{"issue", "ls"},
 	{"--no-color", "issue", "list", "--all"},
@@ -27,6 +27,8 @@ var readCases = [][]string{
 	{"issue", "list", "--state", "a{b"},
 	{"issue", "list", "--sort", "desc"},
 	{"issue", "list", "--limit", "-1"},
+	{"issue", "list", "-q", "Priority: a=b,c%d"},
+	{"issue", "list", "-q", "bad: {"},
 	{"issue", "list", "--limit", "x"},
 	{"issue", "list", "extra"},
 	{"issue", "list", "--json", "idReadable,summary"},
@@ -101,7 +103,7 @@ func TestParity(t *testing.T) {
 	if goBin == "" || ports == "" {
 		t.Skip("set PARITY_GO=<path> and PARITY_PORTS=<name>=<path>,...")
 	}
-	for _, args := range slices.Concat(readCases, apiCases, authCases, completionCases, skillCases, upgradeCases) {
+	for _, args := range slices.Concat(listCases, apiCases, authCases, completionCases, doctorCases, readCases, skillCases, upgradeCases, workCases, writeCases) {
 		want := run(t, goBin, args)
 		for port := range strings.SplitSeq(ports, ",") {
 			name, bin, _ := strings.Cut(port, "=")

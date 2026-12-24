@@ -4,18 +4,24 @@ mod api;
 mod auth;
 mod completion;
 mod config;
+mod doctor;
+mod editor;
 mod fault;
+mod feedback;
+mod fields;
 mod flags;
 mod http;
-mod issues;
+mod issue;
 mod jq;
 mod keyring;
+mod lookup;
 mod output;
 mod skill;
-#[rustfmt::skip]
 mod spec;
 mod template;
 mod upgrade;
+mod work_item;
+mod worktime;
 
 use std::process::ExitCode;
 
@@ -103,14 +109,14 @@ fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
         };
     }
     match path.as_str() {
-        "issue list" => match p.args.first() {
-            Some(arg) => usage(format!(
-                "unexpected argument {} for {}",
-                quoted(arg),
-                quoted(&command_path(&path))
-            )),
-            None => issues::issue_list(app, &p),
-        },
+        path if path.starts_with("issue ") => issue::run(app, path, &p),
+        path if path.starts_with("work-item ") => work_item::run(app, path, &p),
+        "project fields" => fields::run(app, &path, &p),
+        path if path.starts_with("tag ") || path.starts_with("query ") => {
+            lookup::run(app, path, &p)
+        }
+        "feedback" => feedback::run(app, &path, &p),
+        "doctor" => doctor::run(app, &path, &p),
         "api" => api::run(app, &p),
         path if path.starts_with("auth ") => auth::run(app, path, &p),
         path if path.starts_with("completion ") => completion::run(app, path, &p),

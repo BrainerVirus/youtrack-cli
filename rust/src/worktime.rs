@@ -1,0 +1,221 @@
+//! The durations and dates of work items, by workit's rules, and the time zone that decides "today".
+
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+
+use crate::config::Config;
+use crate::fault::{Fault, Result, quoted};
+
+/// YouTrack stores minutes in 32 bits.
+const MAX_MINUTES: u128 = i32::MAX as u128;
+/// Decimals are summed exactly, in units of 1 / SCALE minutes: 1.1h is 66 minutes and 1.01h is
+/// refused.
+const SCALE_DIGITS: usize = 24;
+const SCALE: u128 = 10u128.pow(SCALE_DIGITS as u32);
+
+fn space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\x0C' | '\r')
+}
+
+/// The leading ASCII digits of `s` and the rest.
+fn digits(s: &str) -> (&str, &str) {
+    s.split_at(s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len()))
+}
+
+/// A decimal number in units of 1 / SCALE, and whether digits past that were dropped. Anything over
+/// the limit counts as just over it.
+fn scaled(whole: &str, fraction: &str) -> (u128, bool) {
+    let whole = whole.trim_start_matches('0');
+    if whole.len() > 11 {
+        return ((MAX_MINUTES + 1) * SCALE, false);
+    }
+    let fraction = fraction.trim_end_matches('0');
+    let kept = &fraction[..fraction.len().min(SCALE_DIGITS)];
+    let units = format!("{kept:0<SCALE_DIGITS$}").parse().unwrap_or(0);
+    let whole: u128 = whole.parse().unwrap_or(0);
+    (whole * SCALE + units, kept.len() < fraction.len())
+}
+
+/// The minutes in a duration such as 1h30m, 90m, 1.5h, "1 hour 30 minutes" or a bare 90. Parts add
+/// up and case is ignored. Days and weeks are refused: their length depends on the work schedule.
+pub fn parse_duration(s: &str) -> Result<i64> {
+    let fail = |why: String| Err(Fault::Other(format!("invalid duration {}{why}", quoted(s))));
+    let text = s.trim().to_lowercase();
+    if text.is_empty() {
+        return Err(Fault::Other(
+            "empty duration; use e.g. 1h30m, 90m or 1.5h".into(),
+        ));
+    }
+    let (mut total, mut dropped) = (0u128, false);
+    if digits(&text).1.is_empty() {
+        total = scaled(&text, "").0;
+    } else {
+        let mut rest = text.as_str();
+        while !rest.is_empty() {
+            let (whole, mut after) = digits(rest);
+            let mut fraction = "";
+            if let Some((f, next)) = after.strip_prefix('.').map(digits) {
+                if !f.is_empty() {
+                    (fraction, after) = (f, next);
+                }
+            }
+            after = after.trim_start_matches(space);
+            let end = after
+                .find(|c: char| !c.is_ascii_lowercase())
+                .unwrap_or(after.len());
+            let (unit, next) = after.split_at(end);
+            if whole.is_empty() || unit.is_empty() {
+                return fail(": use hours and minutes, e.g. 1h30m, 90m or 1.5h".into());
+            }
+            let factor = match unit {
+                "h" | "hr" | "hrs" | "hour" | "hours" => 60,
+                "m" | "min" | "mins" | "minute" | "minutes" => 1,
+                "d" | "w" => 0,
+                u if u.starts_with("day") || u.starts_with("week") => 0,
+                u => return fail(format!(": unknown unit {} (use h or m)", quoted(u))),
+            };
+            if factor == 0 {
+                return fail(
+                    ": days and weeks depend on the YouTrack work schedule; give hours or minutes"
+                        .into(),
+                );
+            }
+            let (units, cut) = scaled(whole, fraction);
+            total = total.saturating_add(units * factor);
+            dropped |= cut;
+            rest = next.trim_start_matches(space);
+        }
+    }
+    if total == 0 && !dropped {
+        return fail(": it must be more than 0 minutes".into());
+    }
+    if total > MAX_MINUTES * SCALE {
+        return fail(": too long".into());
+    }
+    if dropped || !total.is_multiple_of(SCALE) {
+        return fail(": it is not a whole number of minutes".into());
+    }
+    Ok(i64::try_from(total / SCALE).unwrap_or(i64::MAX))
+}
+
+/// Minutes as YouTrack shows them without a work schedule: "1h 30m", "45m", "2h".
+pub fn format_minutes(minutes: i64) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m}m"),
+        (h, 0) => format!("{h}h"),
+        (h, m) => format!("{h}h {m}m"),
+    }
+}
+
+/// An existing YYYY-MM-DD day from 1970 on; one-digit months and days are fine.
+pub fn parse_day(raw: &str) -> Option<Date> {
+    let mut parts = raw.trim().split('-');
+    let mut number = |lengths: std::ops::RangeInclusive<usize>| -> Option<i16> {
+        let part = parts.next()?;
+        let plain = part.bytes().all(|b| b.is_ascii_digit());
+        (plain && lengths.contains(&part.len())).then(|| part.parse().ok())?
+    };
+    let (year, month, day) = (number(4..=4)?, number(1..=2)?, number(1..=2)?);
+    if parts.next().is_some() || year < 1970 {
+        return None;
+    }
+    Date::new(year, month.try_into().ok()?, day.try_into().ok()?).ok()
+}
+
+/// A day as YouTrack stores it: midnight UTC, whatever the time zone here.
+pub fn day_ms(day: Date) -> i64 {
+    let start = day.to_datetime(jiff::civil::Time::midnight());
+    let at = TimeZone::UTC.to_timestamp(start);
+    at.map_or(0, |t| t.as_millisecond())
+}
+
+/// The day of a work item: "auto" or "" is today in `zone`, else YYYY-MM-DD.
+pub fn work_date(raw: &str, now_ms: i64, zone: &TimeZone) -> Result<Date> {
+    if matches!(raw, "" | "auto") {
+        return jiff::Timestamp::from_millisecond(now_ms)
+            .map(|t| zone.to_datetime(t).date())
+            .map_err(|e| Fault::Other(e.to_string()));
+    }
+    parse_day(raw).ok_or_else(|| {
+        let raw = quoted(raw);
+        Fault::Other(format!("invalid date {raw}: use auto or YYYY-MM-DD"))
+    })
+}
+
+/// config.yml's timezone, else the system's (which honours TZ).
+pub fn zone(c: &Config) -> Result<TimeZone> {
+    match c.timezone().trim() {
+        "" | "Local" => Ok(TimeZone::system()),
+        "UTC" => Ok(TimeZone::UTC),
+        name => TimeZone::get(name).map_err(|_| {
+            let shown = quoted(c.timezone());
+            Fault::Other(format!(
+                "invalid timezone {shown} in config.yml: unknown time zone {name}"
+            ))
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn given_durations_it_adds_their_parts_exactly() {
+        for (text, minutes) in [
+            ("90", 90),
+            ("1h30m", 90),
+            (" 1 Hour 30 minutes ", 90),
+            ("1.5h", 90),
+            ("1.1h", 66),
+            ("0.5m 0.5m", 1),
+            ("2147483647", i64::from(i32::MAX)),
+        ] {
+            assert_eq!(parse_duration(text).unwrap(), minutes, "{text}");
+        }
+    }
+
+    #[test]
+    fn given_other_durations_it_says_what_is_wrong() {
+        for (text, why) in [
+            (" ", "empty duration"),
+            ("0", "more than 0"),
+            ("1.01h", "whole number"),
+            ("0.0000000000000000000000000000001h", "whole number"),
+            ("2147483648", "too long"),
+            ("99999999999999999999999999999999999999999999h", "too long"),
+            ("1d", "days and weeks"),
+            ("2 weeks", "days and weeks"),
+            ("1x", "unknown unit \"x\""),
+            ("1h30", "use hours and minutes"),
+            ("1.h", "use hours and minutes"),
+            ("-5m", "use hours and minutes"),
+        ] {
+            let f = parse_duration(text).unwrap_err();
+            assert!(f.message().contains(why), "{text}: {}", f.message());
+        }
+    }
+
+    #[test]
+    fn given_days_it_takes_only_those_that_exist() {
+        assert_eq!(day_ms(parse_day("2026-1-5").unwrap()), 1_767_571_200_000);
+        for bad in [
+            "2026-02-30",
+            "1969-12-31",
+            "26-01-05",
+            "2026-1",
+            "2026-01-05-1",
+            "+026-1-5",
+        ] {
+            assert!(parse_day(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn given_auto_the_zone_decides_the_day() {
+        let zone = |hours| TimeZone::fixed(jiff::tz::offset(hours));
+        let late = 1_767_571_200_000 - 3_600_000;
+        assert_eq!(work_date("auto", late, &zone(0)).unwrap().day(), 4);
+        assert_eq!(work_date("", late, &zone(2)).unwrap().day(), 5);
+    }
+}

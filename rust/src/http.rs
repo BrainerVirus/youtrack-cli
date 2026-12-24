@@ -669,6 +669,11 @@ impl Client {
         ))
     }
 
+    /// " from <host> (chosen <why>)" when another host could have been meant, else "".
+    pub fn hint(&self) -> &str {
+        &self.from
+    }
+
     /// Turns any answer but a 2xx into a Fault.
     pub fn check(&self, r: &Response) -> Result<()> {
         if r.ok() {
@@ -1033,7 +1038,7 @@ impl Proxy {
     }
 }
 
-fn unescape(s: &str) -> String {
+pub fn unescape(s: &str) -> String {
     let b = s.as_bytes();
     let (mut out, mut i) = (vec![], 0);
     while i < b.len() {
@@ -1996,6 +2001,19 @@ pub fn go_duration(d: Duration) -> String {
         (0, m) => format!("{m}m{secs}s"),
         (h, m) => format!("{h}h{m}m{secs}s"),
     }
+}
+
+/// Go's url.PathEscape.
+pub fn escape_segment(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        push_escaped(
+            &mut out,
+            b,
+            b.is_ascii_alphanumeric() || b"-_.~$&+=:@".contains(&b),
+        );
+    }
+    out
 }
 
 /// Go's url.QueryEscape with spaces as %20.

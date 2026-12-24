@@ -98,6 +98,26 @@ fn is_false(s: &str) -> bool {
 }
 
 impl Parsed {
+    /// Positional arguments must be `n`, else a usage error says `msg`.
+    pub fn exact_args(&self, n: usize, msg: &str) -> crate::fault::Result<()> {
+        if self.args.len() == n {
+            Ok(())
+        } else {
+            crate::fault::usage(msg)
+        }
+    }
+
+    pub fn no_args(&self) -> crate::fault::Result<()> {
+        match self.args.first() {
+            None => Ok(()),
+            Some(arg) => crate::fault::usage(format!(
+                "unexpected argument {} for {}",
+                crate::fault::quoted(arg),
+                crate::fault::quoted(&command_path(&self.spec.path))
+            )),
+        }
+    }
+
     pub fn changed(&self, name: &str) -> bool {
         self.values.contains_key(name)
     }

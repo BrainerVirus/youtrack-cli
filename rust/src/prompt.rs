@@ -48,6 +48,21 @@ impl<R: BufRead, W: Write> Prompter<R, W> {
         }))
     }
 
+    /// A yes or no, where an empty answer is no.
+    pub fn confirm(&mut self, question: &str) -> Answer<bool> {
+        loop {
+            let answer = match self.input(&format!("{question} (y/N)"), "")? {
+                Ok(a) => a.to_lowercase(),
+                Err(Cancelled) => return Ok(Err(Cancelled)),
+            };
+            match answer.as_str() {
+                "y" | "yes" => return Ok(Ok(true)),
+                "" | "n" | "no" => return Ok(Ok(false)),
+                _ => self.say("Answer y or n.\n"),
+            }
+        }
+    }
+
     /// The index of the chosen option.
     pub fn select(&mut self, question: &str, options: &[String], default: usize) -> Answer<usize> {
         self.say(&format!("? {question}\n"));
