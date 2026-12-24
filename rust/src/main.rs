@@ -61,7 +61,8 @@ fn unknown_command<T>(path: &str, words: &[String]) -> Result<T> {
 
 fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
     let path = spec.path.clone();
-    let group = !spec.subs.is_empty();
+    // `auth paths` has subcommands and also runs by itself.
+    let group = !spec.subs.is_empty() && path != "auth paths";
     let p = match Parsed::parse(spec, words) {
         Ok(p) => p,
         Err(f) if group && !f.args.is_empty() => return unknown_command(&path, &f.args),
@@ -149,6 +150,11 @@ fn error_line(on: bool, line: &str) -> String {
 }
 
 fn report(io: &Io, f: &Fault, ran: &str) {
+    match f {
+        Fault::Silent(_) => return,
+        Fault::Cancelled => return eprintln!("cancelled"),
+        _ => {}
+    }
     eprintln!(
         "{}",
         error_line(

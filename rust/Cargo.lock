@@ -1983,6 +1983,7 @@ version = "0.10.1"
 dependencies = [
  "base64",
  "flate2",
+ "futures-core",
  "idna",
  "jiff",
  "libm",

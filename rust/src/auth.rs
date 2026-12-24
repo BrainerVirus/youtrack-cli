@@ -3,7 +3,7 @@
 #[path = "prompt.rs"]
 mod prompt;
 
-use std::io::{IsTerminal, Read, Write};
+use std::io::{IsTerminal, Read};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -47,20 +47,10 @@ pub fn run(app: &App, path: &str, p: &Parsed) -> Result<()> {
     }
 }
 
-/// Ends the process with an exit code no Fault stands for, once everything worth saying has been
-/// printed.
-fn leave(code: i32) -> ! {
-    let _ = std::io::stdout().flush();
-    std::process::exit(code)
-}
-
 fn answered<T>(answer: Answer<T>) -> Result<T> {
     match answer? {
         Ok(value) => Ok(value),
-        Err(Cancelled) => {
-            eprintln!("cancelled");
-            leave(2)
-        }
+        Err(Cancelled) => Err(Fault::Cancelled),
     }
 }
 
@@ -676,9 +666,9 @@ fn status(app: &App, p: &Parsed) -> Result<()> {
             .iter()
             .any(|s| matches!(s.state, "rejected" | "no_token")) =>
         {
-            leave(4)
+            Err(Fault::Silent(4))
         }
-        () if statuses.iter().any(|s| s.state != "ok") => leave(1),
+        () if statuses.iter().any(|s| s.state != "ok") => Err(Fault::Silent(1)),
         () => Ok(()),
     }
 }

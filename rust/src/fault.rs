@@ -15,6 +15,10 @@ pub enum Fault {
         msg: String,
     },
     Other(String),
+    /// The user stopped at a question.
+    Cancelled,
+    /// Only this exit code is left: the command already said what is wrong.
+    Silent(u8),
 }
 
 pub type Result<T> = std::result::Result<T, Fault>;
@@ -33,11 +37,15 @@ impl Fault {
             | Fault::Auth(msg)
             | Fault::Api { msg, .. }
             | Fault::Other(msg) => msg,
+            Fault::Cancelled => "cancelled",
+            Fault::Silent(_) => "",
         }
     }
 
     pub fn exit_code(&self) -> u8 {
         match self {
+            Fault::Cancelled => 2,
+            Fault::Silent(code) => *code,
             Fault::Auth(_) | Fault::Api { status: 401, .. } => 4,
             _ => 1,
         }

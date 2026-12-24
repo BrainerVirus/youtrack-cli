@@ -52,7 +52,7 @@ mod os {
     use std::future::poll_fn;
     use std::pin::Pin;
 
-    use zbus::export::futures_core::Stream;
+    use futures_core::Stream;
     use zbus::{Connection, DBusError, OwnedObjectPath, OwnedVariant, Proxy, Variant};
 
     const BUS_NAME: &str = "org.freedesktop.secrets";

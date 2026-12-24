@@ -37,4 +37,5 @@ strip = true
 windows-sys = { version = "0.101.0", features = ["Win32_Security_Credentials", "Win32_Foundation"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+futures-core = { version = "0.3", default-features = false }
 zbus = "6.8.0"
