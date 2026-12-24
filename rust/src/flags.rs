@@ -233,9 +233,11 @@ impl Parsed {
             };
             let mut rest = shorts;
             while let Some(c) = rest.chars().next() {
+                // pflag names what is left of the word, not all of it.
+                let left = rest;
                 rest = &rest[c.len_utf8()..];
                 let Some(f) = p.spec.flags.iter().position(|f| f.short.starts_with(c)) else {
-                    return p.fault(format!("unknown shorthand flag: '{c}' in -{shorts}"));
+                    return p.fault(format!("unknown shorthand flag: '{c}' in -{left}"));
                 };
                 let no_opt = p.spec.flags[f].no_opt.clone();
                 if let Some(v) = rest.strip_prefix('=') {
@@ -249,7 +251,7 @@ impl Parsed {
                     match words.next() {
                         Some(v) => p.set(f, v)?,
                         None => {
-                            return p.fault(format!("flag needs an argument: '{c}' in -{shorts}"));
+                            return p.fault(format!("flag needs an argument: '{c}' in -{left}"));
                         }
                     }
                 }
@@ -370,6 +372,42 @@ pub fn suggest_commands(path: &str, words: &[String]) -> Vec<String> {
     }
     out.truncate(3);
     out
+}
+
+/// Explains a number after a flag that takes none, such as `--web 3` or `--web=3`, whose error is
+/// about something else: names the number flags of the same idea. "" when there is none.
+pub fn number_hint(spec: &CmdSpec, words: &[String]) -> String {
+    let number = |s: &str| s.parse::<i64>().is_ok();
+    let flag = |name: &str| spec.flag(name).map(|i| &spec.flags[i]);
+    for (i, w) in words.iter().enumerate() {
+        if w == "--" {
+            break;
+        }
+        let before = i.checked_sub(1).map_or("", |i| words[i].as_str());
+        let value = flag(before.strip_prefix("--").unwrap_or(before))
+            .is_some_and(|f| f.kind != "bool" && !before.contains('='));
+        let Some(name) = w.strip_prefix("--").filter(|_| !value) else {
+            continue;
+        };
+        let next = words.get(i + 1).map_or("", String::as_str);
+        let (name, n) = name.split_once('=').unwrap_or((name, next));
+        // `issue view --comments 12` is valid.
+        if !number(n) || name == "comments" || flag(name).is_none_or(|f| f.kind != "bool") {
+            continue;
+        }
+        let mut hint = format!("--{name} takes no value");
+        for f in &spec.flags {
+            if f.kind == "int"
+                && f.name
+                    .strip_prefix(name)
+                    .is_some_and(|r| r.starts_with('-'))
+            {
+                hint += &format!("; for a number use --{} {n}", f.name);
+            }
+        }
+        return hint;
+    }
+    String::new()
 }
 
 /// Up to three flags close to an unknown one, or the guesses the command declares for it.
