@@ -94,6 +94,8 @@ jobs:
         if: runner.os == 'Linux'
       - run: cargo test --locked --manifest-path rust/Cargo.toml
       - run: cargo build --release --locked --manifest-path rust/Cargo.toml
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq dbus-daemon gnome-keyring
+        if: runner.os == 'Linux'
       # Saved logins must survive the upgrade, so on macOS and Windows this
       # also swaps tokens between the builds in the runner's own keyring.
       - name: Compare with the Go build
@@ -107,3 +109,6 @@ jobs:
           export PARITY_GO="$root/bin/ytrack-go$exe"
           export PARITY_PORTS="rust=$root/rust/target/release/ytrack$exe"
           go test -count=1 -run "$TESTS" ./test/parity
+          # By name, so a skipped test cannot pass for a tested one.
+          go test -count=1 -v -run '^TestAuthKeyring$' ./test/parity | tee keyring.log
+          grep -q -- '--- PASS: TestAuthKeyring ' keyring.log

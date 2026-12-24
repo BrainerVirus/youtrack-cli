@@ -4,6 +4,7 @@
 use std::fmt::{self, Debug};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::sleep;
@@ -311,7 +312,7 @@ impl Client {
             .user_agent(agent)
             .tls_config(
                 TlsConfig::builder()
-                    .root_certs(RootCerts::PlatformVerifier)
+                    .root_certs(root_certs())
                     .unversioned_rustls_crypto_provider(tls_provider())
                     .build(),
             )
@@ -901,6 +902,10 @@ fn tls_message(e: &rustls::Error) -> String {
                 _ => format!("certificate is valid for {}, not {host}", names.join(", ")),
             }
         }
+        // errSecNotTrusted, which rustls-platform-verifier passes on as it is.
+        CertificateError::Other(e) if e.to_string().ends_with("-67843") => {
+            "certificate signed by unknown authority".into()
+        }
         other => other.to_string(),
     };
     format!("tls: failed to verify certificate: x509: {why}")
@@ -1351,7 +1356,7 @@ impl Connector<()> for Dial {
 ///
 /// Go accepts a server certificate that is a CA itself when the system trusts that very
 /// certificate, which is common on self-hosted servers. rustls's checks refuse any CA used that way,
-/// so on the systems where ytrack uses them the connection is made again with OwnCertificate.
+/// so where ytrack uses them the connection is made again with OwnCertificate.
 #[derive(Debug, Default)]
 struct Tls(RustlsConnector);
 
@@ -1363,7 +1368,7 @@ impl Connector<Box<dyn Transport>> for Tls {
         details: &ConnectionDetails,
         chained: Option<Box<dyn Transport>>,
     ) -> std::result::Result<Option<Self::Out>, ureq::Error> {
-        let again = cfg!(all(unix, not(target_vendor = "apple")));
+        let again = roots_in_files();
         match self.0.connect(details, chained) {
             Ok(done) => Ok(done.map(|t| Box::new(t) as Self::Out)),
             Err(e) if again && e.to_string().contains("CaUsedAsEndEntity") => {
@@ -1520,29 +1525,41 @@ fn certificate_use(cert: &[u8]) -> Option<(UnixTime, UnixTime, bool)> {
     Some((from, to, for_servers))
 }
 
-/// The certificates the system trusts, from the places Go looks in.
+/// Whether certificates are read from files: everywhere but on Windows and Apple's systems, and
+/// there when $SSL_CERT_FILE or $SSL_CERT_DIR is set, which then replace the system's.
+fn roots_in_files() -> bool {
+    !cfg!(any(windows, target_vendor = "apple"))
+        || !env("SSL_CERT_FILE").is_empty()
+        || !env("SSL_CERT_DIR").is_empty()
+}
+
+/// The certificates trusted from files, in the places Go looks in.
 fn trusted_certificates() -> Vec<CertificateDer<'static>> {
-    const FILES: [&str; 6] = [
-        "/etc/ssl/certs/ca-certificates.crt",
-        "/etc/pki/tls/certs/ca-bundle.crt",
-        "/etc/ssl/ca-bundle.pem",
-        "/etc/pki/tls/cacert.pem",
-        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-        "/etc/ssl/cert.pem",
-    ];
-    let (file, dirs) = (env("SSL_CERT_FILE"), env("SSL_CERT_DIR"));
-    let known = FILES.iter().find(|f| std::path::Path::new(f).exists());
-    let file = match file.as_str() {
-        "" => known.map(std::path::PathBuf::from),
+    let (files, dirs): (&[&str], &[&str]) = if cfg!(any(windows, target_vendor = "apple")) {
+        (&[], &[])
+    } else {
+        (
+            &[
+                "/etc/ssl/certs/ca-certificates.crt",
+                "/etc/pki/tls/certs/ca-bundle.crt",
+                "/etc/ssl/ca-bundle.pem",
+                "/etc/pki/tls/cacert.pem",
+                "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+                "/etc/ssl/cert.pem",
+            ],
+            &["/etc/ssl/certs", "/etc/pki/tls/certs"],
+        )
+    };
+    let file = match env("SSL_CERT_FILE") {
+        own if own.is_empty() => files.iter().map(PathBuf::from).find(|f| f.exists()),
         own => Some(own.into()),
     };
-    let dirs = if dirs.is_empty() {
-        "/etc/ssl/certs:/etc/pki/tls/certs"
-    } else {
-        &dirs
+    let dirs: Vec<PathBuf> = match env("SSL_CERT_DIR") {
+        own if own.is_empty() => dirs.iter().map(PathBuf::from).collect(),
+        own => std::env::split_paths(&own).collect(),
     };
     let in_dirs = dirs
-        .split(':')
+        .iter()
         .filter_map(|d| std::fs::read_dir(d).ok())
         .flatten()
         .filter_map(|e| Some(e.ok()?.path()));
@@ -1552,6 +1569,19 @@ fn trusted_certificates() -> Vec<CertificateDer<'static>> {
         .flatten()
         .filter_map(std::result::Result::ok)
         .collect()
+}
+
+/// What decides whether a server is trusted: the system, unless certificates are named by hand on
+/// a system that does not read files.
+fn root_certs() -> RootCerts {
+    if !cfg!(any(windows, target_vendor = "apple")) || !roots_in_files() {
+        return RootCerts::PlatformVerifier;
+    }
+    let trusted = trusted_certificates();
+    let trusted = trusted
+        .iter()
+        .map(|c| ureq::tls::Certificate::from_der(c).to_owned());
+    trusted.collect::<Vec<_>>().into()
 }
 
 /// A TLS connection to a server whose certificate must pass OwnCertificate.

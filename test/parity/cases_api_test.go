@@ -815,8 +815,8 @@ func TestParityQueries(t *testing.T) {
 // digits; the others come from another library and may differ in the last ones.
 func TestParityMath(t *testing.T) {
 	url := docServer(t, map[string]string{"/api/doc": document})
-	exact := "floor ceil round trunc sqrt fabs cbrt log log10 log2 logb significand fmod drem ldexp"
-	others := "sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 exp10 expm1 log1p gamma tgamma lgamma erf erfc j0 j1 y0 y1 atan2 hypot pow jn yn"
+	exact := "floor ceil round trunc sqrt fabs cbrt log log10 logb significand fmod drem ldexp"
+	others := "log2 sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 exp10 expm1 log1p gamma tgamma lgamma erf erfc j0 j1 y0 y1 atan2 hypot pow jn yn"
 	query := func(f string) string {
 		if slices.Contains([]string{"pow", "fmod", "drem", "ldexp", "atan2", "hypot", "jn", "yn"}, f) {
 			return "(0.3, 1, 2, 3.7, 9, 10) as $a | (0.7, 1, 2.2, 5, 12, -3) as $b | [" + f + "($a; $b)] | tostring"

@@ -1462,7 +1462,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ytrack-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::canonicalize(dir).unwrap()
+        let dir = std::fs::canonicalize(dir).unwrap();
+        // Windows adds a prefix that git never writes and after which ".." means nothing.
+        let plain = dir.to_str().unwrap().trim_start_matches(r"\\?\");
+        plain.into()
     }
 
     fn entry(key: &str, url: &str, paths: &[&str]) -> HostEntry {
