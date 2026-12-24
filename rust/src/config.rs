@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use idna::uts46::{AsciiDenyList, DnsLength, Hyphens, Uts46};
-use saphyr::{LoadableYamlNode, Scalar, Yaml};
+use saphyr::{AnnotatedMapping, LoadableYamlNode, MarkedYaml, Scalar, YamlData};
 use serde::{Deserialize, Serialize};
 
 use crate::fault::{Fault, Result, quoted, usage};
@@ -109,51 +109,130 @@ fn cache_dir() -> Option<PathBuf> {
 
 /// Reads a YAML file; a missing one is empty. `read` returns None for a document of another shape,
 /// which is an error: taking it as empty would lose it on the next save.
-fn read_yaml<T: Default>(path: &Path, read: impl FnOnce(&Yaml) -> Option<T>) -> Result<T> {
+fn read_yaml<T: Default>(path: &Path, read: impl FnOnce(&Value) -> Option<T>) -> Result<T> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(T::default()),
         Err(e) => return other(format!("open {}: {}", path.display(), os_error(&e))),
     };
     // Neither message quotes the file: credentials.yml holds tokens.
-    let docs = Yaml::load_from_str(&text)
+    let docs = MarkedYaml::load_from_str(&text)
         .map_err(|_| Fault::Other(format!("invalid {}: not valid YAML", path.display())))?;
     match docs.first() {
         None => Ok(T::default()),
-        Some(doc) => read(doc).ok_or_else(|| {
+        Some(doc) => read(&Value::from(doc, &text)).ok_or_else(|| {
             Fault::Other(format!("invalid {}: unexpected contents", path.display()))
         }),
     }
 }
 
-/// A scalar's text; None for a list or a mapping. Go reads any scalar into a string.
-fn scalar(y: &Yaml) -> Option<String> {
-    Some(match y {
-        Yaml::Value(Scalar::Null) => String::new(),
-        Yaml::Value(Scalar::Boolean(b)) => b.to_string(),
-        Yaml::Value(Scalar::Integer(i)) => i.to_string(),
-        Yaml::Value(Scalar::FloatingPoint(f)) => f.to_string(),
-        Yaml::Value(Scalar::String(s)) => s.to_string(),
-        _ => return None,
-    })
+/// The text of a node in the file.
+fn source_of(node: &MarkedYaml, source: &str) -> String {
+    let (from, to) = (node.span.start.index(), node.span.end.index());
+    let text = source.chars().skip(from).take(to.saturating_sub(from));
+    text.collect::<String>().trim().into()
 }
 
-/// The entries of a mapping, with null as an empty one.
-fn entries<'a, 'y>(y: &'a Yaml<'y>) -> Option<Vec<(String, &'a Yaml<'y>)>> {
-    match y {
-        Yaml::Value(Scalar::Null) => Some(vec![]),
-        _ => y
-            .as_mapping()?
-            .iter()
-            .map(|(k, v)| Some((scalar(k)?, v)))
-            .collect(),
+/// A number or a boolean as it is written, which is what Go reads into a string: 1.50, not 1.5.
+fn as_written(node: &MarkedYaml, value: &Scalar, source: &str) -> Option<String> {
+    let text = source_of(node, source);
+    // An alias only has its own place, so look for its anchor before it.
+    let text: String = match text.strip_prefix('*') {
+        // After its tag or anchor, if it has one.
+        None => text.split_whitespace().last()?.into(),
+        Some(name) => {
+            let before: String = source.chars().take(node.span.start.index()).collect();
+            let (_, after) = before.rsplit_once(&format!("&{name} "))?;
+            let end = |c: char| c.is_whitespace() || ",]}".contains(c);
+            after.trim_start().split(end).next()?.into()
+        }
+    };
+    // Anything else found there is not this value: better an error than a wrong one.
+    (Scalar::parse_from_cow(text.as_str().into()) == *value).then_some(text)
+}
+
+/// A node as the Go build reads it: scalars by their text, and merge keys applied.
+enum Value {
+    Null,
+    Text(String),
+    List(Vec<Value>),
+    Map(Vec<(String, Value)>),
+    /// Something Go refuses. Only an error when it is read, as there.
+    Bad,
+}
+
+impl Value {
+    fn from(node: &MarkedYaml, source: &str) -> Value {
+        match &node.data {
+            YamlData::Value(Scalar::Null) => Value::Null,
+            YamlData::Value(Scalar::String(s)) => Value::Text(s.to_string()),
+            YamlData::Value(number) => {
+                as_written(node, number, source).map_or(Value::Bad, Value::Text)
+            }
+            YamlData::Sequence(l) => {
+                Value::List(l.iter().map(|n| Value::from(n, source)).collect())
+            }
+            YamlData::Mapping(m) => Value::map(m, source).map_or(Value::Bad, Value::Map),
+            YamlData::Tagged(_, node) => Value::from(node, source),
+            _ => Value::Bad,
+        }
+    }
+
+    fn map(m: &AnnotatedMapping<MarkedYaml>, source: &str) -> Option<Vec<(String, Value)>> {
+        let (mut out, mut merges): (Vec<(String, Value)>, _) = (vec![], vec![]);
+        for (key, value) in m {
+            // In quotes it is an ordinary key.
+            if key.data.as_str() == Some("<<") && !source_of(key, source).starts_with(['"', '\'']) {
+                merges = match &value.data {
+                    YamlData::Sequence(l) => l.iter().collect(),
+                    _ => vec![value],
+                };
+                continue;
+            }
+            match Value::from(key, source) {
+                Value::Text(name) if out.iter().any(|(k, _)| *k == name) => return None,
+                Value::Text(name) => out.push((name, Value::from(value, source))),
+                Value::Null => {}
+                _ => return None,
+            }
+        }
+        // The mapping's own keys win, then the first of the merged ones.
+        for node in merges {
+            let Value::Map(merged) = Value::from(node, source) else {
+                return None;
+            };
+            for (name, value) in merged {
+                if out.iter().all(|(k, _)| *k != name) {
+                    out.push((name, value));
+                }
+            }
+        }
+        Some(out)
+    }
+
+    /// A scalar's text; None for a list or a mapping. Go reads any scalar into a string.
+    fn text(&self) -> Option<String> {
+        match self {
+            Value::Null => Some(String::new()),
+            Value::Text(s) => Some(s.clone()),
+            _ => None,
+        }
+    }
+
+    /// The entries of a mapping, with null as an empty one.
+    fn entries(&self) -> Option<&[(String, Value)]> {
+        match self {
+            Value::Null => Some(&[]),
+            Value::Map(m) => Some(m),
+            _ => None,
+        }
     }
 }
 
 /// Whether yaml.v3 would read a plain `s` as something other than a string, or YAML 1.1 would.
 fn needs_quotes(s: &str) -> bool {
     let words = [
-        "", "~", "null", "true", "false", "y", "n", "yes", "no", "on", "off", "<<", ".nan", ".inf",
+        "", "~", "null", "true", "false", "y", "n", "yes", "no", "on", "off", ".nan", ".inf",
         "+.inf", "-.inf",
     ];
     if words.contains(&s.to_ascii_lowercase().as_str()) {
@@ -177,10 +256,17 @@ fn needs_quotes(s: &str) -> bool {
     let number = plain
         .chars()
         .all(|c| c.is_ascii_digit() || "+-.eE".contains(c))
-        && plain.parse::<f64>().is_ok();
+        && plain.parse::<f64>().is_ok_and(f64::is_finite);
     // Base 60, as in 1:30:15.5.
-    let sixty = unsigned.rsplit_once(':').is_some_and(|(head, last)| {
-        head.split(':').all(digits) && digits(last.split('.').next().unwrap_or_default())
+    let whole = s.strip_prefix(['+', '-']).unwrap_or(s);
+    let sixty = whole.split_once(':').is_some_and(|(head, rest)| {
+        let (rest, fraction) = rest.split_once('.').unwrap_or((rest, ""));
+        let digits_ = |s: &str| s.bytes().all(|b| b.is_ascii_digit() || b == b'_');
+        let minute = |p: &str| digits(p) && (p.len() == 1 || p.len() == 2 && p < "60");
+        head.starts_with(|c: char| c.is_ascii_digit())
+            && digits_(head)
+            && digits_(fraction)
+            && rest.split(':').all(minute)
     });
     number
         || sixty
@@ -194,8 +280,17 @@ fn needs_quotes(s: &str) -> bool {
 
 /// `s` as yaml.v3 writes it: plain when that reads back as the same string, else quoted.
 fn yaml_string(s: &str) -> String {
+    // What yaml.v3 refuses unescaped, and line breaks. After a leading byte order mark it escapes
+    // every character.
+    let marked = s.starts_with('\u{feff}');
     let odd = |c: char| {
-        c.is_control() || c as u32 > 0xffff || matches!(c, '\u{2028}' | '\u{2029}' | '\u{feff}')
+        marked
+            || c.is_control()
+            || c as u32 > 0xffff
+            || matches!(
+                c,
+                '\u{2028}' | '\u{2029}' | '\u{feff}' | '\u{fffe}' | '\u{ffff}'
+            )
     };
     if needs_quotes(s) || s.contains(odd) {
         let mut out = String::from("\"");
@@ -203,9 +298,19 @@ fn yaml_string(s: &str) -> String {
             match c {
                 '"' => out.push_str("\\\""),
                 '\\' => out.push_str("\\\\"),
+                '\0' => out.push_str("\\0"),
+                '\x07' => out.push_str("\\a"),
+                '\x08' => out.push_str("\\b"),
                 '\t' => out.push_str("\\t"),
                 '\n' => out.push_str("\\n"),
+                '\x0b' => out.push_str("\\v"),
+                '\x0c' => out.push_str("\\f"),
                 '\r' => out.push_str("\\r"),
+                '\x1b' => out.push_str("\\e"),
+                '\u{85}' => out.push_str("\\N"),
+                '\u{a0}' if marked => out.push_str("\\_"),
+                '\u{2028}' => out.push_str("\\L"),
+                '\u{2029}' => out.push_str("\\P"),
                 c if !odd(c) => out.push(c),
                 c if (c as u32) < 0x100 => out.push_str(&format!("\\x{:02X}", c as u32)),
                 c if (c as u32) < 0x1_0000 => out.push_str(&format!("\\u{:04X}", c as u32)),
@@ -292,15 +397,18 @@ pub struct Config {
     pub hosts: Vec<HostEntry>,
 }
 
-fn read_preferences(y: &Yaml) -> Option<Preferences> {
+fn read_preferences(y: &Value) -> Option<Preferences> {
     let mut prefs = Preferences::default();
-    for (key, value) in entries(y)? {
-        let text = scalar(value);
+    for (key, value) in y.entries()? {
+        let text = value.text();
         // yaml.v3 also takes YAML 1.1's words for a bool field.
-        let flag = || match text.as_deref()?.to_ascii_lowercase().as_str() {
+        let flag = || match text.as_deref()? {
             "" => Some(None),
-            "true" | "yes" | "on" | "y" => Some(Some(true)),
-            "false" | "no" | "off" | "n" => Some(Some(false)),
+            "true" | "True" | "TRUE" | "yes" | "Yes" | "YES" | "on" | "On" | "ON" | "y" | "Y" => {
+                Some(Some(true))
+            }
+            "false" | "False" | "FALSE" | "no" | "No" | "NO" | "off" | "Off" | "OFF" | "n"
+            | "N" => Some(Some(false)),
             _ => None,
         };
         match key.as_str() {
@@ -314,39 +422,41 @@ fn read_preferences(y: &Yaml) -> Option<Preferences> {
     Some(prefs)
 }
 
-fn read_host(key: String, y: &Yaml) -> Option<HostEntry> {
+fn read_host(key: &str, y: &Value) -> Option<HostEntry> {
     let mut host = HostEntry {
-        key,
+        key: key.into(),
         ..HostEntry::default()
     };
-    for (name, value) in entries(y)? {
+    for (name, value) in y.entries()? {
         match name.as_str() {
-            "url" => host.url = scalar(value)?,
-            "user" => host.user = scalar(value)?,
-            "auth" => host.auth = scalar(value)?,
-            "storage" => host.storage = scalar(value)?,
-            "paths" if matches!(value, Yaml::Value(Scalar::Null)) => {}
-            "paths" => {
-                host.paths = value
-                    .as_sequence()?
-                    .iter()
-                    .map(scalar)
-                    .collect::<Option<_>>()?;
-            }
+            "url" => host.url = value.text()?,
+            "user" => host.user = value.text()?,
+            "auth" => host.auth = value.text()?,
+            "storage" => host.storage = value.text()?,
+            "paths" => match value {
+                Value::Null => {}
+                // Go leaves out a null.
+                Value::List(l) => {
+                    let set = l.iter().filter(|v| !matches!(v, Value::Null));
+                    host.paths = set.map(Value::text).collect::<Option<_>>()?;
+                }
+                _ => return None,
+            },
             _ => {}
         }
     }
     Some(host)
 }
 
-fn read_hosts(y: &Yaml) -> Option<(String, Vec<HostEntry>)> {
+fn read_hosts(y: &Value) -> Option<(String, Vec<HostEntry>)> {
     let (mut default_host, mut hosts) = (String::new(), vec![]);
-    for (key, value) in entries(y)? {
+    for (key, value) in y.entries()? {
         match key.as_str() {
-            "default_host" => default_host = scalar(value)?,
+            "default_host" => default_host = value.text()?,
             "hosts" => {
-                hosts = entries(value)?
-                    .into_iter()
+                hosts = value
+                    .entries()?
+                    .iter()
                     .map(|(key, v)| read_host(key, v))
                     .collect::<Option<_>>()?;
             }
@@ -528,9 +638,9 @@ impl Store {
 
     fn read(&self) -> Result<BTreeMap<String, String>> {
         read_yaml(&self.file, |y| {
-            entries(y)?
-                .into_iter()
-                .map(|(k, v)| Some((k, scalar(v)?)))
+            y.entries()?
+                .iter()
+                .map(|(k, v)| Some((k.clone(), v.text()?)))
                 .collect()
         })
     }
@@ -633,36 +743,49 @@ impl Host {
             format!("https://{s}")
         };
         let invalid = |why: String| usage(format!("invalid host {}: {why}", quoted(input)));
-        // As Go's url.Parse words its errors.
-        let unparsable = |why: String| invalid(format!("parse {}: {why}", quoted(&with_scheme)));
-        if with_scheme.contains(|c: char| c.is_ascii_control()) {
+        // As Go's url.Parse words its errors, in the order it finds them.
+        let (address, fragment) = with_scheme.split_once('#').unwrap_or((&with_scheme, ""));
+        let failed = |url: &str, why: &str| invalid(format!("parse {}: {why}", quoted(url)));
+        let unparsable = |why: String| failed(address, &why);
+        if address.contains(|c: char| c.is_ascii_control()) {
             return unparsable("net/url: invalid control character in URL".into());
         }
-        let (scheme, rest) = with_scheme.split_once("://").unwrap_or_default();
+        let (scheme, rest) = address.split_once("://").unwrap_or_default();
         let scheme = scheme.to_ascii_lowercase();
-        if scheme != "https" && scheme != "http" {
-            return invalid("scheme must be http or https".into());
-        }
-        let rest = rest.split(['?', '#']).next().unwrap_or_default();
+        let rest = rest.split('?').next().unwrap_or_default();
         let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
         let (user, authority) = authority
             .rsplit_once('@')
             .map_or((None, authority), |(u, a)| (Some(u), a));
-        if let Some(c) = authority.chars().find(|c| " \\^`{|}".contains(*c)) {
+        // An IPv6 address has colons of its own.
+        let at = match authority.rfind(']') {
+            Some(end) => end + 1,
+            None => authority.find(':').unwrap_or(authority.len()),
+        };
+        let (name, port) = authority.split_at(at);
+        let number = port.strip_prefix(':').unwrap_or(port);
+        if number.len() + 1 == port.len() && !number.bytes().all(|b| b.is_ascii_digit())
+            || number.len() == port.len() && !port.is_empty()
+        {
+            return unparsable(format!("invalid port {} after host", quoted(port)));
+        }
+        let port = number;
+        let (name, path) = match (unescape(name, true), unescape(path, false)) {
+            (Ok(name), Ok(path)) => (name, path),
+            (Err(why), _) | (_, Err(why)) => return unparsable(why),
+        };
+        if let Some(c) = name.chars().find(|c| " \\^`{|}".contains(*c)) {
             return unparsable(format!(
                 "invalid character {} in host name",
                 quoted(&c.to_string())
             ));
         }
-        let (name, port) = match authority.rsplit_once(':') {
-            Some((n, p)) if !authority.ends_with(']') => (n, p),
-            _ => (authority, ""),
-        };
-        if !port.bytes().all(|b| b.is_ascii_digit()) {
-            return unparsable(format!(
-                "invalid port {} after host",
-                quoted(&format!(":{port}"))
-            ));
+        match unescape(fragment, false) {
+            Err(why) if why != NOT_UTF8 => return failed(&with_scheme, &why),
+            _ => {}
+        }
+        if scheme != "https" && scheme != "http" {
+            return invalid("scheme must be http or https".into());
         }
         if authority.is_empty() {
             return invalid("missing hostname".into());
@@ -717,6 +840,35 @@ impl Host {
                 .parse::<IpAddr>()
                 .is_ok_and(|ip| ip.is_loopback())
     }
+}
+
+/// Go keeps such bytes, but no text file can hold them as a key.
+const NOT_UTF8: &str = "its escapes are not UTF-8";
+
+/// Decodes percent escapes as Go does for a path or, with `host`, for a host name, where only a
+/// percent sign and bytes above ASCII may be escaped.
+fn unescape(s: &str, host: bool) -> std::result::Result<String, String> {
+    let (bytes, mut out, mut i) = (s.as_bytes(), vec![], 0);
+    while i < bytes.len() {
+        if bytes[i] != b'%' {
+            out.push(bytes[i]);
+            i += 1;
+            continue;
+        }
+        let digit = |at: usize| (*bytes.get(at)? as char).to_digit(16);
+        match (digit(i + 1), digit(i + 2)) {
+            (Some(hi), Some(lo)) if !host || hi >= 8 || (hi, lo) == (2, 5) => {
+                out.push((hi * 16 + lo) as u8);
+            }
+            _ => {
+                let bad = &bytes[i..bytes.len().min(i + 3)];
+                let bad = quoted(&String::from_utf8_lossy(bad));
+                return Err(format!("invalid URL escape {bad}"));
+            }
+        }
+        i += 3;
+    }
+    String::from_utf8(out).map_err(|_| NOT_UTF8.into())
 }
 
 /// Why a name is not a host name, in the words of golang.org/x/net/idna.
@@ -996,6 +1148,8 @@ pub struct Resolution {
     pub glob: String,
     /// The project of the issue key, when that picked the host.
     project: String,
+    /// The key the user named with --host or $YTRACK_HOST.
+    named: String,
 }
 
 pub const MAIN_CHECKOUT: &str = "path (main checkout)";
@@ -1297,7 +1451,7 @@ impl App {
             ("url", service_url.to_string()),
             ("env", env("YTRACK_HOST")),
         ];
-        let (input, why) = match named.into_iter().find(|(_, v)| !v.is_empty()) {
+        let (input, mut why) = match named.into_iter().find(|(_, v)| !v.is_empty()) {
             Some((source, input)) => (input, Resolution::from(source)),
             None => folder_rule(c)?
                 .unwrap_or_else(|| (c.default_host.clone(), Resolution::from("default"))),
@@ -1308,6 +1462,9 @@ impl App {
             ));
         }
         let host = Host::parse(&input)?;
+        if matches!(why.source, "flag" | "env") {
+            why.named.clone_from(&host.key);
+        }
         let stored = c.host(&host.key).filter(|e| !e.url.is_empty());
         let stored = stored.and_then(|e| Host::parse(&e.url).ok());
         Ok((stored.unwrap_or(host), why))
@@ -1326,7 +1483,7 @@ impl App {
         if given.is_empty() {
             return Store::new(c).get(&host.key);
         }
-        if c.host(&host.key).is_none() && !matches!(why.source, "flag" | "env") {
+        if c.host(&host.key).is_none() && why.named != host.key {
             warn(&format!(
                 "sending YTRACK_TOKEN to {}, which is not a logged-in host in hosts.yml",
                 host.key
@@ -1625,8 +1782,84 @@ mod tests {
         ] {
             assert_eq!(yaml_string(s), want);
             let text = format!("k: {want}\n");
-            let docs = Yaml::load_from_str(&text).unwrap();
-            assert_eq!(entries(&docs[0]).unwrap()[0].1.as_str(), Some(s));
+            let docs = MarkedYaml::load_from_str(&text).unwrap();
+            let value = Value::from(&docs[0], &text);
+            assert_eq!(value.entries().unwrap()[0].1.text().as_deref(), Some(s));
+        }
+    }
+
+    #[test]
+    fn given_merge_keys_aliases_and_numbers_it_reads_what_go_reads() {
+        let text = r#"
+a: &a {url: https://a, user: anna, storage: file}
+b: &b
+  url: https://b
+  auth: &n 1.50
+  user: ~
+h: &h https://h
+default_host: *h
+hosts:
+  one: {<<: *a, user: own}
+  two:
+    user: ~
+    <<: [*b, *a]
+  three: {url: *h, user: 007, auth: *n, storage: 0x1F, paths: [~, /x, *h]}
+  five:
+    url: |-
+      a
+      b
+    user: >
+      c
+      d
+  four: {"<<": {url: no}, url: +12, user: !!float 2.50, auth: TRUE}
+"#;
+        let docs = MarkedYaml::load_from_str(text).unwrap();
+        let (default_host, hosts) = read_hosts(&Value::from(&docs[0], text)).unwrap();
+        assert_eq!(default_host, "https://h");
+        let got = |key: &str| {
+            let h = hosts.iter().find(|h| h.key == key).unwrap();
+            [&h.url, &h.user, &h.auth, &h.storage].map(String::as_str)
+        };
+        assert_eq!(got("one"), ["https://a", "own", "", "file"]);
+        assert_eq!(got("two"), ["https://b", "", "1.50", "file"]);
+        assert_eq!(got("three"), ["https://h", "007", "1.50", "0x1F"]);
+        assert_eq!(got("four"), ["+12", "2.50", "TRUE", ""]);
+        assert_eq!(got("five"), ["a\nb", "c d\n", "", ""]);
+        let three = hosts.iter().find(|h| h.key == "three").unwrap();
+        assert_eq!(three.paths, ["/x", "https://h"]);
+    }
+
+    #[test]
+    fn given_a_value_it_cannot_read_it_fails_instead_of_leaving_it_out() {
+        for text in [
+            "hosts: {a: {<<: 1}}",
+            "hosts: {a: {<<: [1]}}",
+            "hosts: {a: {url: [x]}}",
+            "hosts: {a: {user: !!binary amRvZQ==}}",
+            "hosts: {a: &a {url: x, <<: *a}}",
+            // The anchor is not where a search of the text finds it.
+            "x: &n 1.50 # &n 9\nhosts: {a: {user: *n}}",
+        ] {
+            let docs = MarkedYaml::load_from_str(text).unwrap();
+            assert!(read_hosts(&Value::from(&docs[0], text)).is_none(), "{text}");
+        }
+    }
+
+    #[test]
+    fn given_escapes_in_a_host_path_the_key_has_the_characters() {
+        let key = |s: &str| Host::parse(s).map(|h| h.key);
+        assert_eq!(
+            key("https://a.example/%41%20b/api").unwrap(),
+            "a.example/A b"
+        );
+        assert_eq!(key("https://a.example/%C3%A9%2F").unwrap(), "a.example/é");
+        assert_eq!(key("https://a%C3%A9.example").unwrap(), "xn--a-bga.example");
+        for (bad, why) in [
+            ("a.example/%zz", "invalid URL escape \"%zz\""),
+            ("a.example/%4", "invalid URL escape \"%4\""),
+            ("a%41.example", "invalid URL escape \"%41\""),
+        ] {
+            assert!(key(bad).unwrap_err().message().ends_with(why), "{bad}");
         }
     }
 

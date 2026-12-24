@@ -14,6 +14,8 @@ pub type Answer<T> = Result<std::result::Result<T, Cancelled>>;
 pub struct Prompter<R, W> {
     pub input: R,
     pub out: W,
+    /// Held while the questions are asked; None when they are not on a terminal.
+    signals: Option<signals::Watch>,
 }
 
 impl<R: BufRead, W: Write> Prompter<R, W> {
@@ -90,8 +92,10 @@ impl<R: BufRead, W: Write> Prompter<R, W> {
         if !std::io::stdin().is_terminal() {
             return self.line();
         }
+        let hidden = self.signals.as_ref().map(signals::Watch::hide);
         let config = rpassword::ConfigBuilder::new().output_discard().build();
         let read = rpassword::read_password_with_config(config);
+        drop(hidden);
         self.say("\n");
         match read {
             Ok(secret) => Ok(Ok(secret.trim().into())),
@@ -108,6 +112,150 @@ pub fn terminal() -> Prompter<impl BufRead, impl Write> {
     Prompter {
         input: std::io::stdin().lock(),
         out: std::io::stderr(),
+        signals: Some(signals::watch()),
+    }
+}
+
+/// Ctrl-C and SIGTERM at a question: "cancelled" and exit 2, with the echo back on. Only while a
+/// question is asked, so it stays out of the way of a command's own handling.
+#[cfg(unix)]
+mod signals {
+    use std::cell::UnsafeCell;
+    use std::ffi::{c_int, c_void};
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
+    // The standard library links the C library but does not expose signals or terminals.
+    unsafe extern "C" {
+        fn signal(signum: c_int, handler: usize) -> usize;
+        fn write(fd: c_int, buf: *const c_void, len: usize) -> isize;
+        fn tcgetattr(fd: c_int, state: *mut c_void) -> c_int;
+        fn tcsetattr(fd: c_int, when: c_int, state: *const c_void) -> c_int;
+        fn _exit(code: c_int) -> !;
+    }
+
+    const SIGINT: c_int = 2;
+    const SIGTERM: c_int = 15;
+    const NOW: c_int = 0;
+
+    /// Room for a struct termios, which is 60 bytes on Linux and 72 on macOS.
+    #[repr(align(8))]
+    struct State(UnsafeCell<[u8; 256]>);
+
+    // SAFETY: written only before HIDDEN is set, and read only after.
+    unsafe impl Sync for State {}
+
+    /// The terminal as it was before a hidden question.
+    static STATE: State = State(UnsafeCell::new([0; 256]));
+    static HIDDEN: AtomicBool = AtomicBool::new(false);
+
+    /// Calls only async-signal-safe functions.
+    extern "C" fn cancel(_: c_int) {
+        // The cursor is still behind a hidden question: its Enter was never typed.
+        let mut text: &[u8] = b"cancelled\n";
+        // SAFETY: STATE was filled by tcgetattr when HIDDEN is set.
+        unsafe {
+            if HIDDEN.load(SeqCst) {
+                tcsetattr(0, NOW, STATE.0.get().cast());
+                text = b"\ncancelled\n";
+            }
+            write(2, text.as_ptr().cast(), text.len());
+            _exit(2)
+        }
+    }
+
+    /// What handled the two signals before.
+    pub struct Watch([usize; 2]);
+
+    pub fn watch() -> Watch {
+        let handler = cancel as extern "C" fn(c_int) as usize;
+        // SAFETY: the handler has the signature that signal() wants.
+        Watch([SIGINT, SIGTERM].map(|s| unsafe { signal(s, handler) }))
+    }
+
+    impl Drop for Watch {
+        fn drop(&mut self) {
+            // SAFETY: these are the handlers signal() returned.
+            unsafe {
+                signal(SIGINT, self.0[0]);
+                signal(SIGTERM, self.0[1]);
+            }
+        }
+    }
+
+    pub struct Hidden;
+
+    impl Watch {
+        /// Until the guard is dropped, a signal puts the terminal back as it is now.
+        pub fn hide(&self) -> Hidden {
+            // SAFETY: STATE has room for the struct and HIDDEN is not set, so nobody reads it.
+            if unsafe { tcgetattr(0, STATE.0.get().cast()) } == 0 {
+                HIDDEN.store(true, SeqCst);
+            }
+            Hidden
+        }
+    }
+
+    impl Drop for Hidden {
+        fn drop(&mut self) {
+            HIDDEN.store(false, SeqCst);
+        }
+    }
+}
+
+/// Ctrl-C at a question: "cancelled" and exit 2. Windows has no SIGTERM.
+#[cfg(windows)]
+mod signals {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
+    use windows_sys::Win32::System::Console::{
+        CTRL_BREAK_EVENT, CTRL_C_EVENT, SetConsoleCtrlHandler,
+    };
+    use windows_sys::core::BOOL;
+
+    static HIDDEN: AtomicBool = AtomicBool::new(false);
+
+    /// Runs on a thread of its own.
+    unsafe extern "system" fn cancel(event: u32) -> BOOL {
+        if event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT {
+            return 0;
+        }
+        // At a hidden question rpassword sends the event itself, after it has put the console back,
+        // and then says it was interrupted.
+        if !HIDDEN.load(SeqCst) || event == CTRL_BREAK_EVENT {
+            eprintln!("cancelled");
+            std::process::exit(2);
+        }
+        1
+    }
+
+    pub struct Watch;
+
+    pub fn watch() -> Watch {
+        // SAFETY: the handler has the signature Windows wants and lives as long as the program.
+        unsafe { SetConsoleCtrlHandler(Some(cancel), 1) };
+        Watch
+    }
+
+    impl Drop for Watch {
+        fn drop(&mut self) {
+            // SAFETY: removes the handler that `watch` added.
+            unsafe { SetConsoleCtrlHandler(Some(cancel), 0) };
+        }
+    }
+
+    pub struct Hidden;
+
+    impl Watch {
+        pub fn hide(&self) -> Hidden {
+            HIDDEN.store(true, SeqCst);
+            Hidden
+        }
+    }
+
+    impl Drop for Hidden {
+        fn drop(&mut self) {
+            HIDDEN.store(false, SeqCst);
+        }
     }
 }
 
@@ -119,6 +267,7 @@ mod tests {
         Prompter {
             input: input.as_bytes(),
             out: vec![],
+            signals: None,
         }
     }
 
