@@ -582,7 +582,7 @@ pub fn math1(name: &str, x: f64) -> Option<f64> {
         "significand" => frexp(x).0 * 2.0,
         "fabs" => x.abs(),
         "sqrt" => x.sqrt(),
-        "cbrt" => x.cbrt(),
+        "cbrt" => libm::cbrt(x),
         "exp" => x.exp(),
         "exp10" => 10f64.powf(x),
         "exp2" => x.exp2(),
@@ -637,12 +637,47 @@ pub fn math2(name: &str, x: f64, y: f64) -> Option<f64> {
             }
             x
         }
-        // Past any order whose value is not 0 or infinite; larger ones only take longer.
-        "jn" => libm::jn(x.clamp(-1e6, 1e6) as i32, y),
-        "yn" => libm::yn(x.clamp(-1e6, 1e6) as i32, y),
+        "jn" => bessel_j(Float(x).int()?, y),
+        "yn" => bessel_y(Float(x).int()?, y),
         "pow" => x.powf(y),
         _ => return None,
     })
+}
+
+/// Orders so large that the result is 0 are answered at once, as in gojq, not by a long recurrence.
+fn bessel_j(n: i64, x: f64) -> f64 {
+    use std::f64::consts::LN_2;
+    let size = x.abs();
+    let m = n.unsigned_abs() as f64;
+    // |J_n(x)| <= (|x|/2)^|n| / |n|!
+    if 0.0 < size
+        && size.is_finite()
+        && m * (size / 2.0).ln() - libm::lgamma(m + 1.0) < -1076.0 * LN_2
+    {
+        return if n & 1 != 0 && (n < 0) != (x < 0.0) {
+            -0.0
+        } else {
+            0.0
+        };
+    }
+    libm::jn(n.clamp(i32::MIN.into(), i32::MAX.into()) as i32, x)
+}
+
+/// The same for orders whose result is infinite.
+fn bessel_y(n: i64, x: f64) -> f64 {
+    use std::f64::consts::PI;
+    let m = n.unsigned_abs() as f64;
+    if 0.0 < x
+        && x <= m - 1.0
+        && (2.0 / (PI * x)).ln() + libm::lgamma(m) - (m - 1.0) * (x / 2.0).ln() > 710.0
+    {
+        return if n < 0 && n & 1 != 0 {
+            f64::INFINITY
+        } else {
+            f64::NEG_INFINITY
+        };
+    }
+    libm::yn(n.clamp(i32::MIN.into(), i32::MAX.into()) as i32, x)
 }
 
 pub fn frexp(x: f64) -> (f64, i64) {
@@ -825,7 +860,7 @@ pub fn native(name: &'static str, v: &Val, a: &[Val]) -> Answer {
             };
             match read {
                 Ok(_) if r.peek().is_some() => return refuse(name, v),
-                Ok(j) => j.build(&|n| Ok(Lit(n.into()))).or_else(throw)?,
+                Ok(j) => j.literal().or_else(throw)?,
                 Err(e) if e == END => return failed(name, v, "unexpected EOF"),
                 Err(e) => return failed(name, v, &e),
             }

@@ -47,7 +47,30 @@ pub enum Ir {
     Builtin(usize, Vec<Code>),
 }
 
-pub type Code = Rc<Ir>;
+pub type Code = Rc<Node>;
+
+pub struct Node {
+    pub ir: Ir,
+    /// Whether it has exactly one result, unless it fails. Such code runs without a callback.
+    pub one: bool,
+}
+
+pub fn node(ir: Ir) -> Code {
+    let one = match &ir {
+        Ir::Id | Ir::Const(_) | Ir::Get(_) | Ir::Var(_) | Ir::Array(_) | Ir::Modify(..) => true,
+        Ir::Pipe(a, b) | Ir::And(a, b) | Ir::Or(a, b) | Ir::Index(a, b) => a.one && b.one,
+        Ir::If(a, b, c) => a.one && b.one && c.as_ref().is_none_or(|c| c.one),
+        Ir::Slice(a, b, c) => a.one && b.one && c.one,
+        Ir::Native(name, args) => *name != "empty" && args.iter().all(|a| a.one),
+        Ir::Object(entries) => entries
+            .iter()
+            .all(|(k, v)| k.one && v.as_ref().is_none_or(|v| v.one)),
+        Ir::Assign(_, x) => x.one,
+        Ir::Def(_, rest) => rest.one,
+        _ => false,
+    };
+    Rc::new(Node { ir, one })
+}
 
 pub struct Function {
     pub params: Vec<String>,
@@ -242,7 +265,7 @@ impl Compiler {
         let mut code = self.compile_plain(&q.body, scope)?;
         scope.truncate(depth);
         for f in defs.into_iter().rev() {
-            code = Rc::new(Ir::Def(f, code));
+            code = node(Ir::Def(f, code));
         }
         Ok(code)
     }
@@ -268,7 +291,7 @@ impl Compiler {
     }
 
     pub fn compile_plain(&mut self, body: &Body, scope: &mut Scope) -> Compiled {
-        Ok(Rc::new(match body {
+        Ok(node(match body {
             Body::Missing => return Err("missing query (try \".\")".into()),
             Body::Term(t) => return self.compile_term(t, scope),
             Body::Bind(l, patterns, r) => {
@@ -300,7 +323,7 @@ impl Compiler {
                     let mut path = vec![];
                     let r = self.compile(r, scope)?;
                     if l.constant_path(&mut path) {
-                        Ir::Native("setpath", vec![Rc::new(Ir::Const(arr(path))), r])
+                        Ir::Native("setpath", vec![node(Ir::Const(arr(path))), r])
                     } else {
                         Ir::Assign(self.compile(l, scope)?, r)
                     }
@@ -318,15 +341,14 @@ impl Compiler {
                     scope.push(("$%0".into(), Sort::Var));
                     let l = self.compile(l, scope)?;
                     scope.pop();
-                    let f =
-                        Ir::Native(operator(update), vec![Rc::new(Ir::Id), Rc::new(Ir::Var(0))]);
+                    let f = Ir::Native(operator(update), vec![node(Ir::Id), node(Ir::Var(0))]);
                     Ir::Bind(
                         r,
                         Bindings {
                             nulls: 0,
                             ways: vec![Way {
                                 pattern: Shape::Var,
-                                body: Rc::new(Ir::Modify(l, Rc::new(f))),
+                                body: node(Ir::Modify(l, node(f))),
                                 extract: None,
                             }],
                         },
@@ -388,7 +410,7 @@ impl Compiler {
                                 bound = true;
                                 scope.push((n.clone(), Sort::Var));
                             }
-                            Rc::new(Ir::Const(n.trim_start_matches('$').into()))
+                            node(Ir::Const(n.trim_start_matches('$').into()))
                         }
                         Key::Text(t) => self.compile_text(t, None, scope)?,
                         Key::Query(q) => self.compile(q, scope)?,
@@ -413,7 +435,7 @@ impl Compiler {
             Suffix::Index(i) => self.compile_index(&before, i, scope),
             Suffix::Iter => {
                 let l = self.compile_term(&before, scope)?;
-                Ok(Rc::new(Ir::Pipe(l, Rc::new(Ir::Iter))))
+                Ok(node(Ir::Pipe(l, node(Ir::Iter))))
             }
             Suffix::Optional => {
                 // Only the last step may fail: .a.b? still reports an error of .a.
@@ -425,12 +447,12 @@ impl Compiler {
                 };
                 let Some(step) = step else {
                     let body = self.compile_term(&before, scope)?;
-                    return Ok(Rc::new(Ir::Try(body, None)));
+                    return Ok(node(Ir::Try(body, None)));
                 };
                 let l = own(t.kind.clone(), rest[..rest.len() - 1].to_vec());
                 let l = self.compile_term(&l, scope)?;
                 let step = self.compile_term(&step, scope)?;
-                Ok(Rc::new(Ir::Pipe(l, Rc::new(Ir::Try(step, None)))))
+                Ok(node(Ir::Pipe(l, node(Ir::Try(step, None)))))
             }
         }
     }
@@ -438,9 +460,9 @@ impl Compiler {
     pub fn compile_index(&mut self, t: &Term, i: &Index, scope: &mut Scope) -> Compiled {
         if let Some(k) = i.constant() {
             let l = self.compile_term(t, scope)?;
-            return Ok(Rc::new(Ir::Pipe(l, Rc::new(Ir::Get(k)))));
+            return Ok(node(Ir::Pipe(l, node(Ir::Get(k)))));
         }
-        Ok(Rc::new(match i {
+        Ok(node(match i {
             Index::Name(n) => Ir::Get(n.as_str().into()),
             Index::Text(s) => {
                 let k = self.compile_text(s, None, scope)?;
@@ -453,7 +475,7 @@ impl Compiler {
             Index::Slice(start, end) => {
                 let mut bound = |q: &Option<Query>| match q {
                     Some(q) => self.compile(q, scope),
-                    None => Ok(Rc::new(Ir::Const(Null))),
+                    None => Ok(node(Ir::Const(Null))),
                 };
                 let (start, end) = (bound(start)?, bound(end)?);
                 Ir::Slice(self.compile_term(t, scope)?, end, start)
@@ -464,7 +486,7 @@ impl Compiler {
     /// Joins the parts of a string, each through `f` (tostring without a format).
     pub fn compile_text(&mut self, t: &Text, f: Option<&Kind>, scope: &mut Scope) -> Compiled {
         let parts = match t {
-            Text::Plain(s) => return Ok(Rc::new(Ir::Const(s.as_str().into()))),
+            Text::Plain(s) => return Ok(node(Ir::Const(s.as_str().into()))),
             Text::Parts(parts) => parts,
         };
         let tostring = Kind::Call("tostring".into(), vec![]);
@@ -487,13 +509,13 @@ impl Compiler {
 
     pub fn compile_kind(&mut self, k: &Kind, scope: &mut Scope) -> Compiled {
         if let Some(v) = k.constant() {
-            return Ok(Rc::new(Ir::Const(v)));
+            return Ok(node(Ir::Const(v)));
         }
         let identity = Term {
             kind: Kind::Identity,
             suffixes: vec![],
         };
-        Ok(Rc::new(match k {
+        Ok(node(match k {
             Kind::Identity => Ir::Id,
             Kind::Recurse => return self.call("recurse", &[], scope),
             Kind::Const(v) => Ir::Const(v.clone()),
@@ -503,7 +525,7 @@ impl Compiler {
             Kind::Sign(minus, t) => {
                 let t = self.compile_term(t, scope)?;
                 let f = if *minus { "_negate" } else { "_plus" };
-                Ir::Pipe(t, Rc::new(Ir::Native(f, vec![])))
+                Ir::Pipe(t, node(Ir::Native(f, vec![])))
             }
             Kind::Format(name, text) => {
                 let f = match format_function(name) {
@@ -528,10 +550,10 @@ impl Compiler {
                             // {$foo} is {foo: $foo}, while {$foo: 1} has the value of $foo as key.
                             match value {
                                 Some(_) => (var, None),
-                                None => (Rc::new(Ir::Const(n[1..].into())), Some(var)),
+                                None => (node(Ir::Const(n[1..].into())), Some(var)),
                             }
                         }
-                        Key::Name(n) => (Rc::new(Ir::Const(n.as_str().into())), None),
+                        Key::Name(n) => (node(Ir::Const(n.as_str().into())), None),
                         Key::Text(t) => (self.compile_text(t, None, scope)?, None),
                         Key::Query(q) => (self.compile(q, scope)?, None),
                     };
@@ -553,7 +575,7 @@ impl Compiler {
                 }
                 let mut other = other.as_ref().map(|q| self.compile(q, scope)).transpose()?;
                 for (test, then) in tests.into_iter().rev() {
-                    other = Some(Rc::new(Ir::If(test, then, other)));
+                    other = Some(node(Ir::If(test, then, other)));
                 }
                 return other.ok_or_else(String::new);
             }
@@ -615,7 +637,7 @@ impl Compiler {
                 }
         });
         if let Some(at) = found {
-            return Ok(Rc::new(match scope[scope.len() - 1 - at].1 {
+            return Ok(node(match scope[scope.len() - 1 - at].1 {
                 Sort::Var => Ir::Var(at),
                 Sort::Arg => Ir::Arg(at),
                 _ => Ir::Call(at, self.args(args, scope)?),
@@ -625,13 +647,13 @@ impl Compiler {
             let vars = std::env::vars_os().filter(|(k, _)| !k.is_empty());
             let text = |s: std::ffi::OsString| -> Rc<str> { s.to_string_lossy().into() };
             let env = vars.map(|(k, v)| (text(k), Str(text(v)))).collect();
-            return Ok(Rc::new(Ir::Const(Obj(Rc::new(env)))));
+            return Ok(node(Ir::Const(Obj(Rc::new(env)))));
         }
         if name.starts_with('$') {
             return Err(format!("variable not defined: {name}"));
         }
         if let Some(at) = self.builtin(name, n)? {
-            return Ok(Rc::new(Ir::Builtin(at, self.args(args, scope)?)));
+            return Ok(node(Ir::Builtin(at, self.args(args, scope)?)));
         }
         let Some(native) = native_name(name, n) else {
             return Err(format!("function not defined: {name}/{n}"));
@@ -641,7 +663,7 @@ impl Compiler {
         }
         if native == "_last" || native == "path" || native == "getpath" || native == "debug" {
             let arg = self.compile(&args[0], scope)?;
-            return Ok(Rc::new(match native {
+            return Ok(node(match native {
                 "path" => Ir::Path(arg),
                 "getpath" => Ir::GetPath(arg),
                 _ => return Err(format!("function not defined: {name}/{n}")),
@@ -651,9 +673,9 @@ impl Compiler {
         if native == "_range"
             && let (Some(c), Some(b), Some(a)) = (code.pop(), code.pop(), code.pop())
         {
-            return Ok(Rc::new(Ir::Range([a, b, c])));
+            return Ok(node(Ir::Range([a, b, c])));
         }
-        Ok(Rc::new(Ir::Native(native, code)))
+        Ok(node(Ir::Native(native, code)))
     }
 
     /// The function BUILTINS defines, compiled on first use.
@@ -663,7 +685,7 @@ impl Compiler {
         }
         if name == "last" && n == 1 {
             // Written with a private function in gojq.
-            return self.special(name, Ir::Last(Rc::new(Ir::Arg(0))));
+            return self.special(name, Ir::Last(node(Ir::Arg(0))));
         }
         let start = |line: &&str| {
             let rest = line.strip_prefix("def ").and_then(|l| l.strip_prefix(name));
@@ -701,7 +723,7 @@ impl Compiler {
             params: vec!["g".into()],
             body: OnceCell::new(),
         });
-        let _ = f.body.set(Rc::new(body));
+        let _ = f.body.set(node(body));
         Ok(Some(self.add(name, 1, f)))
     }
 }

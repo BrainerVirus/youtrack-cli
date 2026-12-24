@@ -59,7 +59,7 @@ pub fn obj<const N: usize>(entries: [(&str, Val); N]) -> Val {
 
 // Go strings hold any bytes, and @base64d makes some that are not UTF-8. A byte that is not part of
 // valid UTF-8 is kept as a character of the last private-use plane, one each, as Go counts them.
-pub const RAW: u32 = 0x10_FF00;
+pub const RAW: u32 = 0x10_FE00;
 
 pub fn from_bytes(b: &[u8]) -> String {
     let mut out = String::with_capacity(b.len());
@@ -82,7 +82,7 @@ pub fn raw_byte(c: char) -> Option<u8> {
 
 /// The bytes a string stands for.
 pub fn to_bytes(s: &str) -> Vec<u8> {
-    if !s.contains('\u{10FF80}') && !s.chars().any(|c| raw_byte(c).is_some()) {
+    if !s.chars().any(|c| raw_byte(c).is_some()) {
         return s.as_bytes().to_vec();
     }
     let mut out = vec![];

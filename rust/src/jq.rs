@@ -12,6 +12,8 @@ mod eval;
 mod json;
 mod parser;
 mod regex;
+#[cfg(test)]
+mod tests;
 mod value;
 
 use std::cell::{Cell, RefCell};
@@ -19,10 +21,10 @@ use std::cell::{Cell, RefCell};
 use crate::fault::{Fault, Result, quoted};
 use crate::output::Io;
 
-use compile::Compiler;
+use compile::{Code, Compiler};
 use eval::{Item, Machine, Run, Stop};
 use json::marshal;
-use parser::{Parser, SyntaxError};
+use parser::{Parsed, Parser, SyntaxError};
 use value::Val::{self, Bool, Float, Null, Str};
 
 pub use dates::{DAYS, MONTHS, Time, days, local_zone};
@@ -32,25 +34,26 @@ pub use value::{Val as Value, to_bytes};
 
 /// Runs the query on a JSON document and prints each result, a scalar as plain text.
 pub fn filter(doc: &[u8], query: &str, io: &Io) -> Result<()> {
-    let other = |msg: String| Fault::Other(msg);
-    // Queries nest deeper than a normal stack allows, as in a long recurse; the pages of a stack
-    // are only used when they are reached.
+    deep(|floor| execute(doc, query, io, floor))
+}
+
+/// Runs `work` with a stack that a long recursion does not fill; its pages are only used when they
+/// are reached. `work` gets the lowest address it may use.
+fn deep<T: Send>(work: impl Fn(usize) -> Result<T> + Sync) -> Result<T> {
     let run = |size: usize| {
         std::thread::scope(|s| {
-            let work = std::thread::Builder::new().stack_size(size);
-            let work = work.spawn_scoped(s, || {
+            let thread = std::thread::Builder::new().stack_size(size);
+            let thread = thread.spawn_scoped(s, || {
                 let marker = 0u8;
-                let floor = (&raw const marker as usize).saturating_sub(size - size / 8);
-                execute(doc, query, io, floor)
+                work((&raw const marker as usize).saturating_sub(size - size / 8))
             })?;
-            Ok(work.join())
+            Ok::<_, std::io::Error>(thread.join())
         })
     };
-    let done: std::io::Result<_> = run(1 << 30).or_else(|_| run(8 << 20));
-    match done {
+    match run(1 << 30).or_else(|_| run(8 << 20)) {
         Ok(Ok(result)) => result,
-        Ok(Err(_)) => Err(other("the query crashed".into())),
-        Err(e) => Err(other(format!("cannot start a thread: {e}"))),
+        Ok(Err(_)) => Err(Fault::Other("the query crashed".into())),
+        Err(e) => Err(Fault::Other(format!("cannot start a thread: {e}"))),
     }
 }
 
@@ -77,23 +80,10 @@ fn execute(doc: &[u8], query: &str, io: &Io, floor: usize) -> Result<()> {
     let parsed = Parser::new(query)
         .program()
         .map_err(|e| Fault::Other(syntax_message(query, &e)))?;
-    if let Some(path) = &parsed.import {
-        let why = format!("cannot load module: {}", quoted(path));
-        return Err(Fault::Other(why));
-    }
-    let mut compiler = Compiler::default();
-    let code = compiler
-        .compile(&parsed.query, &mut vec![])
-        .map_err(Fault::Other)?;
+    let (code, machine) = prepare(&parsed, floor).map_err(Fault::Other)?;
     let input = Reader::document(doc)
         .and_then(Json::decode)
         .map_err(Fault::Other)?;
-    let machine = Machine {
-        functions: compiler.functions.into_inner(),
-        labels: Cell::new(0),
-        floor,
-        regexes: RefCell::default(),
-    };
     let mut buffer = vec![];
     let result = machine.eval(&code, &None, Item::plain(input), &mut |x| {
         emit(&mut buffer, &x.v, io)?;
@@ -104,10 +94,27 @@ fn execute(doc: &[u8], query: &str, io: &Io, floor: usize) -> Result<()> {
         Ok(())
     });
     crate::output::print(&buffer)?;
-    let mut stop = match result {
-        Ok(()) => return Ok(()),
-        Err(stop) => stop,
+    result.or_else(ended)
+}
+
+/// Resolves a parsed query for running.
+fn prepare(parsed: &Parsed, floor: usize) -> std::result::Result<(Code, Machine), String> {
+    if let Some(path) = &parsed.import {
+        return Err(format!("cannot load module: {}", quoted(path)));
+    }
+    let mut compiler = Compiler::default();
+    let code = compiler.compile(&parsed.query, &mut vec![])?;
+    let machine = Machine {
+        functions: compiler.functions.into_inner(),
+        labels: Cell::new(0),
+        floor,
+        regexes: RefCell::default(),
     };
+    Ok((code, machine))
+}
+
+/// What a query that stopped early means for the command.
+fn ended(mut stop: Stop) -> Result<()> {
     while let Stop::Beyond(e) = stop {
         stop = *e;
     }

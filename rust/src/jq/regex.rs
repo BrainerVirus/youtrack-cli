@@ -367,9 +367,6 @@ impl Parser<'_> {
                 let text = &self.src[start..=self.at + end];
                 return fail("invalid named capture", text);
             }
-            if self.names.contains(&Some(name.clone())) {
-                return fail("duplicate capture group name", &name);
-            }
             self.at += end + 1;
             self.names.push(Some(name));
             slot = Some(self.names.len());

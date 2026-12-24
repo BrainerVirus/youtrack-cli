@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use crate::fault::quoted;
 
-use super::value::Val::{self, Arr, Bool, Float, Null, Obj, Str};
+use super::value::Val::{self, Arr, Bool, Float, Lit, Null, Obj, Str};
 use super::value::{arr, raw_byte};
 
 /// A parsed JSON document that keeps the order of keys and the text of numbers.
@@ -247,7 +247,12 @@ impl Json {
         })
     }
 
-    pub fn build(
+    /// As fromjson gives it: numbers keep their text.
+    pub fn literal(self) -> std::result::Result<Val, String> {
+        self.build(&|n| Ok(Lit(n.into())))
+    }
+
+    fn build(
         self,
         num: &dyn Fn(&str) -> std::result::Result<Val, String>,
     ) -> std::result::Result<Val, String> {
