@@ -337,7 +337,7 @@ func TestParityFeedbackScrub(t *testing.T) {
 		"?a=b&c=d", "?a b", "why?x=", "user", "PROJ", "<user>", "$1", "${1}", "\\", "`", "日本語", "ß", "ſ", "\u212a", "é", "\u00a0", "\u2028", "0", "42",
 	}
 	joins := []string{" ", " ", " ", "\n", ", ", ".", "", "-", "_", "/", ":", "(", ")", "'", "\"", "=", "@", "?", "\t", "<", ">"}
-	r := rand.New(rand.NewPCG(5, 6)) //nolint:gosec // repeatable inputs, not secrets
+	r := rand.New(rand.NewPCG(5, 6)) // repeatable inputs
 	gate := make(chan struct{}, runtime.GOMAXPROCS(0))
 	const between = "\n~~\n"
 	for i := range 120 {

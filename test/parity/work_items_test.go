@@ -245,7 +245,7 @@ func sameInputs(t *testing.T, inputs []string, in func(input string) invocation)
 // TestParityWorkDurations compares how both builds read and word durations.
 func TestParityWorkDurations(t *testing.T) {
 	url := echoServer(t)
-	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // repeatable inputs, not secrets
+	r := rand.New(rand.NewPCG(1, 2)) // repeatable inputs
 	numbers := []string{
 		"0", "1", "2", "7", "15", "30", "45", "90", "007", "0.5", "1.5", "0.25", "1.1", "1.01", "2.75", ".5", "1.", "1.0", "0.05", "0.016666666666666666666666666666",
 		"35791394", "35791395", "2147483647", "2147483648", "99999999999999999999", "0.0000000000000000000000000001", "2147483647.0000000000000000000000000001", "-1", "+1", "1e3", "1_0", "٣",
@@ -270,7 +270,7 @@ func TestParityWorkDurations(t *testing.T) {
 // TestParityWorkDays compares how both builds read and word days.
 func TestParityWorkDays(t *testing.T) {
 	url := echoServer(t)
-	r := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // repeatable inputs, not secrets
+	r := rand.New(rand.NewPCG(3, 4)) // repeatable inputs
 	inputs := []string{
 		"2024-02-29", "2023-02-29", "2000-02-29", "2100-02-29", "1970-01-01", "1969-12-31", "9999-12-31", "9999-12-30", "0000-01-01", "10000-01-01", " 2026-10-07 ", "\u00a02026-10-07", "Auto", "AUTO", "auto ", "today",
 		"2026-10-07T00:00", "2026/10/07", "2026-10-07-", "2026--10-07", "٢٠٢٦-10-07", "+2026-10-07", "2026-+1-07", "2026-10- 7", "2026-010-07",
