@@ -12,6 +12,7 @@ mod fields;
 mod flags;
 mod help;
 mod http;
+mod interrupt;
 mod issue;
 mod jq;
 mod keyring;
@@ -231,6 +232,7 @@ fn words() -> Vec<String> {
 }
 
 fn main() -> ExitCode {
+    interrupt::watch();
     let words = words();
     let mut io = Io::system();
     if color_off(&words) {

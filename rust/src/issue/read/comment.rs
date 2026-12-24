@@ -8,7 +8,7 @@ use super::files::{Attachment, attachments_of};
 use super::upload::{LocalFile, check_files, inline_refs, send_files};
 use super::{ONE_ISSUE, issue_path, on_own_issue, pages, written};
 use crate::config::{App, Host, warn};
-use crate::editor::{Source, save_draft};
+use crate::editor::{Draft, Source};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
 use crate::http::{Client, escape_segment};
@@ -216,15 +216,18 @@ fn add(app: &App, p: &Parsed) -> Result<()> {
     let source = Source::body(app, p)?;
     let paths = p.list("attach");
     let files = check_files(paths)?;
-    let (mut text, mut posted) = (String::new(), false);
+    let mut draft = None;
     let done = on_own_issue(app, &issue, |c, host| {
-        text = source.read("")?;
+        let text = source.read("")?;
         if text.trim().is_empty() {
             return Err(Fault::Other(
                 "the comment is empty; nothing was posted".into(),
             ));
         }
-        let body = inline_refs(text.clone(), paths);
+        if source.editor {
+            draft = Draft::keep("the comment was not posted", &text);
+        }
+        let body = inline_refs(text, paths);
         let path = format!(
             "{}/comments?fields=id,issue(idReadable)",
             issue_path(&issue.id)
@@ -232,7 +235,7 @@ fn add(app: &App, p: &Parsed) -> Result<()> {
         let made: Posted = c
             .json("POST", &path, Some(&text_body(&body)))
             .map_err(|f| not_found(f, c, host, &issue.id))?;
-        posted = true;
+        draft = None;
         let made = Made {
             issue: readable(made.issue.as_ref(), &issue.id),
             id: made.id.as_deref().unwrap_or_default(),
@@ -240,8 +243,8 @@ fn add(app: &App, p: &Parsed) -> Result<()> {
         };
         made.finish(app, p, c, host, &files, json.as_deref())
     });
-    if done.is_err() && source.editor && !posted && !text.trim().is_empty() {
-        save_draft("the comment was not posted", &text);
+    if let Some(draft) = draft {
+        draft.tell();
     }
     done
 }
@@ -499,7 +502,7 @@ fn edit(app: &App, p: &Parsed) -> Result<()> {
     let issue = parse_ref(&p.args[0])?;
     let id = comment_id(&p.args[1])?;
     let source = Source::body(app, p)?;
-    let (mut text, mut sent) = (String::new(), false);
+    let mut draft = None;
     let done = on_own_issue(app, &issue, |c, host| {
         let missing = |f| no_comment(f, c, host, &issue.id, id);
         // Read first: the editor opens on its text, and a missing comment fails before the user
@@ -511,7 +514,7 @@ fn edit(app: &App, p: &Parsed) -> Result<()> {
                 issue.id
             )));
         }
-        text = source.read(comment.text())?;
+        let text = source.read(comment.text())?;
         if text.trim().is_empty() {
             return Err(Fault::Other(
                 "the new text is empty; the comment was not changed".into(),
@@ -520,8 +523,11 @@ fn edit(app: &App, p: &Parsed) -> Result<()> {
         if text == comment.text() {
             warn("the text is unchanged; nothing was sent");
         } else {
+            if source.editor {
+                draft = Draft::keep("the comment was not changed", &text);
+            }
             comment = one(c, &issue.id, id, Some(&text_body(&text))).map_err(missing)?;
-            sent = true;
+            draft = None;
         }
         let of = comment.issue(&issue.id);
         if let Some(names) = &json {
@@ -532,8 +538,8 @@ fn edit(app: &App, p: &Parsed) -> Result<()> {
         }
         print(format!("{}\n", comment_url(host, of, comment.id())).as_bytes())
     });
-    if done.is_err() && source.editor && !sent && !text.trim().is_empty() {
-        save_draft("the comment was not changed", &text);
+    if let Some(draft) = draft {
+        draft.tell();
     }
     done
 }

@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 use crate::config::{App, env, os_error, read_file};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
+use crate::interrupt;
 
 fn other<T>(msg: String) -> Result<T> {
     Err(Fault::Other(msg))
@@ -99,6 +100,7 @@ fn run(command: &str, path: &Path) -> Result<()> {
 /// stderr, so stdout stays clean.
 pub fn edit(command: &str, suffix: &str, initial: &str) -> Result<String> {
     let path = temp_file("ytrack-", suffix, initial).map_err(|e| Fault::Other(os_error(&e)))?;
+    let _guard = interrupt::on_cancel(Some(&path), "");
     let text = run(command, &path)
         .and_then(|()| std::fs::read(&path).map_err(|e| Fault::Other(os_error(&e))));
     let _ = std::fs::remove_file(&path);
@@ -183,11 +185,39 @@ impl Source {
     }
 }
 
-/// Keeps text from the editor when sending it failed. `what` says what did not happen, such as "the
-/// comment was not posted".
-pub fn save_draft(what: &str, text: &str) {
-    if let Ok(path) = temp_file("ytrack-comment-", ".md", text) {
-        eprintln!("! {what}; your text is saved in {}", path.display());
+/// Text from the editor, in a file while it is being sent, so that a failure or Ctrl-C never loses
+/// it. The file goes when this is dropped, unless `tell` was called.
+pub struct Draft {
+    path: PathBuf,
+    note: String,
+    _guard: interrupt::Guard,
+}
+
+impl Draft {
+    /// `what` says what did not happen if it fails, such as "the comment was not posted".
+    pub fn keep(what: &str, text: &str) -> Option<Draft> {
+        let path = temp_file("ytrack-comment-", ".md", text).ok()?;
+        let note = format!("! {what}; your text is saved in {}\n", path.display());
+        let guard = interrupt::on_cancel(None, &note);
+        Some(Draft {
+            path,
+            note,
+            _guard: guard,
+        })
+    }
+
+    /// Says where the text is and leaves it there.
+    pub fn tell(mut self) {
+        eprint!("{}", self.note);
+        self.path = PathBuf::new();
+    }
+}
+
+impl Drop for Draft {
+    fn drop(&mut self) {
+        if !self.path.as_os_str().is_empty() {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 }
 

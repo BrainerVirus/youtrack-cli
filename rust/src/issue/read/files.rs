@@ -2,20 +2,19 @@
 
 use std::fs::File;
 use std::io::{Error, ErrorKind, Write};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::Path;
 
 use serde::Deserialize;
 
 use super::super::model::{User, json_list, json_number, json_object, json_time, json_user};
 use super::super::{not_found, on_issue, parse_ref};
-use super::interrupt;
 use super::upload::{check_files, extension, join, send_files};
 use super::{ONE_ISSUE, issue_path, on_own_issue, pages, written};
 use crate::config::{App, os_error};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
 use crate::http::Client;
+use crate::interrupt;
 use crate::output::{Style, Table, json_fields, json_str, print, rfc3339, sanitize, write_json};
 
 /// A file on an issue or a comment. An upload answers with the first four attributes only.
@@ -197,29 +196,8 @@ fn pick(
     Ok(all)
 }
 
-/// The file being written, for the thread that removes it on Ctrl-C.
-#[derive(Default)]
-struct Current {
-    /// Its name as shown, None between files.
-    name: Option<String>,
-    /// What to remove, once it exists.
-    partial: Option<PathBuf>,
-}
-
 fn save_all(c: &Client, files: &[Attachment], dir: &str, clobber: bool) -> Result<()> {
     make_dirs(dir).map_err(Fault::Other)?;
-    let current = Arc::new(Mutex::new(Current::default()));
-    let seen = current.clone();
-    interrupt::watch(move || {
-        let now = seen.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(name) = &now.name else { return };
-        if let Some(path) = &now.partial {
-            let _ = std::fs::remove_file(path);
-        }
-        eprintln!("{name}: interrupted; the partial file was removed\ncancelled");
-        // The lock is still held, so the download cannot finish or start a file meanwhile.
-        std::process::exit(2);
-    });
     let (mut used, mut failed) = (vec![], vec![]);
     for a in files {
         let (name, why) = file_name(a, &mut used);
@@ -228,10 +206,7 @@ fn save_all(c: &Client, files: &[Attachment], dir: &str, clobber: bool) -> Resul
             let own = quoted(&sanitize(a.name(), true));
             eprintln!("saving {own} as {}: {why}", quoted(&shown));
         }
-        lock(&current).name = Some(shown.clone());
-        let done = save(c, a, &join(dir, &name), clobber, &current);
-        *lock(&current) = Current::default();
-        match done {
+        match save(c, a, &join(dir, &name), clobber, &shown) {
             Ok(size) => print(format!("{shown}\t{size}\n").as_bytes())?,
             Err(why) => {
                 eprintln!("{shown}: {why}");
@@ -248,10 +223,6 @@ fn save_all(c: &Client, files: &[Attachment], dir: &str, clobber: bool) -> Resul
         files.len(),
         failed.join(", ")
     )))
-}
-
-fn lock(current: &Mutex<Current>) -> std::sync::MutexGuard<'_, Current> {
-    current.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Creates a directory and its parents, with the errors of Go's os.MkdirAll.
@@ -297,25 +268,22 @@ fn save(
     a: &Attachment,
     path: &str,
     clobber: bool,
-    current: &Mutex<Current>,
+    shown: &str,
 ) -> std::result::Result<u64, String> {
     let failed = |step: &str, at: &str, e: &Error| format!("{step} {at}: {}", os_error(e));
-    let (file, at) = {
-        let mut now = lock(current);
-        let made = if clobber {
-            temporary(path)
-        } else {
-            create(path).map(|f| (f, path.to_string())).map_err(|e| {
-                if e.kind() == ErrorKind::AlreadyExists {
-                    format!("{path} already exists; pass --clobber to overwrite it")
-                } else {
-                    failed("open", path, &e)
-                }
-            })
-        }?;
-        now.partial = Some(made.1.clone().into());
-        made
-    };
+    let (file, at) = if clobber {
+        temporary(path)
+    } else {
+        create(path).map(|f| (f, path.to_string())).map_err(|e| {
+            if e.kind() == ErrorKind::AlreadyExists {
+                format!("{path} already exists; pass --clobber to overwrite it")
+            } else {
+                failed("open", path, &e)
+            }
+        })
+    }?;
+    let note = format!("{shown}: interrupted; the partial file was removed\n");
+    let _guard = interrupt::on_cancel(Some(Path::new(&at)), &note);
     let mut to = Named {
         file,
         path: at.clone(),
@@ -326,7 +294,6 @@ fn save(
     };
     // Windows renames and removes only closed files.
     drop(to);
-    let mut now = lock(current);
     let done = done.and_then(|size| {
         if clobber {
             std::fs::rename(&at, path)
@@ -337,7 +304,6 @@ fn save(
     if done.is_err() {
         let _ = std::fs::remove_file(&at);
     }
-    now.partial = None;
     done
 }
 

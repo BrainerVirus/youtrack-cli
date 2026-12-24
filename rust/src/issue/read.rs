@@ -2,7 +2,6 @@
 
 mod comment;
 mod files;
-mod interrupt;
 mod upload;
 
 use std::io::IsTerminal;
