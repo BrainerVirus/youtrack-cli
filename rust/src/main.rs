@@ -23,6 +23,7 @@ mod prompt;
 mod skill;
 mod spec;
 mod template;
+mod unicode;
 mod upgrade;
 mod work_item;
 mod worktime;

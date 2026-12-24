@@ -48,10 +48,10 @@ parity: rust-toolchain
 test-upgrade: rust-toolchain
 	go test -count=1 -v ./test/upgrade
 
-# The command tree and completion data of rust/, written from the Go reference's.
+# The command tree, completion data and character classes of rust/, written from Go's.
 spec: rust-toolchain
-	PARITY_SPEC="$(CURDIR)/rust/src/spec.rs" PARITY_COMPLETION=1 \
-		go test -count=1 -run '^Test(WriteSpec|CompletionData)$$' ./test/parity
+	PARITY_SPEC="$(CURDIR)/rust/src/spec.rs" PARITY_COMPLETION=1 PARITY_UNICODE=1 \
+		go test -count=1 -run '^Test(WriteSpec|CompletionData|UnicodeTables)$$' ./test/parity
 	cargo fmt $(MANIFEST)
 
 # Opt-in real-instance suite against your personal YouTrack Cloud instance,

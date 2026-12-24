@@ -98,7 +98,6 @@ HTTP, from ureq:
   hundreds of thousands of levels deep can end the process when they are compared.
 - `strftime` and `strflocaltime` refuse a time billions of years away, which gojq
   formats.
-- Regular expressions know the usual Unicode classes and scripts, not all of them.
 - Templates have no complex numbers, and a string escape such as `"\xff"` that is not UTF-8 gives
   U+FFFD.
 
@@ -118,6 +117,8 @@ Text and files:
 
 - An attachment whose file name is not UTF-8 is uploaded with U+FFFD in its name; Go sends the bytes
   as they are. Messages show U+FFFD where Go leaves the byte out.
+- `--dir` refuses a folder whose name is not UTF-8, and two such files that read the same cannot be attached
+  at once. Go takes both.
 - `hosts.yml`, `config.yml` and `credentials.yml` files that are damaged, also in a second YAML document, or
   use rare YAML can be refused where Go reads them. That includes `!!binary`, which Go writes for text that
   is not UTF-8, such as a folder's name. The error names the file and changes nothing.

@@ -6,6 +6,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -22,5 +23,8 @@ func main() {
 		err = bootstrap.Run(exe, os.Args[1:])
 	}
 	fmt.Fprintf(os.Stderr, "ytrack: %v\n", err)
+	if errors.Is(err, bootstrap.ErrCancelled) {
+		os.Exit(2) // as ytrack does
+	}
 	os.Exit(1)
 }

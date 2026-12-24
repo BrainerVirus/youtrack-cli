@@ -84,6 +84,16 @@ pub fn read_file(path: &str) -> std::result::Result<Vec<u8>, String> {
     })
 }
 
+/// Refuses a folder of the command line whose name is not UTF-8: its text would name another one.
+pub fn writable_name(dir: &str) -> Result<()> {
+    if named_file(dir).to_str().is_some() {
+        return Ok(());
+    }
+    other(format!(
+        "cannot write to {dir}: the folder's name is not UTF-8; go into it and use --dir ."
+    ))
+}
+
 /// Prints a "! " warning once, however many clients a command makes.
 pub fn warn(msg: &str) {
     static SEEN: Mutex<Vec<String>> = Mutex::new(vec![]);

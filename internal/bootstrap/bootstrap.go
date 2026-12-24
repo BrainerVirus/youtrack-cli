@@ -82,6 +82,9 @@ func untilDone(ctx context.Context, f func() error) error {
 	}
 }
 
+// ErrCancelled is what Install returns after Ctrl-C or SIGTERM.
+var ErrCancelled = errors.New("cancelled; the next run finishes the installation")
+
 // errReplaced says that something else took this program's place meanwhile.
 var errReplaced = errors.New("another program was installed here meanwhile")
 
@@ -115,7 +118,7 @@ func (i *Installer) Install(exe string) error {
 	}
 	if err != nil {
 		if errors.Is(context.Cause(ctx), context.Canceled) {
-			return errors.New("cancelled; the next run finishes the installation")
+			return ErrCancelled
 		}
 		return fmt.Errorf("could not finish the installation: %w\nThe next run tries again; %s/releases has the download too", err, repo)
 	}

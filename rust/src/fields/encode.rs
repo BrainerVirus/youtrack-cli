@@ -8,6 +8,7 @@ use jiff::tz::TimeZone;
 use crate::fault::{Fault, Result, quoted};
 use crate::fold::{lower, same_text};
 use crate::issue::model::{Field, Value as Read};
+use crate::jq::float_text;
 use crate::output::rfc3339;
 use crate::worktime::day_ms;
 
@@ -706,17 +707,7 @@ fn push_float(out: &mut String, f: f64) -> std::result::Result<(), String> {
         };
         return Err(format!("json: unsupported value: {name}"));
     }
-    let size = f.abs();
-    if size != 0.0 && !(1e-6..1e21).contains(&size) {
-        let text = format!("{f:e}");
-        *out += &if size < 1.0 {
-            text
-        } else {
-            text.replace('e', "e+")
-        };
-    } else {
-        *out += &f.to_string();
-    }
+    *out += &float_text(f);
     Ok(())
 }
 

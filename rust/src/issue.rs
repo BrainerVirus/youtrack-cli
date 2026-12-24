@@ -12,6 +12,7 @@ use crate::config::{App, Config, Host, env, is_fenced};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
 use crate::http::{Client, Url, escape_segment, unescape};
+use crate::unicode;
 
 /// Runs the command at `path`.
 pub fn run(app: &App, path: &str, p: &Parsed) -> Result<()> {
@@ -51,7 +52,11 @@ fn lacks_scheme(s: &str) -> bool {
     let Some((host, path)) = s.split_once('/') else {
         return false;
     };
-    let label = |l: &str| !l.is_empty() && l.chars().all(|c| c.is_alphanumeric() || c == '-');
+    let label = |l: &str| {
+        !l.is_empty()
+            && l.chars()
+                .all(|c| unicode::letter(c) || unicode::number(c) || c == '-')
+    };
     let (name, port) = match host.rsplit_once(':') {
         Some((name, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => {
             (name, true)

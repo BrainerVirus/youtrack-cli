@@ -17,6 +17,7 @@ use std::path::{Component, Path};
 use crate::fold::{lower, same_text};
 use crate::http::{Url, unescape};
 use crate::jq::Regex;
+use crate::unicode;
 use hosts::scrub_hosts;
 
 const ISSUE_ID: &str = r"(?i)\b([A-Z][A-Z0-9_]+)-[0-9]+\b";
@@ -255,17 +256,8 @@ fn listed(list: &str, word: &str) -> bool {
     list.split_whitespace().any(|w| w == word)
 }
 
-/// Signs that Rust gives a case and Go does not: ª, ʰ, ⓐ and Ⅳ.
-fn sign(c: char) -> bool {
-    c.is_numeric() || matches!(c, 'ª' | 'º' | '\u{2B0}'..='\u{2FF}' | 'Ⓐ'..='ⓩ')
-}
-
-fn small(c: char) -> bool {
-    c.is_lowercase() && !sign(c)
-}
-
 fn cased(c: char) -> bool {
-    (c.is_uppercase() || c.is_lowercase()) && !sign(c)
+    unicode::upper(c) || unicode::lower(c)
 }
 
 /// Replaces `core` where it stands next to a letter outside ASCII that is likely another word's:
@@ -306,14 +298,14 @@ fn stands_alone(text: &[char], start: usize, end: usize, under: bool) -> bool {
         if c.is_ascii() {
             return !part(c);
         }
-        let split = first.is_uppercase() && (small(c) || small(second));
+        let split = unicode::upper(first) && (unicode::lower(c) || unicode::lower(second));
         long || !cased(c) || !cased(first) || split
     });
     let ends = text.get(end).is_none_or(|&c| {
         if c.is_ascii() {
             return !part(c);
         }
-        long || !cased(c) || !cased(last) || small(last) != small(c)
+        long || !cased(c) || !cased(last) || unicode::lower(last) != unicode::lower(c)
     });
     starts && ends
 }
@@ -337,7 +329,7 @@ fn in_code(before: &str, s: &str, after: &str) -> bool {
 }
 
 fn has_letter(s: &str) -> bool {
-    s.chars().any(char::is_alphabetic)
+    s.chars().any(unicode::letter)
 }
 
 /// Whether a name is long enough to be one: three bytes, as Go counts, with a letter.
@@ -494,16 +486,16 @@ fn name_parts(name: &str) -> Vec<String> {
     let mut parts = vec![String::new()];
     let chars: Text = name.chars().collect();
     for (i, c) in chars.iter().enumerate() {
-        if !c.is_alphanumeric() {
+        if !unicode::letter(*c) && !unicode::digit(*c) {
             parts.push(String::new());
             continue;
         }
         let before = i.checked_sub(1).map(|b| chars[b]);
-        let starts = c.is_uppercase()
+        let starts = unicode::upper(*c)
             && before.is_some_and(|b| {
-                b.is_lowercase()
-                    || b.is_numeric()
-                    || (b.is_uppercase() && chars.get(i + 1).is_some_and(|n| n.is_lowercase()))
+                unicode::lower(b)
+                    || unicode::digit(b)
+                    || (unicode::upper(b) && chars.get(i + 1).is_some_and(|n| unicode::lower(*n)))
             });
         if starts {
             parts.push(String::new());

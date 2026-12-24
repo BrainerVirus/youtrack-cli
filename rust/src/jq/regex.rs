@@ -1,17 +1,21 @@
 //! Go's regexp: RE2 syntax, the leftmost match, the first alternative, linear time.
 
+use std::rc::Rc;
+
 use crate::fold::orbit;
+use crate::unicode::{self, Table};
 
 type Error = String;
 type Span = Option<(usize, usize)>;
 
-/// The Unicode classes known by name; Go has all of them.
 type Class = fn(char) -> bool;
 
 #[derive(Clone, Debug)]
 enum Item {
     Range(char, char),
     Class(Class, bool),
+    /// The characters of a Unicode class, or all but them.
+    Table(Rc<Table>, bool),
 }
 
 #[derive(Clone, Debug)]
@@ -29,6 +33,7 @@ impl Set {
             Item::Range(a, b) => all.iter().any(|c| (a..=b).contains(&c)),
             // \W with (?i) is what \w with it does not match.
             Item::Class(f, yes) => all.iter().any(|c| f(*c)) == *yes,
+            Item::Table(t, yes) => all.iter().any(|c| t.has(*c)) == *yes,
         });
         found != self.negated
     }
@@ -97,71 +102,6 @@ fn word(c: char) -> bool {
 
 fn space(c: char) -> bool {
     matches!(c, '\t' | '\n' | '\u{c}' | '\r' | ' ')
-}
-
-fn mark(c: char) -> bool {
-    matches!(c as u32, 0x300..=0x36F | 0x483..=0x489 | 0x591..=0x5BD | 0x610..=0x61A
-        | 0x64B..=0x65F | 0x900..=0x903 | 0x93A..=0x94F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF
-        | 0x20D0..=0x20FF | 0xFE00..=0xFE0F | 0xFE20..=0xFE2F)
-}
-
-fn symbol(c: char) -> bool {
-    matches!(c, '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~' | '¢'..='©' | '¬' | '®'..='±'
-        | '´' | '¸' | '×' | '÷' | '\u{20A0}'..='\u{20CF}' | '\u{2100}'..='\u{214F}'
-        | '\u{2190}'..='\u{23FF}' | '\u{2500}'..='\u{27BF}' | '\u{1F000}'..='\u{1FAFF}')
-        && !matches!(c, '§' | '«')
-}
-
-fn punctuation(c: char) -> bool {
-    (c.is_ascii_punctuation() && !symbol(c))
-        || matches!(c, '¡' | '§' | '«' | '¶' | '·' | '»' | '¿' | '\u{2010}'..='\u{2027}'
-            | '\u{2030}'..='\u{205E}' | '\u{3001}'..='\u{3003}' | '\u{3008}'..='\u{3011}')
-}
-
-fn unicode_class(name: &str) -> Option<Class> {
-    Some(match name {
-        "Any" => |_| true,
-        "L" => |c| c.is_alphabetic() && !mark(c) && !c.is_numeric(),
-        "Lu" => char::is_uppercase,
-        "Ll" => char::is_lowercase,
-        "M" | "Mn" => mark,
-        "N" => char::is_numeric,
-        "Nd" => |c| {
-            c.is_numeric()
-                && (c.is_ascii_digit()
-                    || (c as u32) >= 0x660
-                        && c.to_string().parse::<f64>().is_err()
-                        && !matches!(c as u32, 0x2070..=0x2189 | 0x2460..=0x24FF | 0x3007..=0x3029))
-        },
-        "P" => punctuation,
-        "S" => symbol,
-        "Z" | "Zs" => |c| c.is_whitespace() && !c.is_control(),
-        "C" | "Cc" => char::is_control,
-        "Latin" => |c| {
-            c.is_alphabetic()
-                && matches!(c as u32, 0x41..=0x24F | 0x1E00..=0x1EFF | 0x2C60..=0x2C7F | 0xA720..=0xA7FF | 0xFF21..=0xFF5A)
-        },
-        "Greek" => |c| matches!(c as u32, 0x370..=0x3FF | 0x1F00..=0x1FFF),
-        "Cyrillic" => {
-            |c| matches!(c as u32, 0x400..=0x52F | 0x1C80..=0x1C8F | 0x2DE0..=0x2DFF | 0xA640..=0xA69F)
-        }
-        "Hebrew" => |c| matches!(c as u32, 0x591..=0x5F4 | 0xFB1D..=0xFB4F),
-        "Arabic" => {
-            |c| matches!(c as u32, 0x600..=0x6FF | 0x750..=0x77F | 0x8A0..=0x8FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFC)
-        }
-        "Thai" => |c| matches!(c as u32, 0xE01..=0xE3A | 0xE40..=0xE5B),
-        "Han" => {
-            |c| matches!(c as u32, 0x2E80..=0x2FD5 | 0x3005 | 0x3007 | 0x3021..=0x3029 | 0x3038..=0x303B | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAD9 | 0x20000..=0x3FFFF)
-        }
-        "Hiragana" => |c| matches!(c as u32, 0x3041..=0x3096 | 0x309D..=0x309F),
-        "Katakana" => {
-            |c| matches!(c as u32, 0x30A1..=0x30FA | 0x30FD..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D)
-        }
-        "Hangul" => {
-            |c| matches!(c as u32, 0x1100..=0x11FF | 0x3131..=0x318E | 0xA960..=0xA97C | 0xAC00..=0xD7A3)
-        }
-        _ => return None,
-    })
 }
 
 fn ascii_class(name: &str) -> Option<Class> {
@@ -446,8 +386,8 @@ impl Parser<'_> {
             }
             None => &name,
         };
-        match unicode_class(name) {
-            Some(class) => Ok(Some(Item::Class(class, yes))),
+        match unicode::class(name) {
+            Some((table, is)) => Ok(Some(Item::Table(Rc::new(table), yes == is))),
             None => fail("invalid character class range", &self.src[start..self.at]),
         }
     }

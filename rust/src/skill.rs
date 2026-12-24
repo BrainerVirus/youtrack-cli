@@ -6,7 +6,7 @@ pub mod registry;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::config::App;
+use crate::config::{App, writable_name};
 use crate::fault::{Fault, Result, usage};
 use crate::flags::Parsed;
 use crate::output::{Style, Table, json_str, paint, print, sanitize};
@@ -90,6 +90,7 @@ fn json_path(p: &Path) -> String {
 }
 
 fn install_all(app: &App, p: &Parsed) -> Result<()> {
+    writable_name(p.text("dir"))?;
     let dirs = match p.text("dir") {
         "" if p.changed("dir") => {
             return usage("`--dir` needs a directory, e.g. --dir ~/.claude/skills");
@@ -266,6 +267,7 @@ fn remove(app: &App, p: &Parsed) -> Result<()> {
     if dir.is_empty() {
         return usage("`--dir` is required, e.g. --dir ~/.cursor/skills");
     }
+    writable_name(dir)?;
     let root = absolute(&expand_home(dir)).map_err(|e| Fault::Other(e.text()))?;
     let removed = uninstall(&root).map_err(|e| {
         Fault::Other(match e {

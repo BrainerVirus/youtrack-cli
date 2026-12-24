@@ -95,18 +95,44 @@ pub fn to_bytes(s: &str) -> Vec<u8> {
     out
 }
 
+/// The fewest digits that stand for `f`, with an exponent. When two such numbers are equally near,
+/// Go takes the one that ends in an even digit, and Rust the higher one.
+pub fn shortest(f: f64) -> String {
+    let text = format!("{f:e}");
+    let digits = text.split('e').next().unwrap_or_default();
+    let count = digits.bytes().filter(u8::is_ascii_digit).count();
+    let near = format!("{f:.*e}", count.saturating_sub(1));
+    if near.parse() == Ok(f) { near } else { text }
+}
+
+/// `shortest` without an exponent.
+pub fn decimal(f: f64) -> String {
+    let (text, near) = (format!("{f:e}"), shortest(f));
+    if text == near {
+        return f.to_string();
+    }
+    // They differ in the last digit only.
+    let last = near.split('e').next().and_then(|d| d.chars().last());
+    let whole = f.to_string();
+    let zeros = whole.len() - whole.trim_end_matches('0').len();
+    let zeros = if whole.contains('.') { 0 } else { zeros };
+    let end = whole.len() - zeros;
+    let digit = last.unwrap_or('0');
+    format!("{}{digit}{}", &whole[..end - 1], &whole[end..])
+}
+
 /// A number as encoding/json and gojq print it.
 pub fn float_text(f: f64) -> String {
     let size = f.abs();
     if size != 0.0 && !(1e-6..1e21).contains(&size) {
-        let text = format!("{f:e}");
+        let text = shortest(f);
         return if text.contains("e-") {
             text
         } else {
             text.replace('e', "e+")
         };
     }
-    f.to_string()
+    decimal(f)
 }
 
 impl Val {

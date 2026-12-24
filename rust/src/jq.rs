@@ -36,7 +36,7 @@ use value::Val::{self, Bool, Float, Null, Str};
 pub use dates::{DAYS, MONTHS, Time, days, local_zone};
 pub use json::{Escape, Json, Reader, prettify, quote};
 pub use regex::Regex;
-pub use value::{Val as Value, to_bytes};
+pub use value::{Val as Value, decimal, float_text, shortest, to_bytes};
 
 /// Runs the query on a JSON document and prints each result, a scalar as plain text.
 pub fn filter(doc: &[u8], query: &str, io: &Io) -> Result<()> {

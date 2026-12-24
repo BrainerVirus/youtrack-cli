@@ -13,7 +13,9 @@ use crate::http::now_ms;
 use crate::jq::{
     DAYS, MONTHS, Reader, Regex, Time, Value, days, deep, local_zone, plain, to_bytes,
 };
+use crate::jq::{decimal, shortest};
 use crate::output::{Io, column_widths, display_width, print, truncate};
+use crate::unicode;
 
 use Value::{Arr, Bool, Float, Int, Null, Obj, Str};
 
@@ -78,7 +80,7 @@ impl Token {
 const BLANK: [char; 4] = [' ', '\t', '\r', '\n'];
 
 fn word_char(c: char) -> bool {
-    c == '_' || c.is_alphabetic() || c.is_numeric()
+    c == '_' || unicode::letter(c) || unicode::digit(c)
 }
 
 /// Go's %#U.
@@ -1177,11 +1179,11 @@ fn go_float(f: f64) -> String {
     if f.is_infinite() {
         return if f > 0.0 { "+Inf" } else { "-Inf" }.into();
     }
-    let text = format!("{f:e}");
+    let text = shortest(f);
     let (digits, exponent) = text.split_once('e').unwrap_or((&text, "0"));
     let n: i32 = exponent.parse().unwrap_or(0);
     if f == 0.0 || (-4..6).contains(&n) {
-        return f.to_string();
+        return decimal(f);
     }
     let sign = if n < 0 { '-' } else { '+' };
     format!("{digits}e{sign}{:02}", n.abs())

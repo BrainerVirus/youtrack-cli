@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -134,6 +135,35 @@ func TestInstallKeepsAProgramInstalledMeanwhile(t *testing.T) {
 	}
 }
 
+// another answers a request for one release with another one.
+type another struct{ http.RoundTripper }
+
+func (a another) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.URL.Path = strings.Replace(r.URL.Path, "/tags/v1.2.0", "/tags/v1.3.0", 1)
+	return a.RoundTripper.RoundTrip(r)
+}
+
+func TestInstallRefusesAnotherReleaseThanItsOwn(t *testing.T) {
+	i, exe, _ := installer(t, "1.2.0", &upgradetest.Release{Version: "1.3.0", Binary: program("1.3.0")})
+	i.Releases.HTTP.Transport = another{i.Releases.HTTP.Transport}
+	err := i.Install(exe)
+	if err == nil || !strings.Contains(err.Error(), "asked for release v1.2.0 and got v1.3.0") {
+		t.Errorf("got %v", err)
+	}
+	if got := content(t, exe); got != old {
+		t.Errorf("the program became %q", got)
+	}
+}
+
+func TestTheSignatureCheckCanBeCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := exactTag("v0.10.1").Verify(ctx, nil, nil); !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestACancelledCheckDoesNotWait(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	hang := make(chan struct{})
@@ -153,7 +183,7 @@ func TestOnlyTheSignatureOfItsOwnTagIsAccepted(t *testing.T) {
 	if err := verify("v0.10.1", sums); err != nil {
 		t.Errorf("the real signature was refused: %v", err)
 	}
-	for _, tag := range []string{"v0.10.2", "v0.10.10", "v0x10.1"} {
+	for _, tag := range []string{"v0.10.2", "v0.10.10", "v0x10.1", "v0.10", "v0.1"} {
 		if verify(tag, sums) == nil {
 			t.Errorf("v0.10.1's signature was accepted for %s", tag)
 		}

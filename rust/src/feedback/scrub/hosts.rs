@@ -12,6 +12,7 @@
 
 use super::{Marks, Text, listed, replace};
 use crate::fold::lower;
+use crate::unicode::letter;
 
 /// Words that announce a host, a dot or *. in front, the name, its port and a parenthesis after it. A
 /// label may hold a mark.
@@ -100,11 +101,6 @@ pub fn scrub_hosts(t: &mut Text, marks: &mut Marks) {
         let end = &whole[rest.len()..];
         format!("{host}{}{}{path}{end}", m.get(1), &m.get(2)[..1])
     });
-}
-
-/// Go's unicode.IsLetter, for which Ⅳ is a number.
-fn letter(c: char) -> bool {
-    c.is_alphabetic() && !c.is_numeric()
 }
 
 struct Found<'a> {

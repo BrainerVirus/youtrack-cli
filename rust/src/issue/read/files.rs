@@ -10,7 +10,7 @@ use super::super::model::{User, json_list, json_number, json_object, json_time, 
 use super::super::{not_found, on_issue, parse_ref};
 use super::upload::{check_files, extension, join, send_files};
 use super::{ONE_ISSUE, issue_path, on_own_issue, pages, written};
-use crate::config::{App, os_error};
+use crate::config::{App, os_error, writable_name};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
 use crate::http::Client;
@@ -150,6 +150,7 @@ pub fn download(app: &App, p: &Parsed) -> Result<()> {
         return usage("expected an issue ID or URL, e.g. APP-123");
     };
     let issue = parse_ref(issue)?;
+    writable_name(p.text("dir"))?;
     on_issue(app, &issue, false, |c, host| {
         let all = attachments_of(c, &issue.id).map_err(|f| not_found(f, c, host, &issue.id))?;
         let picked = pick(all, &issue.id, p.text("comment"), wanted)?;

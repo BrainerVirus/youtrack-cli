@@ -105,14 +105,15 @@ func TestParityOddAnswers(t *testing.T) {
 
 // TestParityFold matches every pair of these letters and classes in any case.
 func TestParityFold(t *testing.T) {
-	const text = `"kKKsSſσςΣßẞİıiIǅǄǆµμΜᾳᾼᾀᾈβϐé5 _"`
+	const text = `"kKKsSſσςΣßẞİıiIǅǄǆµμΜᾳᾼᾀᾈβϐé5ⓐⅣªˣ٣ा𐌀 _"`
 	var list []string
-	for _, class := range []string{`[^a-z]`, `[a-z]`, `\\w`, `\\W`, `[^\\w]`, `[^\\W]`, `\\p{Lu}`, `\\P{Lu}`, `[^\\P{Lu}]`, `\\p{Ll}`, `[^\\p{Ll}]`, `[[:^alpha:]]`, `[[:upper:]]`, `[Α-Ω]`, `[^σ]`, "ς", "ǅ", "ß", "i", "K", "ᾼ"} {
+	for _, class := range []string{`[^a-z]`, `[a-z]`, `\\w`, `\\W`, `[^\\w]`, `[^\\W]`, `\\p{Lu}`, `\\P{Lu}`, `[^\\P{Lu}]`, `\\p{Ll}`, `[^\\p{Ll}]`, `[[:^alpha:]]`, `[[:upper:]]`, `[Α-Ω]`, `[^σ]`, "ς", "ǅ", "ß", "i", "K", "ᾼ", `\\p{Lt}`, `\\p{N}`, `\\p{Nd}`, `\\pL`, `\\PL`, `\\p{Letter}`, `\\p{greek}`, `\\p{^Greek}`, `\\p{So}`, `\\p{Assigned}`, `\\p{Any}`, `\\p{ASCII}`, `\\p{lc}`, `\\p{Old_Italic}`, `\\p{Mc}`, `\\p{Nope}`} {
 		list = append(list, text+` | explode | map([.] | implode | select(test("^`+class+`$"; "i"))) | add`)
 	}
 	list = append(list,
 		`["a.b", "-", "a", "[", ":"] | map([test("[\\w-.]+"), test("[a\\d-z]"), test("[[:]"), test("^[[:a]+$")])`,
 		`"a" | test("[[:nope:]]")`,
+		`[2154523313681200.25, 0.1, 1e23, 5e-324, 1.7976931348623157e308, 123456789012345680000, 4.35, 0.000001234, 2.5e-7, 8.41e21, 9007199254740993] | map(. * 1.0), map(tostring)`,
 		`reduce range(14) as $i (123456789012345678901237; . * .) | [. % 1000007, (. / 98765432109876543210987 | tostring | length)]`,
 		`[98765432109876543210987654321098765432109876543210, -999999999999999999000000000000000000] | map(. % 12345678901234567890123, . / 999999999000000000, . * .)`,
 	)
@@ -132,13 +133,15 @@ func TestParityOddNames(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		args []string
-		home bool // with HOME in an odd folder, and the login there
+		home bool   // with HOME in an odd folder, and the login there
+		rust string // refused with this by ytrack only, because it could write elsewhere
 	}{
 		{name: "a comment file", args: []string{"issue", "comment", "add", "NSR-40", "--body-file", "{FILE}"}},
 		{name: "a comment file after =", args: []string{"issue", "comment", "add", "NSR-40", "--body-file={FILE}"}},
 		{name: "a field from a file", args: []string{"api", "/issues/NSR-40/comments", "-F", "text=@{FILE}"}},
 		{name: "a missing file", args: []string{"issue", "comment", "add", "NSR-40", "--body-file", "{FILE}.no"}},
 		{name: "an attachment", args: []string{"issue", "attach", "NSR-40", "{FILE}"}},
+		{name: "a folder to download to", args: []string{"issue", "download", "NSR-40", "--dir", "{FILE}.d"}, rust: "the folder's name is not UTF-8; go into it and use --dir ."},
 		{name: "a home folder", args: []string{"issue", "view", "NSR-40"}, home: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -182,6 +185,12 @@ func TestParityOddNames(t *testing.T) {
 					o.requests = append(o.requests, fmt.Sprintf("%s %s?%s %s", r.Method, r.Path, r.RawQuery, body))
 				}
 				return o
+			}
+			if c.rust != "" {
+				if got := run(b.rust); got.code != 1 || !strings.Contains(got.stderr, c.rust) || len(got.requests) > 0 {
+					t.Errorf("%+v", got)
+				}
+				return
 			}
 			want := run(b.golang)
 			if missing := strings.Contains(c.name, "missing"); missing != (want.code != 0) {

@@ -13,6 +13,7 @@
 
 use crate::fault::quoted;
 use crate::fold::{lower, same_text};
+use crate::unicode;
 
 use super::define::{Definition, User};
 
@@ -142,29 +143,7 @@ fn by_localized_name(
 
 /// Unicode's dash punctuation, and the minus sign.
 fn is_dash(c: char) -> bool {
-    c == '-'
-        || matches!(
-            c as u32,
-            0x58A | 0x5BE | 0x1400 | 0x1806 | 0x2010
-                ..=0x2015
-                    | 0x2212
-                    | 0x2E17
-                    | 0x2E1A
-                    | 0x2E3A
-                    | 0x2E3B
-                    | 0x2E40
-                    | 0x2E5D
-                    | 0x301C
-                    | 0x3030
-                    | 0x30A0
-                    | 0xFE31
-                    | 0xFE32
-                    | 0xFE58
-                    | 0xFE63
-                    | 0xFF0D
-                    | 0x10D6E
-                    | 0x10EAD
-        )
+    c == '−' || unicode::dash(c)
 }
 
 /// A field name without case or separators.
@@ -221,16 +200,9 @@ fn word_prefix(s: &str, p: &str) -> bool {
         None if version_like(p) => None,
         None => rest.strip_prefix(" - ").or(rest.strip_prefix(' ')),
     };
-    // Fractions, Roman and circled numerals are neither letters nor digits.
-    let numeral = |c: char| {
-        matches!(c as u32, 0xB2 | 0xB3 | 0xB9 | 0xBC..=0xBE | 0x9F4..=0x9F9 | 0x2070 | 0x2074..=0x2079
-            | 0x2080..=0x2089 | 0x2150..=0x2182 | 0x2185..=0x218B | 0x2460..=0x24FF | 0x2776..=0x2793
-            | 0x3007 | 0x3021..=0x3029 | 0x3038..=0x303A | 0x3192..=0x3195 | 0x3220..=0x3229
-            | 0x3248..=0x325F | 0x3280..=0x3289 | 0x32B1..=0x32BF)
-    };
     after
         .and_then(|a| a.chars().next())
-        .is_some_and(|c| c.is_alphanumeric() && !numeral(c))
+        .is_some_and(|c| unicode::letter(c) || unicode::digit(c))
 }
 
 /// What a typed value or user matched.
