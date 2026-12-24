@@ -902,6 +902,25 @@ mod tests {
     }
 
     #[test]
+    fn given_a_machine_whose_first_label_is_short_it_hides_the_whole_name() {
+        let s = Scrubber {
+            home: String::new(),
+            hosts: vec![],
+            people: vec![],
+            machine: "pc.corp.example".into(),
+            projects: vec![],
+            dirs: vec![],
+        };
+        check(
+            &s,
+            &[
+                ("on PC.corp.example now", "on <machine> now"),
+                ("a pc.", "a pc."),
+            ],
+        );
+    }
+
+    #[test]
     fn given_the_leaks_a_review_found_none_is_left() {
         let s = Scrubber {
             home: "/home/alex".into(),

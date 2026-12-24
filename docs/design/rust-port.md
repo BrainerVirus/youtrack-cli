@@ -74,10 +74,15 @@ Stricter on purpose:
 
 TLS, from rustls and its checks:
 
-- RSA keys under 2048 bits and certificates with a critical policy constraint
-  (`requireExplicitPolicy`) are refused.
-- A server certificate that is a CA itself needs its issuer in the trust store: intermediate
-  certificates that the server sends are not followed, and an issuer with name constraints is refused.
+- RSA keys under 2048 bits are refused.
+- Certificate policies are not followed: a chain is refused when a certificate below the trusted one
+  requires a policy (`requireExplicitPolicy`) or maps one to or from any policy.
+- A server or intermediate certificate whose only suitable purpose is "any" (`anyExtendedKeyUsage`), and
+  version 2 certificates, are refused.
+- Under a CA that limits e-mail addresses or URIs, a server certificate with such names is refused, unless
+  it is a CA itself.
+- Certificates with dates in a form that RFC 5280 does not allow, or with quoted e-mail addresses under name
+  constraints, are refused.
 - A wildcard directly below the top level, such as `*.localhost`, matches nothing.
 - Some errors have other words: Go adds `(possibly because of ...)` to an unknown authority, and
   names the legacy Common Name when a certificate has no other name.
@@ -87,6 +92,8 @@ HTTP, from ureq:
 - Requests use HTTP/1.1; Go negotiates HTTP/2 over TLS. `api --include` and `--debug` show it.
 - A response with more than 128 headers, a folded header or a blank before a header's colon is an
   error. A header value that is not UTF-8 is shown with U+FFFD.
+- A token that is not ASCII and an `HTTP/2.0` status line are errors. A response cut inside a header line is
+  asked for again.
 - Errors about a response that breaks the protocol, and about JSON of another shape than expected,
   have other words; Go's name its own types. A failed DNS lookup does not name the DNS server.
 
