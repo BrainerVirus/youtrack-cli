@@ -19,16 +19,16 @@ import (
 
 // feedbackHome is a home folder with private data in every place feedback
 // reads: hosts, logins, a project cache and a project folder. Its hosts are
-// tied to another folder, so the doctor report contacts none of them.
+// tied to another folder and none is the default, so the doctor report contacts
+// none of them: some exist.
 type feedbackHome struct {
 	home, bin, dir string
-	// partial is set while the Rust build has no doctor report of its own; the
-	// report is then left out of the comparison.
-	partial bool
+	// rust and golang are the builds, installed in this home: the doctor report
+	// says where the binary is and what kind it is.
+	rust, golang string
 }
 
-const feedbackHosts = `default_host: acme.youtrack.cloud
-hosts:
+const feedbackHosts = `hosts:
   acme.youtrack.cloud: {url: "https://acme.youtrack.cloud", user: jperez, storage: file, paths: ["/none/**"]}
   "tools.example.org/youtrack": {url: "https://tools.example.org/youtrack", user: mlopez, storage: file, paths: ["/none/**"]}
   "10.1.2.3:8080": {url: "http://10.1.2.3:8080", user: "Ana María", storage: file, paths: ["/none/**"]}
@@ -54,10 +54,9 @@ func newFeedbackHome(t *testing.T) feedbackHome {
 	} {
 		h.write(t, name, text, 0o600)
 	}
-	probe := exec.CommandContext(t.Context(), builds(t).rust, "doctor")
-	probe.Dir, probe.Env = h.dir, h.env()
-	out, _ := probe.CombinedOutput()
-	h.partial = strings.Contains(string(out), "not ported yet")
+	h.rust, h.golang = filepath.Join(home, "exe-r", "ytrack"), filepath.Join(home, "exe-g", "ytrack")
+	install(t, false, h.rust)
+	install(t, true, h.golang)
 	return h
 }
 
@@ -89,18 +88,20 @@ func (h feedbackHome) env() []string {
 		"YTRACK_CONFIG_DIR=" + h.home + "/config", "YTRACK_CACHE_DIR=" + h.home + "/cache",
 		"XDG_STATE_HOME=" + h.home + "/state", "XDG_DATA_HOME=" + h.home + "/data", "YTRACK_NO_UPDATE_NOTIFIER=1",
 		"DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus", "XDG_RUNTIME_DIR=" + h.home,
+		// Should a build ask one of the hosts all the same, it gets nowhere.
+		"HTTPS_PROXY=http://127.0.0.1:1", "HTTP_PROXY=http://127.0.0.1:1",
 	}
 }
 
 var (
 	builtFrom   = regexp.MustCompile(`ytrack \S+ \((release|development build)\)`)
 	savedBody   = regexp.MustCompile(`ytrack-feedback-[0-9]+\.md`)
-	checkReport = regexp.MustCompile(`(?s)<details>.*?</details>`)
+	installedIn = regexp.MustCompile(`exe-[rg]`)
 	issueLink   = regexp.MustCompile(`https://github\.com/BrainerVirus/youtrack-cli/issues/new\?\S+`)
 )
 
-// clean hides what differs by design: the version, the name of a temporary
-// file and, while it is not ported, the doctor report.
+// clean hides what differs by design: the version, where the build is and the
+// name of a temporary file.
 func (h feedbackHome) clean(s string) string {
 	s = issueLink.ReplaceAllStringFunc(s, func(link string) string {
 		_, query, _ := strings.Cut(link, "?")
@@ -114,9 +115,7 @@ func (h feedbackHome) clean(s string) string {
 		}
 		return fmt.Sprintf("LINK labels=%v title=%v\n%s", q["labels"], q["title"], strings.Join(q["body"], ""))
 	})
-	if h.partial {
-		s = checkReport.ReplaceAllString(s, "REPORT")
-	}
+	s = installedIn.ReplaceAllString(s, "exe")
 	return savedBody.ReplaceAllString(builtFrom.ReplaceAllString(s, "ytrack VERSION"), "SAVED")
 }
 
@@ -170,10 +169,9 @@ func (h feedbackHome) sent(t *testing.T) []string {
 
 func (h feedbackHome) compare(t *testing.T, args []string, env ...string) outcome {
 	t.Helper()
-	b := builds(t)
-	got := h.run(t, b.rust, args, env...)
+	got := h.run(t, h.rust, args, env...)
 	got.requests = h.sent(t)
-	want := h.run(t, b.golang, args, env...)
+	want := h.run(t, h.golang, args, env...)
 	want.requests = h.sent(t)
 	compare(t, got, want)
 	return got
@@ -198,6 +196,9 @@ func TestParityFeedback(t *testing.T) {
 		h := newFeedbackHome(t)
 		h.program(t, "gh", ghOn, "echo created")
 		got := h.compare(t, h.private("--dry-run"))
+		if !strings.Contains(got.stdout, "no logged-in host is meant for this folder") {
+			t.Fatal("the report asks a host that may exist")
+		}
 		if got.code != 0 || len(got.requests) != 0 || !strings.Contains(got.stdout, "<PROJ-N>") {
 			t.Errorf("exit %d, sent %q\n%s", got.code, got.requests, got.stdout)
 		}
@@ -287,7 +288,6 @@ func TestParityFeedback(t *testing.T) {
 
 // TestParityFeedbackPrompts answers the questions on a terminal.
 func TestParityFeedbackPrompts(t *testing.T) {
-	b := builds(t)
 	for _, c := range []struct {
 		name, input string
 		args        []string
@@ -304,7 +304,7 @@ func TestParityFeedbackPrompts(t *testing.T) {
 			h := newFeedbackHome(t)
 			h.program(t, "gh", `if [ "$1" = auth ]; then exit 0; fi`, "echo created")
 			var got [2]outcome
-			for i, bin := range []string{b.rust, b.golang} {
+			for i, bin := range []string{h.rust, h.golang} {
 				// script and stty come from the real PATH; the build gets its own.
 				env := append(h.env(), "PATH="+os.Getenv("PATH"))
 				args := append([]string{"-c", `PATH="$0"; export PATH; exec "$@"`, h.bin, bin, "feedback"}, c.args...)
@@ -323,11 +323,10 @@ func TestParityFeedbackPrompts(t *testing.T) {
 // private names, addresses, paths, tokens and words that must stay.
 func TestParityFeedbackScrub(t *testing.T) {
 	h := newFeedbackHome(t)
-	b := builds(t)
 	mangled := strings.NewReplacer("/", "-", ".", "-").Replace(h.home)
 	parts := []string{
 		"acme.youtrack.cloud", "ACME.YouTrack.cloud:443", "https://acme.youtrack.cloud/issue/KRN-7?tab=x#y", "https://acme.youtrack.cloud:x/a", "acme", "Acme's", "acmeish", "http://10.1.2.3:8080/api", "10.1.2.3", "10.1.2.3:8080", "tools.example.org/youtrack", "HTTPS://Tools.Example.org/youtrack/a%20b/ü", "other.myjetbrains.com",
-		"https://github.com/BrainerVirus/youtrack-cli/issues/1?a=b", "git@github.com:BrainerVirus/youtrack-cli.git", "git@gitlab.example:team/app.git", "ssh://git@h.example/x", "git+ssh://u:p@h.example/x", "https://u:p@acme.youtrack.cloud/x", "git://h.example/a", "ftp://h.example", "http://[::1]:80/x", "https://%zz/", "http://h/%zz", "x://",
+		"https://github.com/BrainerVirus/youtrack-cli/issues/1?a=b", "git@github.com:BrainerVirus/youtrack-cli.git", "git@gitlab.example:team/app.git", "ssh://git@h.example/x", "git+ssh://u:p@h.example/x", "https://u:p@acme.youtrack.cloud/x", "git://h.example/a", "ftp://h.example", "http://[::1]:80/x", "https://%zz/", "http://h/%zz", "x://", "http://10.1.2.3:8080:", "https://acme.youtrack.cloud:", "http://::1/x", "ssh://git@h.example:team/app.git", "https://u:p@h.example:1:2/x", "ftp://a:b:c",
 		"jperez", "JPEREZ", "jperez2", "mlopez", "Ana María", "ana maría", "jose@acme.com", "José@Ácme.com", "a@10.1.2.3", "token@10.0.0.5:8080", "a@b", "x@y.z1",
 		"KRN", "krn", "KRN-1", "krn-22", "KRNL", "IT", "it", "It", "IT-3", "Zq2-5", "zq2", "utf-8", "SHA-256", "a-1", "A1_B-9",
 		"perm:a.b.c", "perm-YQ==.Yg==.s3cr3t", "Bearer abc.def", "basic  dXNlcg==", "token: hunter2", "token: GET", "password=\"x y\"", "API_KEY = 'zzz'", "secret:none", "api-key:required", strings.Repeat("a1", 16), strings.Repeat("ab", 16), strings.Repeat("a1", 15) + "x",
@@ -356,7 +355,7 @@ func TestParityFeedbackScrub(t *testing.T) {
 			gate <- struct{}{}
 			defer func() { <-gate }()
 			args := []string{"--title=" + title, "--actual=" + strings.Join(texts, between), "--dry-run"}
-			got, want := h.run(t, b.rust, args), h.run(t, b.golang, args)
+			got, want := h.run(t, h.rust, args), h.run(t, h.golang, args)
 			ours, theirs := strings.Split(got.stdout, between), strings.Split(want.stdout, between)
 			if len(ours) != len(theirs) || got.code != want.code {
 				t.Fatalf("exit %d, %d texts, want %d, %d\n%s", got.code, len(ours), want.code, len(theirs), got.stderr)

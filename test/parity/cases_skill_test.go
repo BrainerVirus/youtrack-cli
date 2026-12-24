@@ -490,7 +490,7 @@ func TestSkillRace(t *testing.T) {
 func TestSkillRefresh(t *testing.T) {
 	goBin, ports := binaries(t)
 	for name, bin := range ports {
-		for _, words := range []string{"version", "auth", "auth paths", "help", "completion bash", "doctor --offline", "skill print", "__complete issue l", "issue list --help"} {
+		for _, words := range []string{"version", "auth", "auth paths", "help", "completion bash", "doctor", "skill print", "__complete issue l", "issue list --help"} {
 			t.Run(name+"/"+words, func(t *testing.T) {
 				sameVersion(t, goBin, bin)
 				ours, theirs := newHome(t), newHome(t)
@@ -499,7 +499,8 @@ func TestSkillRefresh(t *testing.T) {
 					restamp("0.1.0", agents, claude).do(t, home)
 					synced("0.1.0").do(t, home)
 				}
-				s := skillStep{args: strings.Fields(words)}
+				// doctor asks the keyring, which must not be the user's own.
+				s := skillStep{args: strings.Fields(words)}.with("DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus", "XDG_RUNTIME_DIR={HOME}")
 				runSkill(t, bin, ours, s)
 				runSkill(t, goBin, theirs, s)
 				if d := firstDiff(tree(t, ours), tree(t, theirs)); d != "" {
