@@ -129,6 +129,13 @@ fn run_ytrack(exe: &Path, args: &[&str]) -> Ran {
 
 /// Refuses a new binary unless its `version` exits 0 and names the release.
 pub fn smoke_test(candidate: &Path, version: &str) -> Result<(), String> {
+    #[cfg(target_vendor = "apple")]
+    if !is_program(candidate) {
+        return Err(format!(
+            "the new binary failed `ytrack version`: fork/exec {}: exec format error",
+            candidate.display()
+        ));
+    }
     let ran = run_ytrack(candidate, &["version"]);
     if let Some(e) = ran.error {
         return Err(format!("the new binary failed `ytrack version`: {e}"));
@@ -153,6 +160,35 @@ pub fn sync_skills(exe: &Path) -> Result<String, String> {
         Some(_) if out.contains("unknown command") => Ok(String::new()),
         Some(e) => Err(format!("`ytrack skill sync`: {e}: {}", out.trim())),
     }
+}
+
+/// Stops children from inheriting this process's own input and output. The standard library hands
+/// every inheritable handle to a child, so whoever reads this command's output would wait for the
+/// child too. Only for a child that is not waited for.
+#[cfg(windows)]
+fn keep_std_handles() {
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+    use windows_sys::Win32::System::Console::{
+        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
+    for id in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: both calls take any value; one that is no handle only makes the second fail.
+        unsafe { SetHandleInformation(GetStdHandle(id), HANDLE_FLAG_INHERIT, 0) };
+    }
+}
+
+/// Whether macOS would run the file as a program. It hands anything else to the shell, which would
+/// run its lines as commands; Linux and Windows refuse it.
+#[cfg(target_vendor = "apple")]
+fn is_program(path: &Path) -> bool {
+    let mut magic = [0; 4];
+    let read = std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut magic));
+    // Mach-O, 64-bit or universal, and scripts that name their interpreter.
+    read.is_ok()
+        && (matches!(
+            magic,
+            [0xCF, 0xFA, 0xED, 0xFE] | [0xCA, 0xFE, 0xBA, 0xBE | 0xBF]
+        ) || magic.starts_with(b"#!"))
 }
 
 /// Starts `exe` away from this process's terminal and process group, with its output in `log`, and
@@ -193,6 +229,7 @@ pub fn start_detached(exe: &Path, args: &[&str], log: &Path) -> io::Result<()> {
             &mut cmd,
             DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP,
         );
+        keep_std_handles();
     }
     cmd.spawn().map(drop)
 }

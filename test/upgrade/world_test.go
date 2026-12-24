@@ -374,7 +374,13 @@ type world struct {
 // install puts a copy of bin at exe under a new directory.
 func install(t *testing.T, bin, exe string, gh *github) *world {
 	t.Helper()
-	w := &world{t: t, dir: t.TempDir(), gh: gh}
+	// The real path: ytrack names itself by it, and macOS and Windows have
+	// links or short names in the way.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &world{t: t, dir: dir, gh: gh}
 	w.exe = filepath.Join(w.dir, filepath.FromSlash(exe)+exeSuffix)
 	for _, d := range []string{filepath.Dir(w.exe), w.path("tmp"), w.path("home"), w.path("nothing")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
@@ -436,6 +442,9 @@ var (
 // candidate's random name and the current time.
 func (w *world) clean(s string) string {
 	s = strings.ReplaceAll(s, w.dir, "$DIR")
+	if runtime.GOOS == "windows" {
+		s = strings.ReplaceAll(strings.ReplaceAll(s, `\`, "/"), ".exe", "")
+	}
 	return instant.ReplaceAllString(candidate.ReplaceAllString(s, ".ytrack.new-X"), "NOW")
 }
 

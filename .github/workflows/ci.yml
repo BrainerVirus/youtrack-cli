@@ -100,10 +100,9 @@ jobs:
       - name: Compare with the Go build
         env:
           PARITY_OS_KEYRING: "1"
-          TESTS: ${{ runner.os == 'Linux' && '^Test(Auth|Completion|Parity|Skill)' || '^Test(AuthKeyring|Completion|Parity|Skill)' }}
         run: |
           # The script `make parity` runs.
-          scripts/parity.sh -run "$TESTS"
+          scripts/parity.sh -run '^Test(Auth|Completion|Parity|Skill)'
           # By name, so a skipped test cannot pass for a tested one.
           scripts/parity.sh -v -run '^TestAuthKeyring$' | tee keyring.log
           grep -q -- '--- PASS: TestAuthKeyring ' keyring.log

@@ -108,6 +108,9 @@ func TestParityProxyValues(t *testing.T) {
 		each(t, name, rec, invocation{url: url, env: append(env, "YTRACK_TIMEOUT=2s"), args: []string{"api", "/x"}})
 	}
 	for _, v := range []string{"socks4://P", "ftp://P", "http://P/path?x#y", "HTTP://P", "u:p@P", "http://a@b@P", "http://u%40:p%3Aw@P", "http://127.0.0.1:99999", "http:127.0.0.1:9", "//P", "/P", "://P"} {
+		if v == "http:127.0.0.1:9" && runtime.GOOS == "windows" {
+			continue // names no host, so it means port 80 here, where the runner has a server
+		}
 		try("HTTP_PROXY="+v, "http://acme.invalid", "HTTP_PROXY="+strings.ReplaceAll(v, "P", address))
 	}
 	for _, c := range [][2]string{

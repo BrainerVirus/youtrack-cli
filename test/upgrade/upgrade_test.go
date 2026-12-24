@@ -316,6 +316,7 @@ func (w *world) stateSince(before time.Time) update.State {
 }
 
 func TestStateIsShared(t *testing.T) {
+	needsShell(t)
 	b := built(t)
 	for _, order := range [][2]string{{b.goOld, b.rustOld}, {b.rustOld, b.goOld}} {
 		first, second := filepath.Base(order[0]), filepath.Base(order[1])
