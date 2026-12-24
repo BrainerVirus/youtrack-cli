@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>The ticket nobody told, a ytrack teaser</title>
+<meta name="description" content="A 23-second film about a ticket that was finished on Tuesday, and the command that finally tells it. ytrack is the unofficial YouTrack CLI.">
+<meta name="theme-color" content="#E6E9EE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121318" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23C8102E' stroke-width='6'/%3E%3C/svg%3E">
+<link rel="canonical" href="https://brainervirus.github.io/youtrack-cli/teaser/">
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="The ticket nobody told">
+<meta property="og:description" content="It was finished on Tuesday. A 23-second film about ytrack, the unofficial YouTrack CLI.">
+<meta property="og:url" content="https://brainervirus.github.io/youtrack-cli/teaser/">
+<meta property="og:image" content="https://brainervirus.github.io/youtrack-cli/teaser/cover.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="720">
+<meta property="og:image:alt" content="A paper ticket on a station bench looks up at the pigeon on its head">
+<meta property="og:video" content="https://brainervirus.github.io/youtrack-cli/teaser/ytrack-teaser.mp4">
+<meta property="og:video:type" content="video/mp4">
+<meta property="og:video:width" content="1920">
+<meta property="og:video:height" content="1080">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  /* the palette and the type of docs/how-it-works.html */
+  :root {
+    --bg: #E6E9EE; --surface: #F4F5F8; --ink: #1B1D2A; --muted: #4A4E60; --rule: #B9BDC9; --red: #C8102E; --violet: #6A3FC4; --focus: #6A3FC4;
+    --sign: Bahnschrift, "DIN Condensed", "DIN Alternate", "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif;
+    --text: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121318; --surface: #1C1E27; --ink: #E7E8EE; --muted: #A3A7B7; --rule: #3A3D4C; --red: #FF5D72; --violet: #A98BFF; --focus: #F5BD45; }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { max-width: 1120px; margin: 0 auto; padding: 48px 24px; font: 400 1.0625rem/1.6 var(--text); }
+  a { color: var(--violet); text-underline-offset: .18em; }
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+  .plate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin-bottom: 18px; }
+  .plate .name { font: 700 1.5rem/1 var(--sign); font-stretch: condensed; color: var(--ink); text-decoration: none; }
+  .plate .name::before { content: ""; display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 4px solid var(--red); margin-right: 8px; vertical-align: -1px; }
+  .plate a.gh { margin-left: auto; font-size: .95rem; }
+  h1 { font: 700 clamp(2rem, 5vw, 3.4rem)/1.04 var(--sign); font-stretch: condensed; letter-spacing: -.01em; margin: 0 0 20px; }
+  video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #16171D; border-radius: 14px; }
+  pre { margin: 24px 0 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; font: .95rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  p { max-width: 65ch; margin: 0 0 14px; }
+  footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--rule); color: var(--muted); font-size: .95rem; }
+</style>
+</head>
+<body>
+<header>
+  <div class="plate">
+    <a class="name" href="https://github.com/BrainerVirus/youtrack-cli">ytrack</a>
+    <a class="gh" href="https://github.com/BrainerVirus/youtrack-cli#install">Install ytrack</a>
+  </div>
+  <h1>The ticket nobody told</h1>
+</header>
+<main>
+  <video controls preload="metadata" playsinline poster="poster.jpg" width="1920" height="1080" aria-label="The ticket nobody told, 23 seconds, with sound">
+    <source src="ytrack-teaser.mp4" type="video/mp4">
+    <track kind="subtitles" srclang="en" label="English" src="en.vtt">
+    <track kind="subtitles" srclang="es" label="Español" src="es.vtt">
+    <a href="ytrack-teaser.mp4">Download the film</a>
+  </video>
+  <pre>ytrack issue command APP-123 'State Fixed'</pre>
+  <p>That is the command somebody types under the platform. <a href="https://github.com/BrainerVirus/youtrack-cli#five-minute-tour">See what else it does</a>, or take the <a href="../">illustrated tour</a>.</p>
+</main>
+<footer>
+  <p>The drawings, the sounds and the invented narrator were made with AI tools. Music: Midnight Funk by Michael Ramir C., under the <a href="https://mixkit.co/license/#musicFree">Mixkit Stock Music Free License</a>; it is not covered by this project's MIT license. ytrack is not affiliated with or endorsed by JetBrains.</p>
+</footer>
+</body>
+</html>
