@@ -48,6 +48,22 @@ func TestHostForPath(t *testing.T) {
 		}
 	})
 
+	t.Run("given a folder whose name is not UTF-8, its rule matches it and no other, also after a save", func(t *testing.T) {
+		c := cfgWith(t, map[string][]string{"a.example": {"/w/caf\xe9/**"}, "b.example": {"/w/cafes/**", "/w/*/x\xff"}})
+		if err := c.Save(); err != nil {
+			t.Fatal(err)
+		}
+		c, err := LoadFrom(c.Dir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for dir, want := range map[string]string{"/w/caf\xe9/deep": "a.example", "/w/caf\xe8/deep": "", "/w/\xfe/x\xff": "b.example", "/w/\xfe/x\xfe": ""} {
+			if m, _, err := c.HostForPath(dir); err != nil || m.Host != want {
+				t.Errorf("%q: got %+v, %v, want %q", dir, m, err, want)
+			}
+		}
+	})
+
 	t.Run("given a ~ glob, it expands to the home directory", func(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("HOME", home)

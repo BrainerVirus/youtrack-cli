@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Periods such as an estimate are always shown in `w`, `d`, `h` and `m`, the units `--field` takes. A Spanish instance's `1s 2d 4h 30m` was printed as it came, and ytrack refused it when typed back.
 - `timezone` in `config.yml` works on Windows.
 - Ctrl-C at a question cancels at once; it used to take a second one.
+- A description written in the editor for `issue create` or `issue edit` is no longer lost when YouTrack refuses it, the request fails or you press Ctrl-C: like a comment, it stays in a file and ytrack says where. The answers you type for `ytrack feedback` are kept the same way when the issue is not sent.
+- An editor that fails or is stopped no longer takes the text with it, comments included: ytrack says which file has it. An editor that Ctrl-C ends always means `cancelled`, exit code 2.
+- A folder rule of `auth paths` works for a folder whose name is not UTF-8.
 
 ## [0.10.1] - 2026-12-23
 

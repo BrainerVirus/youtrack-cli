@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use idna::uts46::{AsciiDenyList, DnsLength, Hyphens, Uts46};
 use saphyr::{AnnotatedMapping, LoadableYamlNode, MarkedYaml, Scalar, YamlData};
 use serde::{Deserialize, Serialize};
@@ -47,6 +49,72 @@ pub fn named_file(path: &str) -> PathBuf {
         }
     }
     path.into()
+}
+
+/// Characters that stand for the bytes 0x80 to 0xFF of a text that is not UTF-8, such as a folder's
+/// name in a path rule. They are for private use, and one that is really in a text is taken apart
+/// into its bytes, so every text comes back as it was.
+const BYTES: std::ops::RangeInclusive<char> = '\u{10f780}'..='\u{10f7ff}';
+
+/// Text from a file or the system that may not be UTF-8. `to_bytes` is the way back, and `shown`
+/// what to print.
+fn from_bytes(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    let stand_ins = |bytes: &[u8], out: &mut String| {
+        out.extend(
+            bytes
+                .iter()
+                .filter_map(|b| char::from_u32(0x10_f700 + u32::from(*b))),
+        );
+    };
+    for chunk in bytes.utf8_chunks() {
+        for c in chunk.valid().chars() {
+            if BYTES.contains(&c) {
+                stand_ins(c.encode_utf8(&mut [0; 4]).as_bytes(), &mut out);
+            } else {
+                out.push(c);
+            }
+        }
+        stand_ins(chunk.invalid(), &mut out);
+    }
+    out
+}
+
+fn to_bytes(text: &str) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len());
+    for c in text.chars() {
+        if BYTES.contains(&c) {
+            out.push((c as u32 & 0xff) as u8);
+        } else {
+            out.extend(c.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+    }
+    out
+}
+
+/// A path rule as it is printed: U+FFFD for what is not UTF-8.
+pub fn shown(text: &str) -> String {
+    String::from_utf8_lossy(&to_bytes(text)).into_owned()
+}
+
+/// A path as text for the rules, and back. Windows names that are not Unicode have no such text.
+fn path_text(path: &Path) -> String {
+    #[cfg(unix)]
+    return from_bytes(std::os::unix::ffi::OsStrExt::as_bytes(path.as_os_str()));
+    #[cfg(not(unix))]
+    path.to_string_lossy().into_owned()
+}
+
+fn text_path(text: &str) -> PathBuf {
+    #[cfg(unix)]
+    return <OsString as std::os::unix::ffi::OsStringExt>::from_vec(to_bytes(text)).into();
+    #[cfg(not(unix))]
+    text.into()
+}
+
+/// A path rule from the command line, with its own bytes.
+pub fn named_rule(word: &str) -> String {
+    path_text(&named_file(word))
 }
 
 fn other<T>(msg: impl Into<String>) -> Result<T> {
@@ -237,34 +305,60 @@ fn read_yaml<T: Default>(path: &Path, read: impl FnOnce(&Value) -> Option<T>) ->
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(T::default()),
         Err(e) => return other(format!("open {}: {}", path.display(), os_error(&e))),
     };
-    let text = break_lines(&text);
+    let text = break_lines(first_document(&text));
     // Neither message quotes the file: credentials.yml holds tokens.
     let docs = MarkedYaml::load_from_str(&text)
         .map_err(|_| Fault::Other(format!("invalid {}: not valid YAML", path.display())))?;
     match docs.first() {
         None => Ok(T::default()),
-        Some(doc) => read(&Value::from(doc, &text)).ok_or_else(|| {
+        Some(doc) => read(&Value::of(doc, &text)).ok_or_else(|| {
             Fault::Other(format!("invalid {}: unexpected contents", path.display()))
         }),
     }
 }
 
+/// The first YAML document of a file, which is all that Go reads: a later one may be broken.
+fn first_document(text: &str) -> &str {
+    let (mut at, mut started) = (0, false);
+    for line in text.split_inclusive('\n') {
+        let marks = |mark: &str| {
+            let rest = line.strip_prefix(mark);
+            rest.is_some_and(|r| r.is_empty() || r.starts_with([' ', '\t', '\r', '\n']))
+        };
+        // Nothing inside a document starts a line like this, not even a quoted text.
+        if started && (marks("---") || marks("...")) {
+            return &text[..at];
+        }
+        let content = line.trim_start_matches('\u{feff}').trim();
+        started |= !content.is_empty() && !content.starts_with(['#', '%']);
+        at += line.len();
+    }
+    text
+}
+
+/// The file a node is from.
+struct Source<'a> {
+    text: &'a str,
+    /// Whether a `!!binary` is in it, so that only then every string is checked for it.
+    binary: bool,
+}
+
 /// The text of a node in the file.
-fn source_of(node: &MarkedYaml, source: &str) -> String {
+fn source_of(node: &MarkedYaml, source: &Source) -> String {
     let (from, to) = (node.span.start.index(), node.span.end.index());
-    let text = source.chars().skip(from).take(to.saturating_sub(from));
+    let text = source.text.chars().skip(from).take(to.saturating_sub(from));
     text.collect::<String>().trim().into()
 }
 
 /// A number or a boolean as it is written, which is what Go reads into a string: 1.50, not 1.5.
-fn as_written(node: &MarkedYaml, value: &Scalar, source: &str) -> Option<String> {
+fn as_written(node: &MarkedYaml, value: &Scalar, source: &Source) -> Option<String> {
     let text = source_of(node, source);
     // An alias only has its own place, so look for its anchor before it.
     let text: String = match text.strip_prefix('*') {
         // After its tag or anchor, if it has one.
         None => text.split_whitespace().last()?.into(),
         Some(name) => {
-            let before: String = source.chars().take(node.span.start.index()).collect();
+            let before: String = source.text.chars().take(node.span.start.index()).collect();
             let (_, after) = before.rsplit_once(&format!("&{name} "))?;
             let end = |c: char| c.is_whitespace() || ",]}".contains(c);
             after.trim_start().split(end).next()?.into()
@@ -272,6 +366,32 @@ fn as_written(node: &MarkedYaml, value: &Scalar, source: &str) -> Option<String>
     };
     // Anything else found there is not this value: better an error than a wrong one.
     (Scalar::parse_from_cow(text.as_str().into()) == *value).then_some(text)
+}
+
+/// A `!!binary` value, which is how Go writes text that is not UTF-8.
+fn binary(node: &MarkedYaml, source: &Source) -> Option<String> {
+    let mut text = source_of(node, source);
+    let alias = text.strip_prefix('*').map(|name| format!("&{name} "));
+    if let Some(anchor) = &alias {
+        // An alias only has its own place, so look for its anchor before it.
+        let before: String = source.text.chars().take(node.span.start.index()).collect();
+        text = before.rsplit_once(anchor)?.1.into();
+    }
+    let mut text = text.trim_start();
+    if text.starts_with('&') {
+        text = text.split_once(' ')?.1.trim_start();
+    }
+    let text = text.strip_prefix("!!binary")?.trim_start();
+    let encoded = match text.chars().next()? {
+        quote @ ('"' | '\'') => text[1..].split(quote).next()?,
+        '|' | '>' if alias.is_none() => text.split_once('\n')?.1,
+        _ if alias.is_none() => text,
+        _ => text
+            .split(|c: char| c.is_whitespace() || ",]}".contains(c))
+            .next()?,
+    };
+    let encoded: String = encoded.split_whitespace().collect();
+    Some(from_bytes(&STANDARD.decode(encoded).ok()?))
 }
 
 /// A node as the Go build reads it: scalars by their text, and merge keys applied.
@@ -285,11 +405,23 @@ enum Value {
 }
 
 impl Value {
-    fn from(node: &MarkedYaml, source: &str) -> Value {
+    /// The document `doc` of the file `text`.
+    fn of(doc: &MarkedYaml, text: &str) -> Value {
+        let binary = text.contains("!!binary");
+        Value::from(doc, &Source { text, binary })
+    }
+
+    fn from(node: &MarkedYaml, source: &Source) -> Value {
         match &node.data {
             YamlData::Value(Scalar::Null) => Value::Null,
             YamlData::Value(Scalar::String(s)) => {
-                Value::Text(s.replace(&format!("{NO_BREAK}\n"), ""))
+                if source.binary
+                    && let Some(text) = binary(node, source)
+                {
+                    return Value::Text(text);
+                }
+                let s = s.replace(&format!("{NO_BREAK}\n"), "");
+                Value::Text(from_bytes(s.as_bytes()))
             }
             YamlData::Value(number) => {
                 as_written(node, number, source).map_or(Value::Bad, Value::Text)
@@ -299,11 +431,11 @@ impl Value {
             }
             YamlData::Mapping(m) => Value::map(m, source).map_or(Value::Bad, Value::Map),
             YamlData::Tagged(_, node) => Value::from(node, source),
-            _ => Value::Bad,
+            _ => binary(node, source).map_or(Value::Bad, Value::Text),
         }
     }
 
-    fn map(m: &AnnotatedMapping<MarkedYaml>, source: &str) -> Option<Vec<(String, Value)>> {
+    fn map(m: &AnnotatedMapping<MarkedYaml>, source: &Source) -> Option<Vec<(String, Value)>> {
         let (mut out, mut merges): (Vec<(String, Value)>, _) = (vec![], vec![]);
         for (key, value) in m {
             // In quotes it is an ordinary key.
@@ -405,6 +537,10 @@ fn needs_quotes(s: &str) -> bool {
 
 /// `s` as yaml.v3 writes it: plain when that reads back as the same string, else quoted.
 fn yaml_string(s: &str) -> String {
+    let bytes = to_bytes(s);
+    let Ok(s) = std::str::from_utf8(&bytes) else {
+        return format!("!!binary {}", STANDARD.encode(&bytes));
+    };
     // What yaml.v3 refuses unescaped, and line breaks. After a leading byte order mark it escapes
     // every character.
     let marked = s.starts_with('\u{feff}');
@@ -1079,7 +1215,7 @@ impl PathOs {
         if let Some(c) = bad {
             return Err(format!(
                 "unsupported '{c}' in path {}: use * and ** only, e.g. /home/me/work/**",
-                quoted(glob)
+                quoted(&shown(glob))
             ));
         }
         if is_home(glob) {
@@ -1089,7 +1225,7 @@ impl PathOs {
         if !g.starts_with('/') && !self.has_drive(&g) {
             return Err(format!(
                 "path {} is not absolute: start it with / or ~/",
-                quoted(glob)
+                quoted(&shown(glob))
             ));
         }
         Ok(())
@@ -1107,7 +1243,7 @@ impl PathOs {
         let folded = self.fold(g);
         dirs.iter()
             .any(|d| glob_match(&folded, &clean(&self.fold(d))))
-            .then(|| g.find('*').unwrap_or(g.len()))
+            .then(|| to_bytes(g.split('*').next().unwrap_or_default()).len())
     }
 }
 
@@ -1123,8 +1259,9 @@ fn expand_home(glob: &str) -> std::result::Result<String, String> {
     if !is_home(glob) {
         return Ok(glob.into());
     }
-    let home = home().map_err(|e| format!("cannot expand ~ in {}: {e}", quoted(glob)))?;
-    Ok(PathOs::HERE.slashes(&home) + &glob[1..])
+    let home = home_dir();
+    let home = home.map_err(|e| format!("cannot expand ~ in {}: {e}", quoted(&shown(glob))))?;
+    Ok(PathOs::HERE.slashes(&path_text(&home)) + &glob[1..])
 }
 
 /// Go's path.Clean for a slash-separated path: no empty, "." or ".." parts.
@@ -1210,9 +1347,9 @@ fn host_for_path(c: &Config, dirs: &[String], os: PathOs) -> Result<Option<(Stri
             return other(format!(
                 "cannot pick a host by folder: path {} of {} and path {} of {} differ only by \
                  case, and case does not matter on this OS; remove one with `ytrack auth paths --remove`",
-                quoted(a.1),
+                quoted(&shown(a.1)),
                 a.0,
-                quoted(b.1),
+                quoted(&shown(b.1)),
                 b.0
             ));
         }
@@ -1223,17 +1360,22 @@ fn host_for_path(c: &Config, dirs: &[String], os: PathOs) -> Result<Option<(Stri
 }
 
 fn display(p: &Path) -> String {
-    let text = p.to_string_lossy();
+    let text = path_text(p);
     // Windows resolves links to a path with this prefix, which no glob has.
     text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
 }
 
 /// The working directory as the shell names it and, when it differs, with its links resolved.
 pub fn work_dirs() -> Vec<String> {
+    rule_dirs().iter().map(|d| shown(d)).collect()
+}
+
+/// `work_dirs` as the path rules compare them.
+fn rule_dirs() -> Vec<String> {
     let Ok(real) = std::env::current_dir().and_then(std::fs::canonicalize) else {
         return vec![];
     };
-    let named = PathBuf::from(env("PWD"));
+    let named = PathBuf::from(env_os("PWD"));
     let mut dirs = vec![];
     if named.is_absolute() && std::fs::canonicalize(&named).is_ok_and(|p| p == real) {
         dirs.push(display(&named));
@@ -1249,7 +1391,7 @@ pub fn work_dirs() -> Vec<String> {
 /// worktree's .git file and its commondir file, so no git binary is needed. None in a main
 /// checkout, a submodule and outside a repository.
 fn main_checkout(dir: &str) -> Option<String> {
-    let dir = Path::new(dir);
+    let dir = text_path(dir);
     let root = dir.ancestors().find(|d| d.join(".git").exists())?;
     if root.join(".git").is_dir() {
         return None;
@@ -1266,13 +1408,13 @@ fn main_checkout(dir: &str) -> Option<String> {
 
 /// The path after `prefix` in a one-line file; a relative one is taken against `base`.
 fn path_in_file(file: &Path, prefix: &str, base: &Path) -> Option<PathBuf> {
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = from_bytes(&std::fs::read(file).ok()?);
     let path = text.lines().next()?.trim().strip_prefix(prefix)?;
     if path.is_empty() {
         return None;
     }
-    let joined = PathOs::HERE.slashes(&base.join(path).to_string_lossy());
-    Some(clean(&joined).into())
+    let joined = PathOs::HERE.slashes(&path_text(&base.join(text_path(path))));
+    Some(text_path(&clean(&joined)))
 }
 
 /// Why a host was picked.
@@ -1321,7 +1463,7 @@ fn folder_rule(c: &Config) -> Result<Option<(String, Resolution)>> {
     if c.hosts.iter().all(|h| h.paths.is_empty()) {
         return Ok(None);
     }
-    let dirs = work_dirs();
+    let dirs = rule_dirs();
     let mut source = "path";
     let mut found = host_for_path(c, &dirs, PathOs::HERE)?;
     if found.is_none() {
@@ -1331,7 +1473,7 @@ fn folder_rule(c: &Config) -> Result<Option<(String, Resolution)>> {
     }
     Ok(found.map(|(key, glob)| {
         let mut why = Resolution::from(source);
-        why.glob = glob;
+        why.glob = shown(&glob);
         (key, why)
     }))
 }
@@ -1936,7 +2078,7 @@ mod tests {
             assert_eq!(yaml_string(s), want);
             let text = format!("k: {want}\n");
             let docs = MarkedYaml::load_from_str(&text).unwrap();
-            let value = Value::from(&docs[0], &text);
+            let value = Value::of(&docs[0], &text);
             assert_eq!(value.entries().unwrap()[0].1.text().as_deref(), Some(s));
         }
     }
@@ -1962,7 +2104,7 @@ mod tests {
             let text = format!("k:\n    j: {want}\n    l: x\n");
             let text = break_lines(&text);
             let docs = MarkedYaml::load_from_str(&text).unwrap();
-            let value = Value::from(&docs[0], &text);
+            let value = Value::of(&docs[0], &text);
             let inner = value.entries().unwrap()[0].1.entries().unwrap();
             assert_eq!(inner[0].1.text().as_deref(), Some(s), "{want:?}");
             assert_eq!(inner[1].1.text().as_deref(), Some("x"), "{want:?}");
@@ -1970,10 +2112,97 @@ mod tests {
         // Ends in a separator, so the next key follows on the same line.
         let text = break_lines("z:\n  k: |+\n    a\n\u{2028}  l: x\n");
         let docs = MarkedYaml::load_from_str(&text).unwrap();
-        let value = Value::from(&docs[0], &text);
+        let value = Value::of(&docs[0], &text);
         let entries = value.entries().unwrap()[0].1.entries().unwrap();
         assert_eq!(entries[0].1.text().as_deref(), Some("a\n\u{2028}"));
         assert_eq!(entries[1].1.text().as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn given_bytes_that_are_not_utf8_the_text_for_them_leads_back() {
+        for bytes in [
+            &b"/w/caf\xe9/**"[..],
+            b"\xff\xfe\x80",
+            b"plain",
+            "é😀\u{10f7e9}\u{10ffff}".as_bytes(),
+            b"\xf4\x8f\x9f",
+        ] {
+            assert_eq!(to_bytes(&from_bytes(bytes)), bytes);
+        }
+        assert_eq!(from_bytes("é😀".as_bytes()), "é😀");
+        assert_eq!(shown(&from_bytes(b"/caf\xe9/x")), "/caf\u{fffd}/x");
+    }
+
+    #[test]
+    fn given_binary_values_from_go_it_keeps_their_bytes_through_a_save() {
+        let dir = temp_dir("binary");
+        // The long one is broken into lines as Go does it.
+        let long = [b'\xe9'; 60];
+        let lines = STANDARD.encode(long);
+        let text = format!(
+            "x: &x !!binary L3gv6S8qKg==\nhosts:\n    a.example:\n        url: https://a.example\n        \
+             user: !!binary 6Q==\n        paths:\n            - !!binary L3cvY2Fm6S8qKg==\n            \
+             - /plain/**\n            - !!binary |\n              {}\n              {}\n            \
+             - *x\n            - !!binary \"/w==\"\n",
+            &lines[..70],
+            &lines[70..]
+        );
+        std::fs::write(dir.join("hosts.yml"), text).unwrap();
+        let mut c = Config::load_from(dir.clone()).unwrap();
+        c.set_host(entry("b.example", "https://b.example", &[]));
+        c.save().unwrap();
+        let back = Config::load_from(dir.clone()).unwrap();
+        assert_eq!(back.hosts, c.hosts);
+        let host = back.host("a.example").unwrap();
+        assert_eq!(to_bytes(&host.user), b"\xe9");
+        let paths: Vec<Vec<u8>> = host.paths.iter().map(|p| to_bytes(p)).collect();
+        let want: [&[u8]; 5] = [
+            b"/w/caf\xe9/**",
+            b"/plain/**",
+            &long,
+            b"/x/\xe9/**",
+            b"\xff",
+        ];
+        assert_eq!(paths, want);
+        let saved = std::fs::read_to_string(dir.join("hosts.yml")).unwrap();
+        assert!(
+            saved.contains("            - !!binary L3cvY2Fm6S8qKg==\n"),
+            "{saved}"
+        );
+
+        let at = |name: &[u8]| host_for_path(&back, &[from_bytes(name)], PathOs::Linux);
+        let found = at(b"/w/caf\xe9/deep").unwrap().unwrap();
+        assert_eq!(found.0, "a.example");
+        assert_eq!(at(b"/w/caf\xe8/deep").unwrap(), None);
+
+        let store = Store {
+            file: dir.join("credentials.yml"),
+        };
+        std::fs::write(&store.file, "a: !!binary /w==\nb: perm-b\n").unwrap();
+        let mut tokens = store.read().unwrap();
+        tokens.insert("c".into(), "perm-c".into());
+        store.write(&tokens).unwrap();
+        let saved = std::fs::read_to_string(&store.file).unwrap();
+        assert_eq!(saved, "a: !!binary /w==\nb: perm-b\nc: perm-c\n");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn given_a_broken_second_document_it_reads_the_first() {
+        let dir = temp_dir("documents");
+        let file = dir.join("config.yml");
+        for (text, want) in [
+            ("browser: a\n---\n: : :\n[\n", Some("a")),
+            ("# c\n%YAML 1.1\n---\nbrowser: a\n...\n[\n", Some("a")),
+            ("--- # c\nbrowser: '---x'\n--- [\n", Some("---x")),
+            ("---\n---\nbrowser: a\n", Some("")),
+            ("browser: [\n---\nbrowser: a\n", None),
+        ] {
+            std::fs::write(&file, text).unwrap();
+            let read = read_yaml(&file, read_preferences).ok();
+            assert_eq!(read.map(|p| p.browser).as_deref(), want, "{text}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -2012,7 +2241,7 @@ hosts:
   four: {"<<": {url: no}, url: +12, user: !!float 2.50, auth: TRUE}
 "#;
         let docs = MarkedYaml::load_from_str(text).unwrap();
-        let (default_host, hosts) = read_hosts(&Value::from(&docs[0], text)).unwrap();
+        let (default_host, hosts) = read_hosts(&Value::of(&docs[0], text)).unwrap();
         assert_eq!(default_host, "https://h");
         let got = |key: &str| {
             let h = hosts.iter().find(|h| h.key == key).unwrap();
@@ -2033,13 +2262,13 @@ hosts:
             "hosts: {a: {<<: 1}}",
             "hosts: {a: {<<: [1]}}",
             "hosts: {a: {url: [x]}}",
-            "hosts: {a: {user: !!binary amRvZQ==}}",
+            "hosts: {a: {user: !!binary am*vZQ==}}",
             "hosts: {a: &a {url: x, <<: *a}}",
             // The anchor is not where a search of the text finds it.
             "x: &n 1.50 # &n 9\nhosts: {a: {user: *n}}",
         ] {
             let docs = MarkedYaml::load_from_str(text).unwrap();
-            assert!(read_hosts(&Value::from(&docs[0], text)).is_none(), "{text}");
+            assert!(read_hosts(&Value::of(&docs[0], text)).is_none(), "{text}");
         }
     }
 

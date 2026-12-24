@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // PathMatch is the host a folder resolves to through the paths in hosts.yml.
@@ -166,11 +167,30 @@ func (c *Config) HostForPath(dirs ...string) (PathMatch, bool, error) {
 
 func matchesAny(re *regexp.Regexp, dirs []string) bool {
 	for _, d := range dirs {
-		if d != "" && re.MatchString(slashClean(d)) {
+		if d != "" && re.MatchString(matchable(slashClean(d))) {
 			return true
 		}
 	}
 	return false
+}
+
+// matchable replaces the bytes of a path that are not UTF-8, which regexp
+// refuses in a pattern, by characters for private use: a folder's name can
+// hold any byte. Rust's config.rs does the same.
+func matchable(p string) string {
+	if utf8.ValidString(p) {
+		return p
+	}
+	var b strings.Builder
+	for len(p) > 0 {
+		r, n := utf8.DecodeRuneInString(p)
+		if r == utf8.RuneError && n == 1 {
+			r = 0x10F700 + rune(p[0])
+		}
+		b.WriteRune(r)
+		p = p[n:]
+	}
+	return b.String()
 }
 
 func slashClean(p string) string { return path.Clean(toSlash(p)) }
@@ -227,6 +247,7 @@ func compileGlob(glob string) (*regexp.Regexp, string, error) {
 	if i := strings.IndexByte(g, '*'); i >= 0 {
 		prefix = g[:i]
 	}
+	g = matchable(g)
 	var b strings.Builder
 	for i := 0; i < len(g); i++ {
 		switch {
