@@ -70,6 +70,17 @@ pub fn guidance(suggest: &[String]) -> String {
     format!("did you mean {}?", quoted.join(" or "))
 }
 
+/// Characters that Go escapes when it quotes: controls, blanks but the space, invisible format
+/// characters and those for private use. Unassigned ones are not known here.
+fn unprintable(c: char) -> bool {
+    c.is_control()
+        || (c.is_whitespace() && c != ' ')
+        || matches!(c as u32, 0xAD | 0x600..=0x605 | 0x61C | 0x6DD | 0x70F | 0x890..=0x891 | 0x8E2
+            | 0x180E | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x206F | 0xE000..=0xF8FF
+            | 0xFEFF | 0xFFF9..=0xFFFB | 0xFFFE..=0xFFFF | 0x110BD | 0x110CD | 0x1D173..=0x1D17A
+            | 0xE0000..)
+}
+
 /// Go's %q for the text ytrack quotes in messages.
 pub fn quoted(s: &str) -> String {
     let mut out = String::from("\"");
@@ -80,12 +91,30 @@ pub fn quoted(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\t' => out.push_str("\\t"),
             '\r' => out.push_str("\\r"),
-            c if (c as u32) < 32 || c as u32 == 127 => {
-                out.push_str(&format!("\\x{:02x}", c as u32))
+            '\x07' => out.push_str("\\a"),
+            '\x08' => out.push_str("\\b"),
+            '\x0B' => out.push_str("\\v"),
+            '\x0C' => out.push_str("\\f"),
+            c if c.is_ascii_control() => out.push_str(&format!("\\x{:02x}", c as u32)),
+            c if unprintable(c) && c as u32 > 0xFFFF => {
+                out.push_str(&format!("\\U{:08x}", c as u32));
             }
+            c if unprintable(c) => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn given_text_it_is_quoted_as_go_quotes_it() {
+        let text = "a\u{7}\u{b}\u{c}\u{1}\u{7f}\u{85}\u{a0}\u{200b}\u{e0001}é日 \"\\";
+        let want = r#""a\a\v\f\x01\x7f\u0085\u00a0\u200b\U000e0001é日 \"\\""#;
+        assert_eq!(quoted(text), want);
+    }
 }

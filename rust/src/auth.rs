@@ -301,6 +301,10 @@ pub fn browse(c: &Config, url: &str) -> std::result::Result<(), String> {
                     .code()
                     .map_or_else(|| status.to_string(), |code| format!("exit status {code}")));
             }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && program.contains('/') => {
+                let why = crate::config::os_error(&e);
+                return Err(format!("exec: {}: stat {program}: {why}", quoted(program)));
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => missing.push(program.as_str()),
             Err(e) => return Err(crate::config::os_error(&e)),
         }

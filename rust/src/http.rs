@@ -670,9 +670,17 @@ impl Client {
         ))
     }
 
-    /// " from <host> (chosen <why>)" when another host could have been meant, else "".
-    pub fn hint(&self) -> &str {
-        &self.from
+    /// "; <host> chosen <why>", for a message that already names the host, when another one could
+    /// have been meant, else "".
+    pub fn hint(&self) -> String {
+        let named = self
+            .from
+            .strip_prefix(" from ")
+            .and_then(|f| f.strip_suffix(')'));
+        let parts = named.and_then(|f| f.split_once(" (chosen "));
+        parts.map_or(String::new(), |(host, why)| {
+            format!("; {host} chosen {why}")
+        })
     }
 
     /// Turns any answer but a 2xx into a Fault.
