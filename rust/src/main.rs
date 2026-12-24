@@ -10,6 +10,7 @@ mod fault;
 mod feedback;
 mod fields;
 mod flags;
+mod fold;
 mod help;
 mod http;
 mod interrupt;

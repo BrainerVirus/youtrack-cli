@@ -454,13 +454,13 @@ fn list(app: &App, p: &Parsed) -> Result<()> {
     #[serde(rename_all = "camelCase")]
     struct Issue {
         id_readable: Option<String>,
-        comments_count: Option<usize>,
+        comments_count: Option<i64>,
     }
     let (host, id, comments, files) = on_issue(app, &issue, false, |c, host| {
         let missing = |f| not_found(f, c, host, &issue.id);
         let path = format!("{}?fields=idReadable,commentsCount", issue_path(&issue.id));
         let found: Issue = c.json("GET", &path, None).map_err(missing)?;
-        let count = found.comments_count.unwrap_or(0);
+        let count = usize::try_from(found.comments_count.unwrap_or(0)).unwrap_or(0);
         let skip = if limit > 0 {
             count.saturating_sub(limit)
         } else {

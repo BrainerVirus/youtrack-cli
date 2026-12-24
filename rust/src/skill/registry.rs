@@ -10,7 +10,7 @@ use super::copy::{
     ENTRY, NAME, Taken, Trouble, absolute, clean, entries, follow, install, parse_meta, resolve,
     scalar, try_lock,
 };
-use crate::config::{env, os_error, write_file_atomic};
+use crate::config::{env_os, os_error, write_file_atomic};
 use crate::upgrade::version::{is_release, newer};
 
 const HEADER: &str = "# The skills directories ytrack installed its agent skill into. Managed by
@@ -33,15 +33,7 @@ const HOME_DIRS: [&str; 8] = [
 
 /// The user's home directory, or why it is not known.
 pub fn home() -> Result<PathBuf, String> {
-    let (name, missing) = if cfg!(windows) {
-        ("USERPROFILE", "%userprofile% is not defined")
-    } else {
-        ("HOME", "$HOME is not defined")
-    };
-    match env(name) {
-        dir if dir.is_empty() => Err(missing.into()),
-        dir => Ok(dir.into()),
-    }
+    crate::config::home_dir().map_err(Into::into)
 }
 
 fn state_dir() -> Result<PathBuf, String> {
@@ -49,7 +41,7 @@ fn state_dir() -> Result<PathBuf, String> {
     if cfg!(windows) {
         names.push("LocalAppData");
     }
-    if let Some(dir) = names.into_iter().map(env).find(|d| !d.is_empty()) {
+    if let Some(dir) = names.into_iter().map(env_os).find(|d| !d.is_empty()) {
         return Ok(Path::new(&dir).join("ytrack"));
     }
     home()

@@ -12,39 +12,11 @@
 //! any, close names are only ever suggested, never written.
 
 use crate::fault::quoted;
+use crate::fold::{lower, same_text};
 
 use super::define::{Definition, User};
 
 const MAX_SUGGESTED: usize = 3;
-
-/// Unicode's simple lower case, as Go's strings.ToLower: one character for one.
-pub fn lower(s: &str) -> String {
-    s.chars()
-        .map(|c| match c {
-            'İ' => 'i',
-            c => c.to_lowercase().next().unwrap_or(c),
-        })
-        .collect()
-}
-
-/// The character all those that differ only in case share; ß and ı have no such partner.
-fn folded(c: char) -> char {
-    let only = |mut all: std::char::ToUppercase| all.next().filter(|_| all.next().is_none());
-    let same = |c: char| {
-        let mut all = c.to_lowercase();
-        all.next().filter(|_| all.next().is_none()).unwrap_or(c)
-    };
-    match c {
-        c if c.is_ascii() => c.to_ascii_lowercase(),
-        'ı' => c,
-        c => same(only(c.to_uppercase()).unwrap_or(c)),
-    }
-}
-
-/// Go's strings.EqualFold.
-pub fn same_text(a: &str, b: &str) -> bool {
-    a.chars().map(folded).eq(b.chars().map(folded))
-}
 
 /// Why a typed field name was refused.
 pub struct Unknown {

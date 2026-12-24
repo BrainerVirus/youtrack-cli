@@ -2,6 +2,7 @@
 //! command uses. Every file is one the Go build reads and writes too (docs/design/rust-port.md).
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -18,7 +19,29 @@ use crate::keyring;
 use crate::output::{Io, rfc3339};
 
 pub fn env(name: &str) -> String {
-    std::env::var(name).unwrap_or_default()
+    env_os(name).to_string_lossy().into_owned()
+}
+
+/// A variable that names a folder, which need not be UTF-8.
+pub fn env_os(name: &str) -> OsString {
+    std::env::var_os(name).unwrap_or_default()
+}
+
+/// The file a word of the command line names, or the end of a word such as --body-file=x. Words are
+/// handled as text; here one that is not UTF-8 gets its own bytes back.
+pub fn named_file(path: &str) -> PathBuf {
+    #[cfg(unix)]
+    if path.contains(char::REPLACEMENT_CHARACTER) {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        for word in std::env::args_os().skip(1) {
+            let word = word.as_bytes();
+            let end = (0..word.len()).find(|&i| String::from_utf8_lossy(&word[i..]) == path);
+            if let Some(i) = end {
+                return OsString::from_vec(word[i..].to_vec()).into();
+            }
+        }
+    }
+    path.into()
 }
 
 fn other<T>(msg: impl Into<String>) -> Result<T> {
@@ -42,8 +65,9 @@ pub fn os_error(e: &std::io::Error) -> String {
 /// A whole file, or Go's text for why it cannot be read. Go opens a directory and then fails to
 /// read it.
 pub fn read_file(path: &str) -> std::result::Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|e| {
-        if !Path::new(path).is_dir() {
+    let file = named_file(path);
+    std::fs::read(&file).map_err(|e| {
+        if !file.is_dir() {
             return format!("open {path}: {}", os_error(&e));
         }
         let why = if cfg!(windows) {
@@ -66,17 +90,25 @@ pub fn warn(msg: &str) {
 }
 
 pub fn home() -> std::result::Result<String, &'static str> {
+    home_dir().map(|h| h.to_string_lossy().into_owned())
+}
+
+pub fn home_dir() -> std::result::Result<PathBuf, &'static str> {
     let (name, missing) = if cfg!(windows) {
         ("USERPROFILE", "%userprofile% is not defined")
     } else {
         ("HOME", "$HOME is not defined")
     };
-    Some(env(name)).filter(|h| !h.is_empty()).ok_or(missing)
+    let dir = env_os(name);
+    if dir.is_empty() {
+        return Err(missing);
+    }
+    Ok(dir.into())
 }
 
 /// The first of `own`, `xdg`/ytrack and, on Windows, `windows`/ytrack whose variable is set.
 fn dir_from_env(own: &str, xdg: &str, windows: &str) -> Option<PathBuf> {
-    let set = |name: &str| Some(env(name)).filter(|v| !v.is_empty());
+    let set = |name: &str| Some(env_os(name)).filter(|v| !v.is_empty());
     if let Some(dir) = set(own) {
         return Some(dir.into());
     }
@@ -89,8 +121,8 @@ pub fn config_dir() -> Result<PathBuf> {
     if let Some(dir) = dir_from_env("YTRACK_CONFIG_DIR", "XDG_CONFIG_HOME", "AppData") {
         return Ok(dir);
     }
-    match home() {
-        Ok(home) => Ok(Path::new(&home).join(".config").join("ytrack")),
+    match home_dir() {
+        Ok(home) => Ok(home.join(".config").join("ytrack")),
         Err(e) => other(format!("cannot locate the config directory: {e}")),
     }
 }
@@ -103,7 +135,7 @@ pub fn cache_dir() -> Option<PathBuf> {
         } else {
             ".cache"
         };
-        Some(Path::new(&home().ok()?).join(base).join("ytrack"))
+        Some(home_dir().ok()?.join(base).join("ytrack"))
     })
 }
 
@@ -927,12 +959,13 @@ impl PathOs {
         if self == PathOs::Linux {
             p
         } else {
-            p.to_lowercase()
+            crate::fold::lower(&p)
         }
     }
 
     fn same(self, a: &str, b: &str) -> bool {
-        self.fold(a) == self.fold(b)
+        let (a, b) = (self.slashes(a), self.slashes(b));
+        a == b || self != PathOs::Linux && crate::fold::same_text(&a, &b)
     }
 
     fn has_drive(self, p: &str) -> bool {
@@ -1442,7 +1475,7 @@ fn has_project(client: &Client, project: &str) -> Result<bool> {
         let page: Vec<ShortName> = client.json("GET", &path, None)?;
         let named = |p: &ShortName| {
             let name = p.short_name.as_deref().unwrap_or_default();
-            name.to_lowercase() == project.to_lowercase()
+            crate::fold::same_text(name, project)
         };
         if page.iter().any(named) {
             return Ok(true);

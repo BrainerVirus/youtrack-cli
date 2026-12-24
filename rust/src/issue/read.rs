@@ -176,7 +176,7 @@ fn view(app: &App, p: &Parsed) -> Result<()> {
             "commentsCount",
         ];
         with_issue(c, host, id, &names.map(String::from), |issue| {
-            let total = issue.comments_count.unwrap_or(0);
+            let total = issue.comment_total();
             let show = show != Shown::No && limit > 0;
             let comments = if show && total > 0 {
                 comments_of(c, id, total.saturating_sub(limit), limit)?
@@ -242,7 +242,7 @@ fn view_json(
     with_issue(c, host, id, &attrs, |issue| {
         let (mut comments, mut files) = (vec![], vec![]);
         if with_comments && limit != Some(0) {
-            let total = issue.comments_count.unwrap_or(0);
+            let total = issue.comment_total();
             let skip = limit.map_or(0, |n| total.saturating_sub(n));
             comments = comments_of(c, id, skip, limit.unwrap_or(0))?;
             files = attachments_of(c, id)?;
@@ -350,7 +350,7 @@ fn view_text(app: &App, host: &Host, issue: &Issue, comments: Option<&[Comment]>
         d => d,
     };
     out += &format!("\n{description}\n\n");
-    let total = issue.comments_count.unwrap_or(0);
+    let total = issue.comment_total();
     match comments {
         Some([]) => out += "No comments.\n",
         Some(comments) => {

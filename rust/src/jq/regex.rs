@@ -1,5 +1,7 @@
 //! Go's regexp: RE2 syntax, the leftmost match, the first alternative, linear time.
 
+use crate::fold::orbit;
+
 type Error = String;
 type Span = Option<(usize, usize)>;
 
@@ -21,19 +23,13 @@ struct Set {
 
 impl Set {
     fn has(&self, c: char) -> bool {
-        let one = |c: char| {
-            self.items.iter().any(|i| match i {
-                Item::Range(a, b) => (*a..=*b).contains(&c),
-                Item::Class(f, yes) => f(c) == *yes,
-            })
-        };
-        let found = one(c)
-            || (self.fold
-                && (c.to_lowercase().any(one)
-                    || c.to_uppercase().any(one)
-                    // The two that fold to ASCII from outside it.
-                    || (c.eq_ignore_ascii_case(&'k') && one('\u{212A}'))
-                    || (c.eq_ignore_ascii_case(&'s') && one('\u{17F}'))));
+        let all = if self.fold { orbit(c) } else { [c; 4] };
+        let all = if self.fold { &all[..] } else { &all[..1] };
+        let found = self.items.iter().any(|i| match i {
+            Item::Range(a, b) => all.iter().any(|c| (a..=b).contains(&c)),
+            // \W with (?i) is what \w with it does not match.
+            Item::Class(f, yes) => all.iter().any(|c| f(*c)) == *yes,
+        });
         found != self.negated
     }
 }

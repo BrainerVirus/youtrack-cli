@@ -30,7 +30,7 @@ body:
     id: install
     attributes:
       label: Installed with
-      placeholder: "install.sh / install.ps1 / Homebrew / go install / built from source"
+      placeholder: "install.sh / install.ps1 / go install / built from source"
   - type: dropdown
     id: youtrack
     attributes:

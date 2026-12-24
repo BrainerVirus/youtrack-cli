@@ -100,6 +100,17 @@ HTTP, from ureq:
 - Templates have no complex numbers, and a string escape such as `"\xff"` that is not UTF-8 gives
   U+FFFD.
 
+Text and files:
+
+- An attachment whose file name is not UTF-8 is uploaded with U+FFFD in its name; Go sends the bytes
+  as they are. Messages show U+FFFD where Go leaves the byte out.
+- `hosts.yml`, `config.yml` and `credentials.yml` files that are damaged, or use rare YAML, can be
+  refused where Go reads them. The error names the file and changes nothing.
+- Columns can be padded a space or two differently after some scripts, such as Devanagari, and after
+  line separators inside a name.
+- An empty value for a flag that takes none, such as `-h=`, has another error text.
+- An empty name or ID in YouTrack's own data, which it does not allow, is not treated the same.
+
 ## Speed
 
 HTTPS decides whether the port is worth it: every real instance uses it. Built with defaults, the
@@ -124,7 +135,8 @@ not ship.
 
 ## Other ways ytrack is installed
 
-- **Homebrew:** the cask downloads the same archives. Nothing changes.
+- **Homebrew:** there is no tap yet, so the documentation no longer offers it. ytrack still recognizes
+  a copy that a package manager installed and leaves it alone.
 - **`go install`:** those builds carry no verifier, so `ytrack upgrade` prints
   `go install …/cmd/ytrack@latest`, and installed copies cannot be changed. So `cmd/ytrack` is now a
   small Go program (`internal/bootstrap`) that finishes the move by itself: on its first run it

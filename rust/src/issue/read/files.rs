@@ -356,13 +356,13 @@ fn file_name(a: &Attachment, used: &mut Vec<String>) -> (String, &'static str) {
     } else {
         "the name is not a valid file name on every system"
     };
-    if used.contains(&name.to_lowercase()) {
+    if used.contains(&crate::fold::lower(&name)) {
         let ext = extension(&name);
         let stem = &name[..name.len() - ext.len()];
         name = format!("{stem}-{}{ext}", safe_name(a.id()));
         why = "another attachment has the same name";
     }
-    used.push(name.to_lowercase());
+    used.push(crate::fold::lower(&name));
     (name, why)
 }
 

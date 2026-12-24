@@ -38,8 +38,7 @@ Windows (PowerShell; installs to `%LOCALAPPDATA%\Programs\ytrack`):
 irm https://raw.githubusercontent.com/BrainerVirus/youtrack-cli/main/install.ps1 | iex
 ```
 
-Or `brew install brainervirus/tap/ytrack`, or
-`go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest`.
+Or `go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest`.
 
 The scripts check the archive's SHA-256 against the release's checksums file
 (and that file's cosign signature when `cosign` is installed) and install

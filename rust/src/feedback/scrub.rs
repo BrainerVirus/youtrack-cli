@@ -12,6 +12,7 @@ use std::cmp::Reverse;
 use std::net::IpAddr;
 use std::path::{Component, Path};
 
+use crate::fold::{lower, same_text};
 use crate::http::{Url, unescape};
 use crate::jq::Regex;
 
@@ -207,10 +208,6 @@ fn is_name(s: &str) -> bool {
     s.len() >= 3 && has_letter(s)
 }
 
-fn same(a: &str, b: &str) -> bool {
-    a.to_lowercase() == b.to_lowercase()
-}
-
 pub fn is_issue_id(word: &str) -> bool {
     let text: Text = word.chars().collect();
     let whole = Some((0, text.len()));
@@ -238,7 +235,7 @@ fn host_names(hosts: &[String]) -> Vec<HostName> {
             Some(u) => format!("{}{}", u.host, unescape(&u.path).trim_end_matches('/')),
             None => raw.into(),
         };
-        let key = key.to_lowercase();
+        let key = lower(&key);
         let number = keys.iter().position(|k| *k == key).unwrap_or_else(|| {
             keys.push(key.clone());
             keys.len() - 1
@@ -310,7 +307,7 @@ fn scrub_url(raw: &str, hosts: &[HostName], marks: &mut Marks) -> String {
     let name = name.trim_start_matches('[').trim_end_matches(']');
     let known = hosts
         .iter()
-        .find(|h| !h.word && (same(&u.host, &h.name) || same(name, &h.name)));
+        .find(|h| !h.word && (same_text(&u.host, &h.name) || same_text(name, &h.name)));
     match known {
         Some(h) => {
             let query = query();
@@ -384,7 +381,7 @@ fn name_parts(name: &str) -> Vec<String> {
 
 /// Whether a folder's name may name a project.
 fn project_like(name: &str) -> bool {
-    let joined = name_parts(name).concat().to_lowercase();
+    let joined = lower(&name_parts(name).concat());
     name.len() >= 3 && !name.starts_with('.') && !GENERIC.contains(&joined.as_str())
 }
 
@@ -494,10 +491,10 @@ impl Scrubber {
     /// Paths that hold a folder's name, then the name itself in any case and spelling.
     fn folders(&self, t: &mut Text, marks: &mut Marks) {
         for dir in self.dirs.iter().filter(|d| d.len() >= 3) {
-            let dir = dir.to_lowercase();
+            let dir = lower(dir);
             replace(t, r#"[^\s"'`()<>\[\]{},;]+"#, |m| {
                 let word = m.get(0);
-                let low = word.to_lowercase();
+                let low = lower(&word);
                 let path = word.contains(['/', '\\']) || word.starts_with('-');
                 if path && low.contains(&dir) && !low.contains("brainervirus/youtrack-cli") {
                     return marks.add("<path>");
@@ -522,8 +519,8 @@ impl Scrubber {
         let mut projects = self.projects.clone();
         replace(t, ISSUE_ID, |m| {
             let key = m.get(1);
-            if !projects.iter().any(|p| same(p, &key)) {
-                if NOT_ISSUE.contains(&key.to_lowercase().as_str()) {
+            if !projects.iter().any(|p| same_text(p, &key)) {
+                if NOT_ISSUE.contains(&lower(&key).as_str()) {
                     return m.get(0);
                 }
                 projects.push(key);
@@ -549,7 +546,7 @@ fn secrets(t: &mut Text, marks: &mut Marks) {
         format!("{} {}", m.get(1), marks.add("<token>"))
     });
     replace(t, SECRET, |m| {
-        let value = m.get(3).to_lowercase();
+        let value = lower(&m.get(3));
         if NOT_SECRET.contains(&value.as_str()) {
             return m.get(0);
         }
@@ -719,6 +716,31 @@ mod tests {
             ..Scrubber::default()
         };
         check(&s, &[("user PROJ-1 PROJ", "<user> <PROJ-N> <PROJ>")]);
+    }
+
+    #[test]
+    fn given_letters_with_more_than_two_cases_it_finds_the_names_in_all() {
+        let s = Scrubber {
+            home: "/home/jperez".into(),
+            hosts: names(&["https://tools.example.org/youtrack"]),
+            people: names(&["Οδυσσεύς", "ǅemal", "Kim"]),
+            machine: String::new(),
+            projects: vec![],
+            dirs: names(&["ΟΔΟΣ-site", "OrbitOpsApp"]),
+        };
+        check(
+            &s,
+            &[
+                ("ΟΔΥΣΣΕΎΣ or οδυσσεύσ", "<user> or <user>"),
+                ("ǄEMAL, ǆemal", "<user>, <user>"),
+                ("\u{212A}im", "<user>"),
+                ("/srv/οδοσ-SITE2/x", "<path>"),
+                ("OrbitOpſApp", "<path>"),
+                ("ß-home-jperez-work-secret", "ß~-<path>"),
+                ("ﬁ-Users-other-work-secret", "ﬁ~-<path>"),
+                ("paſsword: hunter2", "paſsword: <secret>"),
+            ],
+        );
     }
 
     #[test]

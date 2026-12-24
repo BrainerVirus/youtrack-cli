@@ -8,6 +8,7 @@ use serde::de::DeserializeOwned;
 use crate::config::App;
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
+use crate::fold::same_text;
 use crate::http::{Client, go_duration};
 use crate::issue::model::{User, json_list};
 use crate::jq;
@@ -70,10 +71,6 @@ pub fn within(head: &str, f: Fault) -> Fault {
         Fault::Auth(_) => Fault::Auth(msg),
         _ => Fault::Other(msg),
     }
-}
-
-pub fn same_name(a: &str, b: &str) -> bool {
-    a.to_lowercase() == b.to_lowercase()
 }
 
 /// A tag or a saved search.
@@ -163,7 +160,7 @@ fn tag_create(app: &App, p: &Parsed) -> Result<()> {
     let (c, _) = app.client()?;
     let fields = "/api/tags?fields=id,name,owner(login)";
     let tags: Vec<Entry> = all(&c, fields)?;
-    if let Some(t) = tags.iter().find(|t| same_name(t.text("name"), name)) {
+    if let Some(t) = tags.iter().find(|t| same_text(t.text("name"), name)) {
         return Err(Fault::Other(format!(
             "tag {} already exists (ID {}); --tag and --add-tag take it as is",
             quoted(t.text("name")),

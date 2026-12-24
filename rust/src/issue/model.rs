@@ -72,7 +72,7 @@ pub struct Issue<'a> {
     pub tags: Option<Vec<Named>>,
     #[serde(borrow, default)]
     pub custom_fields: Option<Vec<WireField<'a>>>,
-    pub comments_count: Option<usize>,
+    pub comments_count: Option<i64>,
 }
 
 /// One custom field value.
@@ -309,6 +309,11 @@ pub fn json_user(out: &mut Vec<u8>, user: Option<&User>) {
 }
 
 impl Issue<'_> {
+    /// How many comments it has; a count below zero is none.
+    pub fn comment_total(&self) -> usize {
+        usize::try_from(self.comments_count.unwrap_or(0)).unwrap_or(0)
+    }
+
     pub fn field(&self, name: &str) -> Option<&WireField<'_>> {
         self.custom_fields.as_ref()?.iter().find(|f| f.name == name)
     }

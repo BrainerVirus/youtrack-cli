@@ -6,14 +6,13 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
 use crate::fault::{Fault, Result, quoted};
+use crate::fold::{lower, same_text};
 use crate::issue::model::{Field, Value as Read};
 use crate::output::rfc3339;
 use crate::worktime::day_ms;
 
 use super::define::{Definition, Kind, User};
-use super::resolve::{
-    Pick, did_you_mean, lower, pick_user, pick_value, same_text, user_key, value_key,
-};
+use super::resolve::{Pick, did_you_mean, pick_user, pick_value, user_key, value_key};
 use super::wire::push_str;
 
 /// How many valid values an error lists.
@@ -188,6 +187,8 @@ fn date_time_ms(s: &str, zone: &TimeZone) -> Option<i64> {
     }
     let local = day_ms(date) / 1000 + (h * 60 + m) * 60;
     let offset = |at: i64| {
+        // The last day of the year 9999 is past jiff's range.
+        let at = at.clamp(Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
         let at = Timestamp::from_second(at).ok()?;
         Some(i64::from(zone.to_offset(at).seconds()))
     };
@@ -201,7 +202,51 @@ fn date_time_ms(s: &str, zone: &TimeZone) -> Option<i64> {
     Some((local - used) * 1000)
 }
 
-/// Go's strconv.ParseFloat, without hexadecimal numbers.
+/// The value of a hexadecimal number such as 1.8p3, after its sign and 0x. A digit or "0x" stands
+/// before each `_`, and a digit after it.
+fn hex_float(s: &str) -> Option<f64> {
+    let (digits, power) = s.split_once('p')?;
+    let b = digits.as_bytes();
+    let hex = |i: usize| b.get(i).is_some_and(u8::is_ascii_hexdigit);
+    let (mut value, mut exponent, mut any, mut point) = (0u64, 0i64, false, false);
+    for (i, c) in digits.chars().enumerate() {
+        match c {
+            '.' if !point => point = true,
+            '_' if (i == 0 || hex(i - 1)) && hex(i + 1) => {}
+            _ => {
+                let digit = u64::from(c.to_digit(16)?);
+                any = true;
+                if value >> 60 == 0 {
+                    value = value << 4 | digit;
+                    exponent -= if point { 4 } else { 0 };
+                } else {
+                    // Past what a float holds: it only matters whether something was there.
+                    value |= u64::from(digit != 0);
+                    exponent += if point { 0 } else { 4 };
+                }
+            }
+        }
+    }
+    let count = power.strip_prefix(['+', '-']).unwrap_or(power).as_bytes();
+    let plain = count.iter().enumerate().all(|(i, c)| {
+        let digit = |i: usize| count.get(i).is_some_and(u8::is_ascii_digit);
+        c.is_ascii_digit() || *c == b'_' && i > 0 && digit(i - 1) && digit(i + 1)
+    });
+    if !any || count.is_empty() || !plain {
+        return None;
+    }
+    let far = if power.starts_with('-') {
+        -100_000
+    } else {
+        100_000
+    };
+    let power = power.replace('_', "").parse().unwrap_or(far);
+    let whole = exponent.saturating_add(power).clamp(-100_000, 100_000);
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    Some(libm::ldexp(value as f64, whole as i32))
+}
+
+/// Go's strconv.ParseFloat.
 fn float(s: &str) -> Option<f64> {
     let word = s.to_ascii_lowercase();
     if word == "nan" {
@@ -215,6 +260,10 @@ fn float(s: &str) -> Option<f64> {
         } else {
             f64::INFINITY
         });
+    }
+    if let Some(digits) = unsigned.strip_prefix("0x") {
+        let n = hex_float(digits).filter(|n| n.is_finite())?;
+        return Some(if word.starts_with('-') { -n } else { n });
     }
     let b = word.as_bytes();
     let digit = |i: usize| b.get(i).is_some_and(u8::is_ascii_digit);

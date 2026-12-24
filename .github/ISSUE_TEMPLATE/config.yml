@@ -5,4 +5,4 @@ contact_links:
     about: Report it privately (see SECURITY.md); never in a public issue
   - name: Install and upgrade help
     url: https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/install.md
-    about: Install scripts, Homebrew, `ytrack upgrade`, verifying a release signature
+    about: Install scripts, `ytrack upgrade`, verifying a release signature

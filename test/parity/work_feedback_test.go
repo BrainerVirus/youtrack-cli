@@ -341,7 +341,8 @@ func TestParityFeedbackScrub(t *testing.T) {
 		h.home, h.home + "/x.txt", strings.ToUpper(h.home), strings.ReplaceAll(h.home, "/", "\\"), mangled, mangled + "-src-app", "/home/other/x", "/Users/Other", "C:\\Users\\Ana\\x", "c:/users/ana", "-home-x-y-z", "C--Users-x-y", "go-home-early",
 		"OrbitPortal", "orbit-portal", "ORBIT_PORTAL", "orbitportal", "orbitportals", "/srv/orbitportal/x", "-a-orbitportal-b", "acme-group", "AcmeGroup", "acme group", "src", "ytrack", "youtrack-cli",
 		"2001:db8::1", "fe80::1%eth0", "::1", "::", "12:30:45", "1.2.3.4.5", "256.1.1.1", "01.2.3.4", "1:2:3:4:5:6:7:8", "a:b:c",
-		"?a=b&c=d", "?a b", "why?x=", "user", "PROJ", "<user>", "$1", "${1}", "\\", "`", "日本語", "ß", "ſ", "\u212a", "é", "\u00a0", "\u2028", "0", "42",
+		"?a=b&c=d", "?a b", "why?x=", "user", "PROJ", "<user>", "$1", "${1}", "\\", "`", "日本語", "ß", "ſ", "\u212a", "é",
+		"ß" + mangled + "-src-app", "İ" + mangled, "ﬁ-home-other-src", "ǰ-Users-other-dev-x", "Baſic dXNlcg==", "paſsword: hunter2", "toolſ.example.org", "x.myjetbrainſ.com", "C:\\Uſers\\Ana\\x", "/uſers/ana/x", "\u00a0", "\u2028", "0", "42",
 	}
 	joins := []string{" ", " ", " ", "\n", ", ", ".", "", "-", "_", "/", ":", "(", ")", "'", "\"", "=", "@", "?", "\t", "<", ">"}
 	r := rand.New(rand.NewPCG(5, 6)) // repeatable inputs

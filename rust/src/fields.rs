@@ -14,8 +14,8 @@ use crate::http::{Client, escape, escape_segment};
 use crate::issue::model::json_list;
 use crate::output::{Style, Table, json_fields, json_str, print, write_json};
 
+use crate::fold::same_text;
 use define::{DEFINITION, Definition, Kind, USERS, User};
-use resolve::same_text;
 use wire::{get, or_default, pages, wrap};
 
 #[derive(Deserialize, Default, Clone)]

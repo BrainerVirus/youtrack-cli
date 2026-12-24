@@ -41,8 +41,7 @@ runs both scripts against a fake release mirror; the PowerShell test runs where
 ## Other ways to install
 
 ```sh
-brew install brainervirus/tap/ytrack                              # Homebrew, macOS and Linux
-go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest # Go
+go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest
 ```
 
 Or download an archive for your platform (Linux, macOS, Windows; amd64 or

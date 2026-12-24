@@ -13,6 +13,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use super::files::Attachment;
+use crate::config::named_file;
 use crate::config::os_error;
 use crate::fault::{Fault, Result};
 use crate::http::{Client, Upload, decode};
@@ -77,12 +78,12 @@ fn check_file(path: &str, name: &str) -> std::result::Result<LocalFile, String> 
     } else {
         "stat"
     };
-    let found = std::fs::metadata(path).map_err(|e| failed(step, &e))?;
+    let found = std::fs::metadata(named_file(path)).map_err(|e| failed(step, &e))?;
     let pipe = is_pipe(found.file_type());
     if !found.is_file() && !pipe {
         return Err("not a regular file".into());
     }
-    let mut file = File::open(path).map_err(|e| failed("open", &e))?;
+    let mut file = File::open(named_file(path)).map_err(|e| failed("open", &e))?;
     let mut head = vec![];
     let (size, data) = if pipe {
         let read = file.read_to_end(&mut head);
@@ -132,7 +133,7 @@ pub fn send_files(c: &Client, path: &str, files: &[LocalFile]) -> Result<Vec<Att
             parts.push_back(Part::Text(Cursor::new(head.clone().into_bytes())));
             let from: Box<dyn Read> = match &f.data {
                 Some(data) => Box::new(Cursor::new(data.clone())),
-                None => Box::new(File::open(&f.path).map_err(|e| {
+                None => Box::new(File::open(named_file(&f.path)).map_err(|e| {
                     let p = &f.path;
                     let why = format!("cannot attach {p}: open {p}: {}", os_error(&e));
                     *failed.borrow_mut() = Some(why.clone());

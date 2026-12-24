@@ -1025,6 +1025,10 @@ impl Client {
         }
         let r = self.send(method, path, &headers, body.map(str::as_bytes))?;
         self.check(&r)?;
+        if method == "DELETE" {
+            // Done, however the answer ends.
+            return Ok(r.received);
+        }
         self.whole(r, method, path)
     }
 

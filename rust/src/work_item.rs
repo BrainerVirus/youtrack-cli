@@ -10,11 +10,12 @@ use crate::auth::{answered, done};
 use crate::config::{App, Config, Host, env};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
+use crate::fold::same_text;
 use crate::http::{Client, escape_segment, now_ms};
 use crate::issue::model::{Named, User, json_list};
 use crate::issue::{Ref, issue_url, not_found, not_found_as, parse_ref};
 use crate::jq;
-use crate::lookup::{all, json_object, same_name, within};
+use crate::lookup::{all, json_object, within};
 use crate::output::{Style, Table, json_fields, json_str, paint, print, rfc3339, write_json};
 use crate::prompt;
 use crate::worktime::{day_ms, format_minutes, parse_day, parse_duration, work_date, zone};
@@ -345,7 +346,7 @@ fn type_id(c: &Client, issue: &Issue, name: &str) -> Result<String> {
         .find(|(_, n)| n == name)
         .or_else(|| kinds.iter().find(|(id, _)| id == name))
         .or_else(|| {
-            let same = |(id, n): &&(String, String)| !id.is_empty() && same_name(n, name);
+            let same = |(id, n): &&(String, String)| !id.is_empty() && same_text(n, name);
             kinds.iter().find(same)
         });
     if let Some((id, _)) = found {
