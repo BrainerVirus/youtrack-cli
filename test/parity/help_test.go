@@ -30,7 +30,7 @@ func TestParityHelp(t *testing.T) {
 	if len(paths) < 50 {
 		t.Fatalf("only %d commands", len(paths))
 	}
-	list := []string{"help nope", "help nope nope", "help issue nope", "help issue ls", "help -- issue", "help --bogus", "completion nope", "issue help"}
+	list := []string{"help nope", "help nope nope", "help isue", "help isue list", "help comment", "help comments list", "help work", "help Issue", "help a`b", "help \u00e9", "help issue nope", "help issue ls", "help -- issue", "help --bogus", "completion nope", "issue help"}
 	for _, p := range paths {
 		list = append(list, strings.TrimSpace(p+" --help"), strings.TrimSpace("help "+p))
 	}

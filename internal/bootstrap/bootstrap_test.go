@@ -25,7 +25,7 @@ func installer(t *testing.T, version string, releases ...*upgradetest.Release) (
 	sig := upgradetest.NewSigstore(t)
 	srv := upgradetest.NewServer(t, sig, releases...)
 	exe = filepath.Join(t.TempDir(), "ytrack")
-	if err := os.WriteFile(exe, []byte(old), 0o755); err != nil { //nolint:gosec // a program must be executable
+	if err := os.WriteFile(exe, []byte(old), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	log = &bytes.Buffer{}
@@ -87,6 +87,9 @@ func TestInstallLeavesTheProgramWhenItCannotFinish(t *testing.T) {
 		{"a program of another version", "1.2.0", "", release(func(r *upgradetest.Release) { r.Binary = program("1.1.0") }), "does not name 1.2.0"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.want == "does not name 1.2.0" && runtime.GOOS == "windows" {
+				t.Skip("the fake release is a shell script")
+			}
 			i, exe, _ := installer(t, c.version, c.release)
 			if c.platform != "" {
 				i.Platform = c.platform
@@ -149,7 +152,7 @@ func TestExit(*testing.T) {
 
 func runSelf(t *testing.T, test string, env ...string) (out string, code int) {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^"+test+"$") //nolint:gosec // this test binary
+	cmd := exec.Command(os.Args[0], "-test.run=^"+test+"$")
 	cmd.Env = append(os.Environ(), env...)
 	b, err := cmd.CombinedOutput()
 	if _, ok := errors.AsType[*exec.ExitError](err); err != nil && !ok {

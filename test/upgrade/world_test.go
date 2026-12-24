@@ -63,13 +63,21 @@ type binaries struct {
 
 var build = sync.OnceValues(buildAll)
 
-// built returns the binaries, or skips where the suite cannot run: it needs
-// cargo, and the certificate and proxy variables work this way on Linux only.
+// exeSuffix ends the name of a program.
+var exeSuffix = map[bool]string{true: ".exe"}[runtime.GOOS == "windows"]
+
+// needsShell skips a test whose fake releases are shell scripts or that sends
+// signals.
+func needsShell(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows runs no shell scripts and sends no signals")
+	}
+}
+
+// built returns the binaries, or skips without cargo.
 func built(t *testing.T) *binaries {
 	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("the fake GitHub needs SSL_CERT_FILE, which only Linux reads")
-	}
 	if testing.Short() {
 		t.Skip("builds seven binaries")
 	}
@@ -93,7 +101,7 @@ func buildAll() (*binaries, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
-	in := func(name string) string { return filepath.Join(dir, name) }
+	in := func(name string) string { return filepath.Join(dir, name+exeSuffix) }
 	run := func(env []string, name string, args ...string) error {
 		cmd := exec.Command(name, args...)
 		cmd.Dir, cmd.Env = repo, append(os.Environ(), env...)
@@ -148,7 +156,7 @@ func buildAll() (*binaries, error) {
 		if target == "" {
 			target = filepath.Join(repo, "rust", "target")
 		}
-		if err := copyFile(filepath.Join(target, "debug", "ytrack"), *r.out); err != nil {
+		if err := copyFile(filepath.Join(target, "debug", "ytrack"+exeSuffix), *r.out); err != nil {
 			return nil, err
 		}
 	}
@@ -367,7 +375,7 @@ type world struct {
 func install(t *testing.T, bin, exe string, gh *github) *world {
 	t.Helper()
 	w := &world{t: t, dir: t.TempDir(), gh: gh}
-	w.exe = filepath.Join(w.dir, filepath.FromSlash(exe))
+	w.exe = filepath.Join(w.dir, filepath.FromSlash(exe)+exeSuffix)
 	for _, d := range []string{filepath.Dir(w.exe), w.path("tmp"), w.path("home"), w.path("nothing")} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
@@ -394,6 +402,10 @@ func (w *world) command(args ...string) *exec.Cmd {
 		"HTTPS_PROXY=" + w.gh.proxy.URL, "HTTP_PROXY=" + w.gh.proxy.URL,
 		"SSL_CERT_FILE=" + w.gh.ca, "YTRACK_TEST_TRUSTED_ROOT=" + w.gh.root,
 	}, w.env...)
+	if runtime.GOOS == "windows" {
+		cmd.Env = append(cmd.Env, "SYSTEMROOT="+os.Getenv("SYSTEMROOT"), "TEMP="+w.path("tmp"), "TMP="+w.path("tmp"),
+			"USERPROFILE="+w.path("home"), "APPDATA="+w.path("home"), "LOCALAPPDATA="+w.path("home"))
+	}
 	return cmd
 }
 
@@ -449,7 +461,8 @@ func (w *world) leftovers() []string {
 	for _, dir := range []string{filepath.Dir(w.exe), w.path("tmp")} {
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
-			if p := filepath.Join(dir, e.Name()); p != w.exe {
+			// Windows keeps the binary that was running until the next upgrade.
+			if p := filepath.Join(dir, e.Name()); p != w.exe && p != w.exe+upgrade.OldSuffix {
 				left = append(left, p)
 			}
 		}

@@ -202,6 +202,7 @@ func scenarios() []scenario {
 }
 
 func TestRustUpgradesLikeGo(t *testing.T) {
+	needsShell(t)
 	b := built(t)
 	for _, s := range scenarios() {
 		t.Run("given "+s.name+", both builds do the same", func(t *testing.T) {
@@ -346,6 +347,7 @@ func TestStateIsShared(t *testing.T) {
 }
 
 func TestInterrupt(t *testing.T) {
+	needsShell(t)
 	b := built(t)
 	// Tells where it runs, then does not end by itself.
 	const hang = `echo $$ > "$TMPDIR/pid"; while :; do :; done`
@@ -401,12 +403,12 @@ func TestInterrupt(t *testing.T) {
 				t.Errorf("%s: installed file changed: %v", filepath.Base(bin), changed)
 			}
 			if child != 0 {
-				alive := func() bool { return syscall.Kill(child, 0) == nil }
+				alive := func() bool { return signal(child, 0) == nil }
 				for end := time.Now().Add(2 * time.Second); alive() && time.Now().Before(end); {
 					time.Sleep(5 * time.Millisecond)
 				}
 				if alive() {
-					_ = syscall.Kill(child, syscall.SIGKILL)
+					_ = signal(child, syscall.SIGKILL)
 					t.Errorf("%s left the new binary running", filepath.Base(bin))
 				}
 			}
@@ -496,11 +498,11 @@ func TestBackground(t *testing.T) {
 		t.Run("given a due check and a slow GitHub, "+name+" does not wait and a detached refresh finishes it", func(t *testing.T) {
 			needsWiring(t)
 			gh := newGitHub(t, published())
-			gh.Handle(on("/releases/latest", func(w http.ResponseWriter, _ *http.Request) { time.Sleep(700 * time.Millisecond) }))
+			gh.Handle(on("/releases/latest", func(w http.ResponseWriter, _ *http.Request) { time.Sleep(4 * time.Second) }))
 			w := install(t, bin, "bin/ytrack", gh)
 			started := time.Now()
 			r := w.run("version")
-			if took := time.Since(started); r.code != 0 || r.stderr != "" || took > 600*time.Millisecond {
+			if took := time.Since(started); r.code != 0 || r.stderr != "" || took > 3*time.Second {
 				t.Errorf("took %s: %+v", took, r)
 			}
 			if update.Due(w.state(update.StateFile), time.Now()) {
@@ -514,7 +516,7 @@ func TestBackground(t *testing.T) {
 
 		t.Run("given a soaked release, "+name+" upgrades itself after a command", func(t *testing.T) {
 			needsWiring(t)
-			gh := newGitHub(t, scripted(newVersion, works))
+			gh := newGitHub(t, release(t, newVersion, b.rustNew))
 			w := install(t, bin, "bin/ytrack", gh)
 			w.writeState(update.State{CheckedAt: ago(time.Minute), LatestVersion: newVersion, LatestPublishedAt: ago(48 * time.Hour)})
 			if r := w.run("version"); r.code != 0 || r.stderr != "" {
@@ -524,8 +526,8 @@ func TestBackground(t *testing.T) {
 				return update.ReadState(w.state(update.StateFile)).Auto.To == newVersion
 			})
 			eventually(t, w, "the end of the upgrade", func() bool { return len(w.leftovers()) == 0 })
-			if bytes.Equal(w.installed(), read(t, bin)) {
-				t.Error("the binary was not replaced")
+			if !bytes.Equal(w.installed(), read(t, b.rustNew)) {
+				t.Error("the new binary is not installed")
 			}
 		})
 

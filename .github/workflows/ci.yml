@@ -121,3 +121,8 @@ jobs:
           # By name, so a skipped test cannot pass for a tested one.
           go test -count=1 -v -run '^TestAuthKeyring$' ./test/parity | tee keyring.log
           grep -q -- '--- PASS: TestAuthKeyring ' keyring.log
+      # Real binaries, from Go to Rust and back, through a fake GitHub.
+      - name: Upgrade from the Go build
+        run: |
+          go test -count=1 -v -timeout 30m ./test/upgrade | tee upgrade.log
+          grep -q -- '--- PASS: TestGoToRustAndBack ' upgrade.log

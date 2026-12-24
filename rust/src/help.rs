@@ -1,7 +1,7 @@
 //! `ytrack help`, and the colors of every command's help.
 
-use crate::fault::{Fault, Result};
-use crate::flags::{CmdSpec, command_path, load_spec};
+use crate::fault::{Fault, Result, guidance, quoted};
+use crate::flags::{CmdSpec, command_path, load_spec, suggest_commands};
 use crate::output::{Io, Style, paint, print};
 
 /// Prints a command's help.
@@ -26,14 +26,28 @@ pub fn run(io: &Io, words: &[String]) -> Result<()> {
                 let usage = &help[help.find("Usage:\n").unwrap_or_default()..];
                 let own = |l: &&str| !l.contains("--help[=") && !l.contains("--version[=");
                 let usage: String = usage.split_inclusive('\n').filter(own).collect();
-                let shown: Vec<String> = words.iter().map(|w| format!("`{w}`")).collect();
-                let msg = format!("Unknown help topic [{}]\n{usage}", shown.join(" "));
+                let shown: Vec<String> = words.iter().map(|w| raw_quoted(w)).collect();
+                let mut near = guidance(&suggest_commands("", words));
+                if !near.is_empty() {
+                    near.push('\n');
+                }
+                let msg = format!("Unknown help topic [{}]\n{near}{usage}", shown.join(" "));
                 return print(msg.as_bytes());
             }
             None => break,
         }
     }
     show(io, &spec)
+}
+
+/// Go's %#q: in backquotes, unless the text could not be read back from them.
+fn raw_quoted(s: &str) -> String {
+    let odd = |c: char| c == '`' || c == '\u{feff}' || (c.is_ascii_control() && c != '\t');
+    if s.contains(odd) {
+        quoted(s)
+    } else {
+        format!("`{s}`")
+    }
 }
 
 fn color(style: Style, s: &str) -> String {
