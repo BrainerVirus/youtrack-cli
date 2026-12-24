@@ -44,6 +44,8 @@ impl Client {
         debug: bool,
         from: String,
     ) -> Client {
+        // Fails only when it is already installed.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let agent = Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(timeout))

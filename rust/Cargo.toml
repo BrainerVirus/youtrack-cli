@@ -24,7 +24,7 @@ sigstore-verify = { version = "=0.18.0", default-features = false, features = ["
 tar = "0.4.47"
 terminal_size = "0.4.4"
 unicode-width = "0.2.3"
-ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier"] }
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [profile.release]
