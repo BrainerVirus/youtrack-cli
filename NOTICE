@@ -53,3 +53,7 @@ Go module dependencies (used as libraries, under their own licenses):
   github.com/spf13/cobra (Apache-2.0), github.com/zalando/go-keyring (MIT),
   github.com/itchyny/gojq (MIT, via go-gh), gopkg.in/yaml.v3 (MIT, Apache-2.0),
   golang.org/x/term (BSD-3-Clause), github.com/google/shlex (Apache-2.0).
+
+The teaser in docs/teaser is not covered by this project's MIT license as far
+as its music goes: "Midnight Funk" by Michael Ramir C., used under the Mixkit
+Stock Music Free License (https://mixkit.co/license/#musicFree).
