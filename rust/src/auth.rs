@@ -1,8 +1,5 @@
 //! `ytrack auth`: login, logout, status, switch, token and paths.
 
-#[path = "prompt.rs"]
-mod prompt;
-
 use std::io::{IsTerminal, Read};
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -18,7 +15,7 @@ use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::{Parsed, command_path};
 use crate::http::Client;
 use crate::output::{Style, json_fields, json_str, paint, print, sanitize, write_json};
-use prompt::{Answer, Cancelled};
+use crate::prompt::{self, Answer, Cancelled};
 
 /// Runs the subcommand at `path`, e.g. "auth login".
 pub fn run(app: &App, path: &str, p: &Parsed) -> Result<()> {
@@ -47,7 +44,8 @@ pub fn run(app: &App, path: &str, p: &Parsed) -> Result<()> {
     }
 }
 
-fn answered<T>(answer: Answer<T>) -> Result<T> {
+/// The answer to a question, where the end of the input cancels the command.
+pub fn answered<T>(answer: Answer<T>) -> Result<T> {
     match answer? {
         Ok(value) => Ok(value),
         Err(Cancelled) => Err(Fault::Cancelled),
@@ -58,7 +56,7 @@ fn can_prompt(app: &App) -> bool {
     std::io::stdin().is_terminal() && app.io.out_tty
 }
 
-fn done(app: &App, msg: &str) {
+pub fn done(app: &App, msg: &str) {
     eprintln!("{} {msg}", paint(app.io.err_color, Style::Green, "✓"));
 }
 
@@ -268,7 +266,7 @@ fn split_words(s: &str) -> Vec<String> {
 
 /// Opens a URL with $YTRACK_BROWSER, the browser preference, $BROWSER or the system's opener. The
 /// browser's own output is dropped: it would land in the middle of the token prompt.
-fn browse(c: &Config, url: &str) -> std::result::Result<(), String> {
+pub fn browse(c: &Config, url: &str) -> std::result::Result<(), String> {
     let launcher = [
         env("YTRACK_BROWSER"),
         c.browser().to_string(),
