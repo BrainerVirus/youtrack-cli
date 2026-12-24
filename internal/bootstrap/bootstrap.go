@@ -54,7 +54,7 @@ func New(version string, log io.Writer) *Installer {
 // for tag and no other.
 func exactTag(tag string) upgrade.Verifier {
 	verify := func(bundle, artifact []byte) error {
-		root, err := sigverify.PublicGoodTrustedRoot()
+		root, err := again(3, 300*time.Millisecond, sigverify.PublicGoodTrustedRoot)
 		if err != nil {
 			return err
 		}
@@ -67,6 +67,19 @@ func exactTag(tag string) upgrade.Verifier {
 	return upgrade.VerifierFunc(func(ctx context.Context, bundle, artifact []byte) error {
 		return untilDone(ctx, func() error { return verify(bundle, artifact) })
 	})
+}
+
+// again calls f up to n times until it succeeds, with a wait in between. On
+// Windows two first runs at once can be in each other's way in the cache of
+// Sigstore's keys.
+func again[T any](n int, wait time.Duration, f func() (T, error)) (T, error) {
+	for {
+		v, err := f()
+		if n--; err == nil || n <= 0 {
+			return v, err
+		}
+		time.Sleep(wait)
+	}
 }
 
 // untilDone runs f, or gives up on it when ctx ends: fetching Sigstore's keys

@@ -102,7 +102,8 @@ func TestParityDottedService(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec.add(received(r))
 		if strings.HasSuffix(r.URL.Path, "/away") {
-			w.Header().Set("Location", "/a/../yt/%2e%2e/other")
+			// Outside whichever of the paths below the service has.
+			w.Header().Set("Location", "/a/../yt/x/%2e%2e/%2e%2e/other")
 			w.WriteHeader(http.StatusFound)
 		}
 	}))

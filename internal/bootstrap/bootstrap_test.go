@@ -135,6 +135,21 @@ func TestInstallKeepsAProgramInstalledMeanwhile(t *testing.T) {
 	}
 }
 
+func TestAFailedFetchIsTriedAgain(t *testing.T) {
+	for _, c := range []struct{ fails, calls int }{{0, 1}, {2, 3}, {5, 3}} {
+		calls := 0
+		_, err := again(3, 0, func() (int, error) {
+			if calls++; calls <= c.fails {
+				return 0, errors.New("access denied")
+			}
+			return 1, nil
+		})
+		if calls != c.calls || (err != nil) != (c.fails >= 3) {
+			t.Errorf("%d failures: %d calls, %v", c.fails, calls, err)
+		}
+	}
+}
+
 // another answers a request for one release with another one.
 type another struct{ http.RoundTripper }
 
