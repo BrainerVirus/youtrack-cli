@@ -45,9 +45,8 @@ covers goes through `ytrack api`.
 ## Read issues
 
 ```sh
-ytrack issue view APP-123 --json summary,state,assignee,customFields
+ytrack issue view APP-123 --json summary,state,assignee,customFields,comments
 ytrack issue view https://acme.youtrack.cloud/issue/APP-123 --comments 5   # latest 5 (no --limit)
-ytrack issue view APP-123 --comments 5 --json comments   # the same with each id, author and text
 ytrack issue list -q 'project: APP Assignee: me #Unresolved'
 ytrack issue list --project APP --assignee me --state 'In Progress' --sort 'updated desc'
 ytrack issue list --project APP --all --limit 0 --json idReadable,summary,state
@@ -67,8 +66,6 @@ ytrack query list --json name,query                    # saved searches
 - Unsure of a field name or value in a query?
   `ytrack issue list -q 'State: ' --query-assist` prints YouTrack's
   completions instead of issues.
-- Output has the same names and units whatever the server's language (`State`,
-  `1w 2d 4h`), so a `--jq` filter works on any server.
 - `ytrack issue vote`, `unvote`, `watch` and `unwatch` act as the user, so run
   them only when asked to.
 
@@ -84,16 +81,18 @@ ytrack issue delete APP-123 --yes
 ```
 
 - An issue has a `--summary` and a `--description`; a comment has a `--body`.
-  `--editor` waits for a human, so pass the text with a flag or a file.
-- `--field 'Name=Value'` takes English names and those a localized UI shows,
-  and checks them, so a value the user names needs no lookup. When they only
-  describe it, `ytrack project fields APP` lists the allowed values. On a
-  multi-value field it replaces every value (`A,B` is two; write a comma
-  inside a value as `\,`); to add or remove one, see
-  [references/commands.md](references/commands.md).
-- `--tag` (create) and `--add-tag`/`--remove-tag` (edit) take existing tags.
-  When the one the user named is missing, create it with
-  `ytrack tag create <name>` and add it.
+  Without a terminal, `issue create` needs `--project` and `--summary`.
+  Never pass `--editor` (it waits for a human).
+- `--field 'Name=Value'` sets a custom field by its project field name
+  (`ytrack project fields APP` lists names, types, defaults and allowed
+  values; names from a localized UI work too). A loose match is used with a
+  `note:`; several matches are refused listing them: pick one, never guess.
+  `A,B` is two values; write a comma inside a value as `\,`. `issue edit`
+  exits 1 naming a field YouTrack did not change; then use `issue command`.
+- `--tag` (create) and `--add-tag`/`--remove-tag` (edit) take existing tags
+  (`ytrack tag list`); `ytrack tag create <name>` adds a missing one.
+- On a multi-value field `--field` replaces every value; to add or remove one,
+  see [references/commands.md](references/commands.md).
 - `issue delete`, `work-item delete` and `comment delete --permanent` cannot
   be undone: unless the user already asked for exactly that, confirm first.
   Without a terminal every delete needs `--yes`.
@@ -113,12 +112,11 @@ ytrack issue attachments APP-123                          # files on the issue a
 ytrack issue download APP-123 -o out/
 ```
 
-- A comment never says how long the work took, because time is tracked in work
-  items. The note `09:30-10:45 (1h15m): fixed the login` becomes "Fixed the
-  login", and a total is left out, unless the user asks to show them. If they
-  ask to log it, time goes in `ytrack work-item add`, a second call: its
-  `--text` is one line about the work and never replaces the comment. If they
-  did not ask, log nothing and tell them you left the hours out.
+- A comment never says how long the work took: leave out hours in the user's
+  notes (`(1h15m)`, `Total: 2h`) unless they ask to show them. If they ask to
+  log it, time goes in `ytrack work-item add`, a second call: its `--text` is
+  one line about the work and never replaces the comment. If they did not
+  ask, log nothing and tell them you left the hours out.
 - Once a comment is posted, do not run the command again, even after a
   warning or exit 1: a rerun posts a duplicate that everyone is notified of.
   Correct it with `comment edit`.
