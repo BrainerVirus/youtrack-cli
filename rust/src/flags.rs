@@ -24,6 +24,9 @@ pub struct CmdSpec {
     pub aliases: Vec<String>,
     pub suggest_for: Vec<String>,
     pub hidden: bool,
+    pub runnable: bool,
+    /// The fewest and the most arguments it accepts.
+    pub args: (usize, Option<usize>),
     pub subs: Vec<String>,
     pub flags: Vec<FlagSpec>,
     pub notes: HashMap<String, String>,
@@ -105,6 +108,20 @@ impl Parsed {
         } else {
             crate::fault::usage(msg)
         }
+    }
+
+    /// Whether Go's cobra would go on to run the command with these arguments. Each command still
+    /// words its own error for the others.
+    pub fn accepted(&self) -> bool {
+        let (n, (least, most)) = (self.args.len(), self.spec.args);
+        let number = |s: &String| s.parse::<i64>().is_ok();
+        // `issue view APP-1 --comments 12`: the number is an argument.
+        let comments = self.spec.path == "issue view"
+            && n == 2
+            && self.values.contains_key("comments")
+            && self.text("comments") == "true"
+            && self.args.iter().filter(|a| number(a)).count() == 1;
+        self.spec.runnable && (comments || (n >= least && most.is_none_or(|m| n <= m)))
     }
 
     pub fn no_args(&self) -> crate::fault::Result<()> {

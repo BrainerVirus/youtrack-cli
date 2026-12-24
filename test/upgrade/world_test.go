@@ -57,7 +57,7 @@ const (
 type binaries struct {
 	goOld, goDev              string
 	rustOld, rustDev, rustNew string
-	rustRelease               string // rustOld with the verifier of a real release
+	rustRelease               string // rustOld with a release's verifier, at tufTaken
 	wired                     bool   // main.rs runs the release check around commands
 }
 
@@ -146,10 +146,12 @@ func buildAll() (*binaries, error) {
 	} {
 		*r.out = in(r.name)
 		args := []string{"rustc", "--manifest-path", "rust/Cargo.toml", "--bin", "ytrack", "--", "-Cstrip=symbols"}
-		if r.name != "rust-release" {
+		if r.name == "rust-release" {
+			args = append(args, "--cfg", "ytrack_test_clock")
+		} else {
 			args = append(args, "--cfg", "ytrack_test_verifier")
 		}
-		if err := run([]string{"YTRACK_VERSION=" + r.version, "YTRACK_TEST_VERIFIER=" + verifier}, "cargo", args...); err != nil {
+		if err := run([]string{"YTRACK_VERSION=" + r.version, "YTRACK_TEST_VERIFIER=" + verifier, "YTRACK_TEST_CLOCK=" + tufTaken}, "cargo", args...); err != nil {
 			return nil, err
 		}
 		target := os.Getenv("CARGO_TARGET_DIR")
@@ -218,10 +220,13 @@ type github struct {
 	refuse   int             // the proxy's answer, when not 200
 }
 
-// tufHost serves Sigstore's keys: a copy from 2026-12-24, which expires on
-// 2026-12-30. A build that asks for them must refuse the suite's releases either
-// way, since another Sigstore signed them.
-const tufHost = "tuf-repo-cdn.sigstore.dev"
+// tufHost serves Sigstore's keys: a copy made at tufTaken, which expires a few
+// days later. rust-release checks it at that time, so the test does not depend on
+// today's date.
+const (
+	tufHost  = "tuf-repo-cdn.sigstore.dev"
+	tufTaken = "2026-12-24T04:00:00Z"
+)
 
 func newGitHub(t *testing.T, releases ...*upgradetest.Release) *github {
 	t.Helper()
@@ -395,6 +400,28 @@ func install(t *testing.T, bin, exe string, gh *github) *world {
 
 func (w *world) path(name string) string  { return filepath.Join(w.dir, name) }
 func (w *world) state(name string) string { return filepath.Join(w.dir, "state", "ytrack", name) }
+
+func (w *world) config(yaml string) {
+	w.t.Helper()
+	if err := os.MkdirAll(w.path("config"), 0o700); err != nil {
+		w.t.Fatal(err)
+	}
+	if err := os.WriteFile(w.path("config/config.yml"), []byte(yaml), 0o600); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// readOnly makes a directory refuse new files until the test ends.
+func (w *world) readOnly(dir string) {
+	w.t.Helper()
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		w.t.Skip("a read-only directory does not stop this user")
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+}
 
 func (w *world) command(args ...string) *exec.Cmd {
 	ctx, cancel := context.WithTimeout(w.t.Context(), time.Minute)

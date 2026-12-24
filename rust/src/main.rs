@@ -107,12 +107,12 @@ fn run(app: &mut App, spec: CmdSpec, words: &[String], notice: &mut Notice) -> R
     if path.is_empty() && p.on("version") {
         return print(format!("ytrack version {VERSION}\n").as_bytes());
     }
-    if group && !p.args.is_empty() && path != "completion" {
-        return unknown_command(&path, &p.args);
-    }
-    if !path.is_empty() {
+    if !path.is_empty() && p.accepted() {
         skill::refresh(app, &path);
         *notice = upgrade::notice::start(app, &path, p.changed("json"));
+    }
+    if group && !p.args.is_empty() && path != "completion" {
+        return unknown_command(&path, &p.args);
     }
     if group {
         return help::show(&app.io, &p.spec);

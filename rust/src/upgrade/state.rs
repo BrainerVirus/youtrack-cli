@@ -2,17 +2,17 @@
 //! installs read and write the same file.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use saphyr::{LoadableYamlNode, MarkedYaml, Scalar, YamlData};
 
-use super::release::Release;
+use super::release::{Release, ReleaseError};
 use super::stamp::Stamp;
 use super::version::{is_release, newer};
 use crate::config::{env, write_file_atomic};
-use crate::fault::{Fault, Result};
+use crate::fault::Fault;
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
@@ -54,7 +54,7 @@ pub struct Auto {
 }
 
 /// $XDG_STATE_HOME/ytrack, %LocalAppData%\ytrack on Windows, else ~/.local/state/ytrack.
-pub fn state_dir() -> Result<PathBuf> {
+pub fn state_dir() -> crate::fault::Result<PathBuf> {
     let xdg = env("XDG_STATE_HOME");
     if !xdg.is_empty() {
         return Ok(Path::new(&xdg).join("ytrack"));
@@ -76,7 +76,7 @@ pub fn state_dir() -> Result<PathBuf> {
     }
 }
 
-pub fn state_path() -> Result<PathBuf> {
+pub fn state_path() -> crate::fault::Result<PathBuf> {
     Ok(state_dir()?.join("state.yml"))
 }
 
@@ -279,22 +279,79 @@ fn from_yaml(y: &Fields) -> Option<State> {
     })
 }
 
-/// A YAML scalar that yaml.v3 and saphyr both read back as this string.
+/// `s` as yaml.v3 writes it, for the strings this file has: versions, URLs and error messages. A
+/// word that YAML could take for something else is always quoted, which Go reads the same.
 fn scalar(s: &str) -> String {
     let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '/' | ':' | '_');
     if is_release(s) || (s.starts_with("https://") && s.chars().all(safe) && !s.ends_with(':')) {
         return s.into();
     }
+    // yaml.v3 refuses these in a file, or folds them.
+    let odd = |c: char| {
+        c.is_control()
+            || c as u32 > 0xffff
+            || matches!(
+                c,
+                '\u{2028}' | '\u{2029}' | '\u{feff}' | '\u{fffe}' | '\u{ffff}'
+            )
+    };
+    let words = s.contains(' ') && s.trim() == s && s.starts_with(|c: char| c.is_alphabetic());
+    if words && !s.contains(odd) {
+        return if s.contains(": ") || s.contains(" #") || s.ends_with(':') {
+            format!("'{}'", s.replace('\'', "\'\'"))
+        } else {
+            s.into()
+        };
+    }
     let mut out = String::from("\"");
     for c in s.chars() {
         match c {
             '"' | '\\' => out.extend(['\\', c]),
-            ' '..='~' => out.push(c),
-            // Escaped, because yaml.v3 refuses a file with a raw control character in it.
+            '\u{1b}' => out.push_str("\\e"),
+            c if !odd(c) => out.push(c),
+            c if (c as u32) < 0x100 => out.push_str(&format!("\\x{:02X}", c as u32)),
+            c if (c as u32) < 0x1_0000 => out.push_str(&format!("\\u{:04X}", c as u32)),
             c => out.push_str(&format!("\\U{:08X}", c as u32)),
         }
     }
     out + "\""
+}
+
+/// The state file as last read, so a run reads it once unless another ytrack changes it.
+pub struct Cached {
+    pub path: PathBuf,
+    pub known: State,
+    mark: Option<(SystemTime, u64)>,
+}
+
+impl Cached {
+    pub fn read(path: PathBuf) -> Cached {
+        // The mark first: a change after it makes `follow` read again.
+        let mark = mark(&path);
+        let known = match mark {
+            Some(_) => State::read(&path),
+            None => State::default(),
+        };
+        Cached { path, known, mark }
+    }
+
+    /// Reads the file again if it changed.
+    pub fn follow(&mut self) {
+        let mark = mark(&self.path);
+        if mark != self.mark {
+            (self.known, self.mark) = (State::read(&self.path), mark);
+        }
+    }
+
+    pub fn update(&mut self, change: impl FnOnce(&mut State)) {
+        self.known = State::update(&self.path, change);
+        self.mark = mark(&self.path);
+    }
+}
+
+fn mark(path: &Path) -> Option<(SystemTime, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
 }
 
 impl State {
@@ -381,10 +438,27 @@ impl State {
 
     /// Applies `change` to the state at `path`. Best effort: a directory that cannot be written
     /// only means the next run checks again.
-    pub fn update(path: &Path, change: impl FnOnce(&mut State)) {
+    pub fn update(path: &Path, change: impl FnOnce(&mut State)) -> State {
         let mut s = State::read(path);
         change(&mut s);
         let _ = write_file_atomic(path, s.to_yaml().as_bytes());
+        s
+    }
+
+    /// Records a check, also a failed one, so an offline machine asks once a day and keeps the
+    /// release it knew.
+    pub fn record_check(&mut self, latest: &Result<Release, ReleaseError>, now: Stamp) {
+        self.checked_at = now.local();
+        if let Ok(rel) = latest
+            && rel.stable()
+        {
+            self.set_latest(rel);
+        }
+    }
+
+    /// Whether a background upgrade worked that no terminal was told about.
+    pub fn upgrade_to_announce(&self) -> bool {
+        !self.auto.to.is_empty() && !self.auto.announced
     }
 
     /// Whether the last check is old enough for a new one to go to the network.
@@ -506,10 +580,8 @@ auto_upgrade:
         assert_eq!(s.latest_published_at, at("2026-12-23T10:00:00Z"));
         assert_eq!(s.auto.error, "downloading x: HTTP 502 # \"é\"");
         assert_eq!((s.auto.failures, s.auto.announced), (2, true));
-        let quoted_error = |y: &str| y.lines().filter(|l| !l.contains("error:")).count();
         assert_eq!(s.to_yaml().lines().count(), GO.lines().count());
-        assert_eq!(quoted_error(&s.to_yaml()), GO.lines().count() - 1);
-        for line in GO.lines().filter(|l| !l.contains("error:")) {
+        for line in GO.lines() {
             assert!(s.to_yaml().lines().any(|l| l == line), "{line}");
         }
         assert_eq!(state(&s.to_yaml()), Some(s));

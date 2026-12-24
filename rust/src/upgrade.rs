@@ -111,21 +111,8 @@ fn run_refresh(current: &str) -> Result<()> {
     let path = state_path()?;
     let now = Stamp::now();
     let latest = github(current, Some(REFRESH_TIMEOUT)).latest();
-    record_check(&path, &latest, now);
+    State::update(&path, |s| s.record_check(&latest, now));
     latest.map(drop).map_err(other)
-}
-
-/// Records a check, also a failed one, so an offline machine asks once a day and keeps the release
-/// it knew.
-fn record_check(path: &Path, latest: &std::result::Result<Release, ReleaseError>, now: Stamp) {
-    State::update(path, |s| {
-        s.checked_at = now;
-        if let Ok(rel) = latest
-            && rel.stable()
-        {
-            s.set_latest(rel);
-        }
-    });
 }
 
 fn run_upgrade(app: &App, current: &str, check: bool, version: &str) -> Result<()> {
@@ -192,7 +179,8 @@ fn run_upgrade(app: &App, current: &str, check: bool, version: &str) -> Result<(
     install(current, &github, &rel, &resolved).map_err(Fault::Other)?;
     if let Some(path) = &state {
         State::update(path, |s| {
-            s.auto.record_success(current, latest, Stamp::now(), false);
+            s.auto
+                .record_success(current, latest, Stamp::now().local(), false);
         });
     }
     note(&format!(
@@ -255,7 +243,7 @@ fn run_auto(current: &str) -> Result<()> {
         Ok(lock) => lock,
         Err(e) => return skipped(format!("{e}; {NOT_NOW}")),
     };
-    let now = Stamp::now();
+    let now = Stamp::now().local();
     let state = State::read(&path);
     if state.auto.backing_off(&now) {
         return skipped(format!(

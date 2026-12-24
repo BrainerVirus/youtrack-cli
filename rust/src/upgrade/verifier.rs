@@ -33,13 +33,20 @@ pub trait Verifier {
     fn verify(&self, bundle: &[u8], artifact: &[u8], tag: &str) -> Result<(), String>;
 }
 
+fn now() -> Timestamp {
+    #[cfg(ytrack_test_clock)]
+    return env!("YTRACK_TEST_CLOCK").parse().unwrap_or_default();
+    #[cfg(not(ytrack_test_clock))]
+    Timestamp::now()
+}
+
 /// The verifier this build carries.
 #[cfg(not(ytrack_test_verifier))]
 pub fn built_in(version: &str) -> impl Verifier {
     Sigstore {
         web: Arc::new(Web::new(version, FILE_TIMEOUT, Some(TIMEOUT))),
         cache: cache_dir(),
-        now: Timestamp::now,
+        now,
     }
 }
 
@@ -188,8 +195,8 @@ impl Repository for TufRepository {
     }
 }
 
-#[cfg(all(ytrack_test_verifier, not(debug_assertions)))]
-compile_error!("ytrack_test_verifier trusts a test's signatures; never build a release with it");
+#[cfg(all(any(ytrack_test_verifier, ytrack_test_clock), not(debug_assertions)))]
+compile_error!("ytrack_test_* is for the upgrade suite; never build a release with it");
 
 /// The end-to-end suite (test/upgrade) signs its releases with a Sigstore of its own, whose
 /// certificates have no SCT, so `Sigstore` can never accept them. It builds ytrack with
