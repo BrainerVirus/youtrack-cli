@@ -1,0 +1,490 @@
+//! Keeps ytrack current around a command: the daily release check, its notice, and the start of
+//! the background upgrade.
+//!
+//! The check runs beside the command and is recorded when the command is over. One still in flight
+//! then is handed to a detached `ytrack upgrade --refresh`, so a slow network never holds the exit.
+
+use std::io::{IsTerminal, Write};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::thread;
+use std::time::Duration;
+
+use saphyr::{LoadableYamlNode, Yaml};
+
+use super::release::{GitHub, Release, ReleaseError, Token};
+use super::stamp::Stamp;
+use super::state::{State, boolean, state_path};
+use super::version::is_release;
+use super::web::Web;
+use super::{LOCK_FILE, files, managed, process, record_check, verifier};
+use crate::config::{App, Config, env};
+use crate::output::sanitize;
+
+/// Bounds the release check that runs beside a command.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long a finished command waits for a check still in flight.
+const GRACE: Duration = Duration::from_millis(5);
+
+type Checked = Result<Release, ReleaseError>;
+
+/// What `start` found, for `finish` to act on.
+#[derive(Default)]
+pub struct Notice {
+    current: String,
+    /// None when the release check is off for this command.
+    state: Option<PathBuf>,
+    /// Print notices: stderr is a terminal and the output is not JSON.
+    notify: bool,
+    /// May start a background upgrade.
+    auto: bool,
+    check: Option<Receiver<Checked>>,
+}
+
+/// Set to something other than "", "0" or "false".
+fn on(name: &str) -> bool {
+    !matches!(env(name).as_str(), "" | "0" | "false")
+}
+
+/// Whether the release check runs for the command at `path`, e.g. "issue list".
+fn checked(path: &str) -> bool {
+    const NEVER: [&str; 9] = [
+        "",
+        "help",
+        "upgrade",
+        "skill",
+        "completion",
+        "doctor",
+        "feedback",
+        "__complete",
+        "__completeNoDesc",
+    ];
+    !NEVER.contains(&path.split(' ').next().unwrap_or_default())
+}
+
+/// `check_update` and `auto_upgrade` in config.yml; None when the configuration does not load.
+fn preferences() -> Option<(bool, bool)> {
+    Config::load().ok()?;
+    let (own, xdg, home) = (
+        env("YTRACK_CONFIG_DIR"),
+        env("XDG_CONFIG_HOME"),
+        env("HOME"),
+    );
+    let dir = if !own.is_empty() {
+        PathBuf::from(own)
+    } else if !xdg.is_empty() {
+        Path::new(&xdg).join("ytrack")
+    } else {
+        Path::new(&home).join(".config/ytrack")
+    };
+    read_preferences(&std::fs::read_to_string(dir.join("config.yml")).unwrap_or_default())
+}
+
+fn read_preferences(yaml: &str) -> Option<(bool, bool)> {
+    let docs = Yaml::load_from_str(yaml).ok()?;
+    let read = |key| match docs.first().and_then(|y| y.as_mapping_get(key)) {
+        None => Some(true),
+        Some(v) if v.is_null() => Some(true),
+        Some(v) => boolean(v),
+    };
+    let (check, auto) = (read("check_update")?, read("auto_upgrade")?);
+    Some((check, check && auto))
+}
+
+/// Call once the command and its flags are parsed and before it runs. `json` is whether --json was
+/// given.
+pub fn start(app: &App, path: &str, json: bool) -> Notice {
+    let current = app.version.strip_prefix('v').unwrap_or(app.version);
+    let ci = ["CI", "BUILD_NUMBER", "RUN_ID"]
+        .iter()
+        .any(|v| !env(v).is_empty());
+    if !checked(path) || !is_release(current) || ci || on("YTRACK_NO_UPDATE_NOTIFIER") {
+        return Notice::default();
+    }
+    let (Some((true, auto)), Ok(state)) = (preferences(), state_path()) else {
+        return Notice::default();
+    };
+    let due = State::read(&state).check_due(&Stamp::now());
+    Notice {
+        current: current.into(),
+        state: Some(state),
+        notify: std::io::stderr().is_terminal() && !json,
+        auto: auto && !on("YTRACK_NO_AUTO_UPGRADE"),
+        check: due.then(|| check(current.into())),
+    }
+}
+
+/// Asks for the latest release on a thread that writes nothing: the process may end at any time.
+fn check(current: String) -> Receiver<Checked> {
+    let (tx, rx) = channel();
+    // Without a thread the receiver reads as a failed check.
+    let _ = thread::Builder::new().spawn(move || {
+        let github = GitHub {
+            web: Web::new(&current, CHECK_TIMEOUT, Some(CHECK_TIMEOUT)),
+            token: Token::Env,
+        };
+        let _ = tx.send(github.latest());
+    });
+    rx
+}
+
+/// What `finish` does outside the state file.
+struct Outside<'a> {
+    err: &'a mut dyn Write,
+    /// Starts `exe` detached, with arguments and a log file.
+    spawn: &'a mut dyn FnMut(&Path, &[&str], &Path),
+    exe: Option<(PathBuf, PathBuf)>,
+    can_verify: bool,
+}
+
+impl Notice {
+    /// Call when the command is over and its error is printed.
+    pub fn finish(self) {
+        if self.state.is_none() {
+            return;
+        }
+        self.finish_with(
+            Stamp::now(),
+            GRACE,
+            &mut Outside {
+                err: &mut std::io::stderr(),
+                spawn: &mut |exe, args, log| {
+                    let _ = process::start_detached(exe, args, log);
+                },
+                exe: files::executable().ok(),
+                can_verify: verifier::built_in().is_some(),
+            },
+        );
+    }
+
+    fn finish_with(self, now: Stamp, grace: Duration, out: &mut Outside) {
+        let Some(path) = &self.state else {
+            return;
+        };
+        // A release already cached prints at once; one that this check finds, after it.
+        let printed = self.notify && self.print_pending(path, now, out);
+        if let Some(check) = &self.check {
+            match check.recv_timeout(grace) {
+                Ok(latest) => record_check(path, &latest, now),
+                Err(RecvTimeoutError::Timeout) => hand_off(path, now, out),
+                Err(RecvTimeoutError::Disconnected) => State::update(path, |s| s.checked_at = now),
+            }
+        }
+        if self.notify {
+            if !printed {
+                self.print_pending(path, now, out);
+            }
+            print_upgraded(path, out);
+        }
+        if self.auto {
+            self.start_auto_upgrade(path, now, out);
+        }
+    }
+
+    /// Prints the cached newer release if a notice is due, with the last background failure.
+    fn print_pending(&self, path: &Path, now: Stamp, out: &mut Outside) -> bool {
+        let s = State::read(path);
+        if !s.notice_due(&self.current, &now) {
+            return false;
+        }
+        let manager = out.exe.as_ref().and_then(|(exe, to)| managed(exe, to));
+        let _ = writeln!(
+            out.err,
+            "A new release of ytrack is available: {} → {}; run `{}` ({})",
+            self.current,
+            s.latest_version,
+            manager.map_or("ytrack upgrade", |m| m.command),
+            s.latest_url
+        );
+        if !s.auto.error.is_empty() {
+            let _ = writeln!(
+                out.err,
+                "The background upgrade to {} failed at {}: {}; it retries after {}",
+                s.auto.failed_version,
+                s.auto.failed_at.local().date_time(),
+                sanitize(&s.auto.error, false),
+                s.auto.retry_at.local().date_time()
+            );
+        }
+        State::update(path, |s| {
+            s.notified_at = now;
+            s.notified_version.clone_from(&s.latest_version);
+        });
+        true
+    }
+
+    fn start_auto_upgrade(&self, path: &Path, now: Stamp, out: &mut Outside) {
+        if !out.can_verify || !State::read(path).auto_due(&self.current, &now) {
+            return;
+        }
+        let Some((exe, resolved)) = &out.exe else {
+            return;
+        };
+        let writable = resolved.parent().is_some_and(files::dir_writable);
+        if managed(exe, resolved).is_some()
+            || !writable
+            || files::lock_held(&path.with_file_name(LOCK_FILE))
+        {
+            return;
+        }
+        State::update(path, |s| s.auto.started_at = now);
+        let log = path.with_file_name("auto-upgrade.log");
+        (out.spawn)(resolved, &["upgrade", "--auto"], &log);
+    }
+}
+
+/// Records the unfinished check as the day's attempt and lets a detached process finish it. When
+/// that cannot start, the next check is a day away all the same.
+fn hand_off(path: &Path, now: Stamp, out: &mut Outside) {
+    State::update(path, |s| s.checked_at = now);
+    if let Some((_, resolved)) = &out.exe {
+        let log = path.with_file_name("release-check.log");
+        (out.spawn)(resolved, &["upgrade", "--refresh"], &log);
+    }
+}
+
+/// Announces, once, a background upgrade that worked.
+fn print_upgraded(path: &Path, out: &mut Outside) {
+    let auto = State::read(path).auto;
+    if auto.to.is_empty() || auto.announced {
+        return;
+    }
+    let _ = writeln!(
+        out.err,
+        "ytrack upgraded {} → {} in the background",
+        auto.from, auto.to
+    );
+    State::update(path, |s| s.auto.announced = true);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::upgrade::files::{Temp, temp_dir_in};
+    use crate::upgrade::state::Auto;
+
+    struct World {
+        dir: Temp,
+        exe: PathBuf,
+        can_verify: bool,
+        spawned: Vec<String>,
+    }
+
+    fn at(s: &str) -> Stamp {
+        Stamp::parse(s).unwrap()
+    }
+
+    /// 0.11.0 is cached, a day old, and the last check is recent.
+    fn cached() -> State {
+        State {
+            checked_at: at("2026-12-24T09:00:00Z"),
+            latest_version: "0.11.0".into(),
+            latest_url: "https://example.com/v0.11.0".into(),
+            latest_published_at: at("2026-12-23T10:00:00Z"),
+            ..State::default()
+        }
+    }
+
+    impl World {
+        fn new(state: &State) -> World {
+            let dir = temp_dir_in(&std::env::temp_dir(), "ytrack-test-").unwrap();
+            let w = World {
+                exe: dir.0.join("bin/ytrack"),
+                dir,
+                can_verify: true,
+                spawned: vec![],
+            };
+            files::private_dir(&w.dir.0.join("bin"), true).unwrap();
+            State::update(&w.path(), |s| *s = state.clone());
+            w
+        }
+
+        fn path(&self) -> PathBuf {
+            self.dir.0.join("state/state.yml")
+        }
+
+        fn notice(&self) -> Notice {
+            Notice {
+                current: "0.10.1".into(),
+                state: Some(self.path()),
+                notify: true,
+                auto: false,
+                check: None,
+            }
+        }
+
+        /// Finishes at 2026-12-24 10:00 UTC and returns what stderr got.
+        fn finish(&mut self, n: Notice) -> String {
+            let mut err = vec![];
+            let mut spawned = vec![];
+            n.finish_with(
+                at("2026-12-24T10:00:00Z"),
+                Duration::from_millis(20),
+                &mut Outside {
+                    err: &mut err,
+                    spawn: &mut |exe, args, log| {
+                        let log = log.file_name().unwrap().to_string_lossy();
+                        spawned.push(format!("{} {} > {log}", exe.display(), args.join(" ")));
+                    },
+                    exe: Some((self.exe.clone(), self.exe.clone())),
+                    can_verify: self.can_verify,
+                },
+            );
+            self.spawned.extend(spawned);
+            String::from_utf8(err).unwrap()
+        }
+    }
+
+    const NOTICE: &str = "A new release of ytrack is available: 0.10.1 → 0.11.0; run `ytrack \
+                          upgrade` (https://example.com/v0.11.0)\n";
+
+    #[test]
+    fn given_a_cached_newer_release_it_is_announced_once() {
+        let mut w = World::new(&cached());
+        assert_eq!(w.finish(w.notice()), NOTICE);
+        assert_eq!(w.finish(w.notice()), "");
+        assert!(w.spawned.is_empty());
+    }
+
+    #[test]
+    fn given_a_managed_binary_the_notice_names_its_command_and_no_upgrade_starts() {
+        let mut w = World::new(&cached());
+        w.exe = w.dir.0.join("Caskroom/ytrack/0.10.1/ytrack");
+        files::private_dir(w.exe.parent().unwrap(), true).unwrap();
+        let n = Notice {
+            auto: true,
+            ..w.notice()
+        };
+        let said = w.finish(n);
+        assert!(said.contains("run `brew upgrade brainervirus/tap/ytrack`"));
+        assert!(w.spawned.is_empty());
+    }
+
+    #[test]
+    fn given_a_failed_background_upgrade_the_notice_says_why_without_control_characters() {
+        let mut s = cached();
+        let failed_at = at("2026-12-24T08:00:00Z");
+        s.auto
+            .record_failure("0.11.0", "HTTP \u{1b}[31m502", failed_at);
+        let mut w = World::new(&s);
+        let said = w.finish(w.notice());
+        let (failed, retry) = (failed_at.local(), at("2026-12-25T08:00:00Z").local());
+        let want = format!(
+            "The background upgrade to 0.11.0 failed at {}: HTTP [31m502; it retries after {}\n",
+            failed.date_time(),
+            retry.date_time()
+        );
+        assert_eq!(said.strip_prefix(NOTICE), Some(&*want));
+    }
+
+    #[test]
+    fn given_a_finished_background_upgrade_it_is_announced_once() {
+        let mut w = World::new(&State {
+            auto: Auto {
+                from: "0.10.0".into(),
+                to: "0.10.1".into(),
+                ..Auto::default()
+            },
+            ..State::default()
+        });
+        let want = "ytrack upgraded 0.10.0 → 0.10.1 in the background\n";
+        assert_eq!(w.finish(w.notice()), want);
+        assert_eq!(w.finish(w.notice()), "");
+    }
+
+    #[test]
+    fn given_a_check_that_finished_it_is_cached_and_announced() {
+        let mut w = World::new(&State::default());
+        let (tx, rx) = channel();
+        let mut rel = Release::named("v0.11.0");
+        rel.published_at = at("2026-12-24T09:59:00Z");
+        assert!(tx.send(Ok(rel)).is_ok());
+        let n = Notice {
+            auto: true,
+            check: Some(rx),
+            ..w.notice()
+        };
+        assert!(w.finish(n).contains("0.10.1 → 0.11.0"));
+        let s = State::read(&w.path());
+        assert_eq!(s.checked_at, at("2026-12-24T10:00:00Z"));
+        assert_eq!(s.latest_published_at, at("2026-12-24T09:59:00Z"));
+        assert!(w.spawned.is_empty(), "the release is a minute old");
+    }
+
+    #[test]
+    fn given_a_check_that_failed_the_known_release_stays() {
+        let mut w = World::new(&cached());
+        let (tx, rx) = channel();
+        assert!(tx.send(Err(ReleaseError::NotFound)).is_ok());
+        let n = Notice {
+            check: Some(rx),
+            ..w.notice()
+        };
+        w.finish(n);
+        let s = State::read(&w.path());
+        assert_eq!(s.checked_at, at("2026-12-24T10:00:00Z"));
+        assert_eq!(s.latest_version, "0.11.0");
+    }
+
+    #[test]
+    fn given_a_check_still_in_flight_a_detached_refresh_takes_over() {
+        let mut w = World::new(&State::default());
+        let (_tx, rx) = channel();
+        let n = Notice {
+            check: Some(rx),
+            ..w.notice()
+        };
+        assert_eq!(w.finish(n), "");
+        let want = format!("{} upgrade --refresh > release-check.log", w.exe.display());
+        assert_eq!(w.spawned, [want]);
+        let now = at("2026-12-24T10:00:01Z");
+        assert!(!State::read(&w.path()).check_due(&now));
+    }
+
+    #[test]
+    fn given_a_soaked_release_one_background_upgrade_starts_unless_something_forbids_it() {
+        let auto = |w: &World| Notice {
+            auto: true,
+            notify: false,
+            ..w.notice()
+        };
+        let mut w = World::new(&cached());
+        assert_eq!(w.finish(auto(&w)), "");
+        w.finish(auto(&w));
+        let want = format!("{} upgrade --auto > auto-upgrade.log", w.exe.display());
+        assert_eq!(w.spawned, [want], "once per hour");
+
+        let mut w = World::new(&cached());
+        w.finish(Notice {
+            notify: false,
+            ..w.notice()
+        });
+        w.can_verify = false;
+        w.finish(auto(&w));
+        w.can_verify = true;
+        let lock = files::lock(&w.path().with_file_name(LOCK_FILE));
+        w.finish(auto(&w));
+        assert!(w.spawned.is_empty());
+        drop(lock);
+        w.finish(auto(&w));
+        assert_eq!(w.spawned.len(), 1);
+    }
+
+    #[test]
+    fn given_a_command_that_works_offline_there_is_no_check() {
+        for path in ["issue list", "version", "auth status"] {
+            assert!(checked(path), "{path}");
+        }
+        for path in ["", "help", "upgrade", "skill sync", "doctor", "__complete"] {
+            assert!(!checked(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn given_config_yml_check_update_turns_both_off() {
+        assert_eq!(read_preferences(""), Some((true, true)));
+        assert_eq!(read_preferences("auto_upgrade: false"), Some((true, false)));
+        assert_eq!(read_preferences("check_update: no"), Some((false, false)));
+        assert_eq!(read_preferences("check_update: 3"), None);
+    }
+}
