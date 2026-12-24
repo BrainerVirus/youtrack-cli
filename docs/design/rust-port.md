@@ -115,6 +115,10 @@ place, that made the Linux binary 7.5 MB instead of 11.1 MB (Go: 20.8 MB), with 
 within the noise and `--jq` over 20,000 issues up to 8% slower. `"z"` saved 0.4 MB more and made that
 `--jq` 25% slower.
 
+The static Linux build keeps musl's allocator. mimalloc made `issue list` over HTTPS 9.2 ms instead of
+11.8 ms (Go: 22.6 ms) and heavy `--jq` twice as fast, but doubled the memory of an ordinary command
+(13.7 MB instead of 6.6 MB; Go: 19.2 MB), added 0.6 ms to every start, and is more C code to trust.
+
 `test/parity/bench.sh` measures HTTP and HTTPS. A change that makes an HTTPS case slower than Go does
 not ship.
 

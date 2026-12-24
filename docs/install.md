@@ -76,7 +76,7 @@ run the `go install` command above once more.
 
 What you may notice:
 
-- It is faster and smaller. `issue list` over HTTPS takes less than half of the
+- It is faster and smaller. `issue list` over HTTPS takes about half of the
   time ytrack itself needs, and on Linux the binary and the memory it uses are
   about a third of the Go version's.
 - `timezone` in `config.yml` works on Windows, where the Go version did not
