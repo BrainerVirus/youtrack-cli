@@ -42,7 +42,7 @@ type options struct {
 	// text is the body once read, so a rerun does not read it again.
 	text     string
 	bodyRead bool
-	posted   bool
+	draft    *cmdutil.Draft
 	files    []adapter.LocalFile
 	exporter *output.Exporter
 }
@@ -157,9 +157,7 @@ func newCmdAdd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			err = f.WithIssueHostForWrite(cmd.Context(), ref.ID, func() error { return run(cmd, f, opts) })
-			if err != nil && opts.body.Editor && !opts.posted && strings.TrimSpace(opts.text) != "" {
-				shared.SaveDraft(f, "the comment was not posted", opts.text)
-			}
+			opts.draft.Settle(err)
 			return err
 		},
 	}
@@ -178,7 +176,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	}
 	// A rerun on the host that owns the issue reuses the text read the first time.
 	if !opts.bodyRead {
-		if opts.text, err = opts.body.Read(f, ""); err != nil {
+		if opts.text, opts.draft, err = opts.body.Read(f, "the comment was not posted", ""); err != nil {
 			return err
 		}
 		opts.bodyRead = true
@@ -193,7 +191,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	if err != nil {
 		return shared.NotFound(err, opts.ref.ID, host)
 	}
-	opts.posted = true
+	opts.draft.Settle(nil)
 	issueID := c.IssueIDReadable
 	if issueID == "" {
 		issueID = opts.ref.ID

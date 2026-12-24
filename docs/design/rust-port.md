@@ -119,9 +119,8 @@ Text and files:
   as they are. Messages show U+FFFD where Go leaves the byte out.
 - `--dir` refuses a folder whose name is not UTF-8, and two such files that read the same cannot be attached
   at once. Go takes both.
-- `hosts.yml`, `config.yml` and `credentials.yml` files that are damaged, also in a second YAML document, or
-  use rare YAML can be refused where Go reads them. That includes `!!binary`, which Go writes for text that
-  is not UTF-8, such as a folder's name. The error names the file and changes nothing.
+- `hosts.yml`, `config.yml` and `credentials.yml` files that are damaged or use rare YAML can be refused
+  where Go reads them. The error names the file and changes nothing.
 - Columns can be padded a space or two differently after some scripts, such as Devanagari, and after
   line separators inside a name.
 - An empty value for a flag that takes none, such as `-h=`, has another error text.

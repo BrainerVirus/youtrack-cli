@@ -7,8 +7,8 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use crate::config::{
-    App, Config, Host, HostEntry, MAIN_CHECKOUT, Resolution, Store, StoreFault, env,
-    validate_path_glob,
+    App, Config, Host, HostEntry, MAIN_CHECKOUT, Resolution, Store, StoreFault, env, named_rule,
+    shown, validate_path_glob,
 };
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::{Parsed, command_path};
@@ -428,21 +428,23 @@ fn paths(app: &App, p: &Parsed, add: &[String], remove: &[String]) -> Result<()>
             ));
         }
     };
+    let own = |globs: &[String]| globs.iter().map(|g| named_rule(g)).collect::<Vec<_>>();
+    let (add, remove) = (&own(add), &own(remove));
     for glob in add {
         validate_path_glob(glob).or_else(usage)?;
     }
     for glob in remove {
         if !c.remove_path(&key, glob) {
-            eprintln!("! {} was not a path of {key}", sanitize(glob, true));
+            eprintln!("! {} was not a path of {key}", sanitize(&shown(glob), true));
         }
     }
     for glob in add {
-        let shown = sanitize(glob, true);
+        let name = sanitize(&shown(glob), true);
         match c.find_path(&key, glob) {
-            Some(stored) if stored == glob => eprintln!("! {shown} is already a path of {key}"),
+            Some(stored) if stored == glob => eprintln!("! {name} is already a path of {key}"),
             Some(stored) => eprintln!(
-                "! {shown} is already a path of {key}, as {} (case does not matter on this OS)",
-                sanitize(stored, true)
+                "! {name} is already a path of {key}, as {} (case does not matter on this OS)",
+                sanitize(&shown(stored), true)
             ),
             None => c.add_path(&key, glob),
         }
@@ -455,7 +457,7 @@ fn paths(app: &App, p: &Parsed, add: &[String], remove: &[String]) -> Result<()>
     let left = if left.is_empty() {
         "(none)".into()
     } else {
-        sanitize(&left.join(", "), true)
+        sanitize(&shown(&left.join(", ")), true)
     };
     done(app, &format!("Paths of {key}: {left}"));
     Ok(())
@@ -474,7 +476,7 @@ fn show_paths(
         json_array(&mut out, keys, |key, out| {
             json_object(out, names, |name, out| match name {
                 "host" => json_str(out, key),
-                _ => json_array(out, of(key), |glob, out| json_str(out, glob)),
+                _ => json_array(out, of(key), |glob, out| json_str(out, &shown(glob))),
             });
         });
         out.push(b'\n');
@@ -487,7 +489,7 @@ fn show_paths(
             text += "  (no paths)\n";
         }
         for glob in of(key) {
-            text += &format!("  {}\n", sanitize(glob, true));
+            text += &format!("  {}\n", sanitize(&shown(glob), true));
         }
     }
     print(text.as_bytes())
@@ -558,7 +560,9 @@ impl Status {
     fn export(&self, name: &str, out: &mut Vec<u8>) {
         let text = match name {
             "active" => return out.extend(self.active.to_string().as_bytes()),
-            "paths" => return json_array(out, &self.paths, |glob, out| json_str(out, glob)),
+            "paths" => {
+                return json_array(out, &self.paths, |glob, out| json_str(out, &shown(glob)));
+            }
             "host" => &self.host.key,
             "url" => &self.host.url,
             "resolvedBy" => self.why.source,
@@ -595,7 +599,7 @@ impl Status {
         out += &format!("  - Active host: {}{why}\n", self.active);
         out += &format!("  - URL: {}\n", self.host.url);
         if !self.paths.is_empty() {
-            let paths = sanitize(&self.paths.join(", "), true);
+            let paths = sanitize(&shown(&self.paths.join(", ")), true);
             out += &format!("  - Paths: {paths}\n");
         }
         if !self.token.is_empty() {

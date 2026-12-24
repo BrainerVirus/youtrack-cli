@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicU8, Ordering::SeqCst};
 
-pub use system::{Guard, on_cancel, watch};
+pub use system::{Guard, on_cancel, say, watch};
 
 const FREE: u8 = 0;
 const HELD: u8 = 1;
@@ -85,6 +85,19 @@ mod system {
         }
     }
 
+    /// Prints what a cancelled command has to say, on a line of its own. For the handler of
+    /// questions: calls only async-signal-safe functions.
+    pub fn say() {
+        let text = SAY.load(SeqCst);
+        if !text.is_null() {
+            // SAFETY: a stored pointer is a C string that is never freed.
+            unsafe {
+                write(2, c"\n".as_ptr().cast(), 1);
+                write(2, text.cast(), strlen(text));
+            }
+        }
+    }
+
     pub struct Guard;
 
     /// Until the guard is dropped, a signal also removes the file at `path` and prints `say`. There
@@ -145,6 +158,15 @@ mod system {
     pub fn watch() {
         // SAFETY: the handler has the signature Windows wants and lives as long as the program.
         unsafe { SetConsoleCtrlHandler(Some(cancel), 1) };
+    }
+
+    /// Prints what a cancelled command has to say, on a line of its own. For the handler of
+    /// questions.
+    pub fn say() {
+        let undo = UNDO.lock().unwrap_or_else(PoisonError::into_inner);
+        if !undo.1.is_empty() {
+            eprint!("\n{}", undo.1);
+        }
     }
 
     pub struct Guard;

@@ -158,6 +158,7 @@ mod signals {
                 tcsetattr(0, NOW, STATE.0.get().cast());
                 text = b"\ncancelled\n";
             }
+            crate::interrupt::say();
             write(2, text.as_ptr().cast(), text.len());
             _exit(2)
         }
@@ -222,6 +223,7 @@ mod signals {
         // At a hidden question rpassword sends the event itself, after it has put the console back,
         // and then says it was interrupted.
         if !HIDDEN.load(SeqCst) || event == CTRL_BREAK_EVENT {
+            crate::interrupt::say();
             eprintln!("cancelled");
             std::process::exit(2);
         }

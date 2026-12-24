@@ -10,7 +10,7 @@ use super::command::Order;
 use super::toggle::current_user;
 use super::{ONE_ISSUE, answered, ask_issue, done, issue_in, issue_path, print_issue, text};
 use crate::config::{App, Config, Host};
-use crate::editor::Source;
+use crate::editor::{Draft, Source};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::fields::define::Definition;
 use crate::fields::encode::{Context, How, Schedule, Write};
@@ -356,7 +356,8 @@ fn show(
 pub fn create(app: &App, p: &Parsed) -> Result<()> {
     p.no_args()?;
     let json = json_fields(p)?;
-    let mut description = Source::description(app, p)?;
+    const UNDONE: &str = "the issue was not created";
+    let mut description = Source::description(app, p, UNDONE)?;
     let assigns = assignments(p)?;
     let mut key = p.text("project").to_string();
     let mut summary = p.text("summary").to_string();
@@ -381,19 +382,25 @@ pub fn create(app: &App, p: &Parsed) -> Result<()> {
     let project = find_project(&c, &key)?;
     let writes = encode(&c, &project, None, &assigns)?;
     let tags = resolve_tags(&c, p.list("tag"))?;
-    let change = Change {
+    let mut change = Change {
         project: Some(&project.id),
         summary: Some(summary.trim()),
-        description: match description.given() {
-            true => Some(description.read("")?),
-            false => None,
-        },
+        description: None,
         tags: &tags,
     };
+    let mut draft = None;
+    if description.given() {
+        let text = description.read("")?;
+        if description.editor {
+            draft = Draft::keep(UNDONE, &text);
+        }
+        change.description = Some(text);
+    }
     let attrs = attributes(json.as_ref());
     let path = format!("/api/issues?fields={}", super::projection(&attrs).0);
-    let body = change.body(&path, &writes)?;
-    let mut made = ask_issue(&c, "/api/issues", Some(&body), &attrs)?;
+    let made = change.body(&path, &writes);
+    let made = made.and_then(|body| ask_issue(&c, "/api/issues", Some(&body), &attrs));
+    let mut made = Draft::settle(draft, made)?;
     let id = text(&issue_in(&made)?.id_readable).to_string();
     // The issue exists from here on, so its line is printed whatever fails next.
     let failed = |command: &str, why: &str| format!("created {id}, but `{command}` failed: {why}");
@@ -433,7 +440,8 @@ pub fn edit(app: &App, p: &Parsed) -> Result<()> {
     let json = json_fields(p)?;
     let issue = parse_ref(&p.args[0])?;
     let id = &issue.id;
-    let description = Source::description(app, p)?;
+    const UNDONE: &str = "the issue was not changed";
+    let description = Source::description(app, p, UNDONE)?;
     let summary = p.changed("summary").then(|| p.text("summary").trim());
     if summary == Some("") {
         return usage("the summary cannot be empty");
@@ -468,6 +476,7 @@ pub fn edit(app: &App, p: &Parsed) -> Result<()> {
         if summary.is_some() {
             changed.push("summary".into());
         }
+        let mut draft = None;
         if description.given() {
             let mut initial = String::new();
             if description.editor {
@@ -475,17 +484,24 @@ pub fn edit(app: &App, p: &Parsed) -> Result<()> {
                     .map_err(missing)?;
                 initial = text(&issue_in(&got)?.description).into();
             }
-            change.description = Some(description.read(&initial)?);
+            let text = description.read(&initial)?;
+            if description.editor {
+                draft = Draft::keep(UNDONE, &text);
+            }
+            change.description = Some(text);
             changed.push("description".into());
         }
         let attrs = attributes(json.as_ref());
         let mut latest = None;
         let to = issue_path(id);
         let path = format!("{to}?fields={}", super::projection(&attrs).0);
-        let body = change.body(&path, &writes)?;
-        if body != "{}" {
-            latest = Some(ask_issue(c, &to, Some(&body), &attrs).map_err(missing)?);
-        }
+        let sent = change.body(&path, &writes).and_then(|body| {
+            if body != "{}" {
+                latest = Some(ask_issue(c, &to, Some(&body), &attrs).map_err(missing)?);
+            }
+            Ok(())
+        });
+        Draft::settle(draft, sent)?;
         for t in &add {
             let path = format!("{to}/tags?fields=id");
             send(c, "POST", &path, Some(&tag_body(&t.id))).map_err(missing)?;

@@ -116,11 +116,13 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	for _, t := range tags {
 		ch.TagIDs = append(ch.TagIDs, t.ID)
 	}
+	var draft *cmdutil.Draft
 	if opts.description.Given() {
-		text, err := opts.description.Read(f, "")
+		text, d, err := opts.description.Read(f, "the issue was not created", "")
 		if err != nil {
 			return err
 		}
+		draft = d
 		ch.Description = &text
 	}
 
@@ -130,6 +132,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	}
 	attrs := shared.Attrs(jsonFields, "idReadable", "summary")
 	issue, err := adapter.CreateIssue(ctx, client, ch, attrs)
+	draft.Settle(err)
 	if err != nil {
 		return err
 	}

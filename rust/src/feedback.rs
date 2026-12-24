@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use crate::auth::{answered, browse};
 use crate::config::{App, Config, cached_projects, env, home, os_error, work_dirs};
 use crate::doctor;
-use crate::editor::temp_file;
+use crate::editor::{Draft, temp_file};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
 use crate::http::escape;
@@ -71,9 +71,16 @@ pub fn run(app: &App, _path: &str, p: &Parsed) -> Result<()> {
             quoted(p.text("kind"))
         ));
     };
-    let written = ask(app, p)?;
+    let mut draft = None;
+    let done = report(app, p, &kind, &mut draft);
+    Draft::settle(draft, done)
+}
+
+/// Asks, shows the issue and sends it. What the user types is in `draft` from the first answer on.
+fn report(app: &App, p: &Parsed, kind: &Kind, draft: &mut Option<Draft>) -> Result<()> {
+    let written = ask(app, p, draft)?;
     let checks = doctor::report(app);
-    let body = compose(app, &kind, &written, &checks.json());
+    let body = compose(app, kind, &written, &checks.json());
     let scrubber = scrubber(checks.people);
     let mut title = scrubber.scrub(written.title.trim());
     if !title.to_lowercase().starts_with(kind.prefix) {
@@ -107,14 +114,27 @@ pub fn run(app: &App, _path: &str, p: &Parsed) -> Result<()> {
 }
 
 /// Asks on a terminal for what the flags left out; elsewhere only --title is needed.
-fn ask(app: &App, p: &Parsed) -> Result<Report> {
+fn ask(app: &App, p: &Parsed, draft: &mut Option<Draft>) -> Result<Report> {
     let can_ask = app.io.can_prompt();
     if !can_ask && p.text("title").trim().is_empty() {
         return usage("--title required when not running interactively");
     }
-    let field = |name: &str, question: &str| match p.text(name) {
-        "" if can_ask => answered(prompt::terminal().input(question, "")),
-        text => Ok(text.into()),
+    let mut field = |name: &str, question: &str| match p.text(name) {
+        "" if can_ask => {
+            let answer = answered(prompt::terminal().input(question, ""))?;
+            if !answer.is_empty() {
+                let text = format!("{question} {answer}\n");
+                match draft {
+                    Some(draft) => draft.add(&text),
+                    None => {
+                        let undone = "the feedback was not sent";
+                        *draft = Draft::write(undone, "ytrack-feedback-", &text);
+                    }
+                }
+            }
+            Ok(answer)
+        }
+        text => Ok::<String, Fault>(text.into()),
     };
     let r = Report {
         title: field("title", "Title:")?,

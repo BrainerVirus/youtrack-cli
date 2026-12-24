@@ -2,7 +2,8 @@
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::config::{App, env, os_error, read_file};
 use crate::fault::{Fault, Result, quoted, usage};
@@ -71,6 +72,22 @@ pub fn temp_file(prefix: &str, suffix: &str, text: &str) -> std::io::Result<Path
     }
 }
 
+/// Whether Ctrl-C ended the editor. Then the user cancelled, whether or not ytrack has seen its own
+/// signal by now. A shell script reports 130 for a program in it.
+fn ended_by_ctrl_c(status: ExitStatus) -> bool {
+    #[cfg(unix)]
+    if std::os::unix::process::ExitStatusExt::signal(&status) == Some(2) {
+        return true;
+    }
+    // STATUS_CONTROL_C_EXIT
+    let code = if cfg!(windows) {
+        0xC000_013A_u32 as i32
+    } else {
+        130
+    };
+    status.code() == Some(code)
+}
+
 fn run(command: &str, path: &Path) -> Result<()> {
     // An existing file is taken whole, so a path with spaces needs no quotes.
     let words = if Path::new(command).is_file() {
@@ -89,6 +106,7 @@ fn run(command: &str, path: &Path) -> Result<()> {
         .status();
     match done {
         Ok(s) if s.success() => Ok(()),
+        Ok(s) if ended_by_ctrl_c(s) => Err(Fault::Cancelled),
         Ok(s) => {
             let code = s.code().unwrap_or(-1);
             other(format!("editor {name} exited with status {code}"))
@@ -103,19 +121,56 @@ fn run(command: &str, path: &Path) -> Result<()> {
     }
 }
 
-/// The text after the user edited `initial` in a file ending in `suffix`. The editor writes to
-/// stderr, so stdout stays clean.
-fn edit(command: &str, suffix: &str, initial: &str) -> Result<String> {
-    let path = temp_file("ytrack-", suffix, initial).map_err(|e| Fault::Other(os_error(&e)))?;
-    let text = run(command, &path)
-        .and_then(|()| std::fs::read(&path).map_err(|e| Fault::Other(os_error(&e))));
-    let _ = std::fs::remove_file(&path);
-    text.map(|b| String::from_utf8_lossy(&b).into_owned())
+/// The editor's file, when it holds text that is not sent yet: from `Source::read` to
+/// `Draft::keep`.
+static EDITED: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn edited() -> MutexGuard<'static, Option<PathBuf>> {
+    EDITED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Without the blanks at the end that editors add.
+fn trimmed(text: &str) -> &str {
+    text.trim_end_matches([' ', '\t', '\r', '\n'])
+}
+
+/// Whether a user would miss `text`, written over `initial`.
+fn worth_keeping(text: &str, initial: &str) -> bool {
+    !text.trim().is_empty() && trimmed(text) != trimmed(initial)
+}
+
+fn note(undone: &str, path: &Path) -> String {
+    format!("! {undone}; your text is saved in {}\n", path.display())
+}
+
+/// The text after the user edited `initial`, without blanks at its end. The editor writes to
+/// stderr, so stdout stays clean. Its file stays, and is in `EDITED`, when it is worth keeping;
+/// if the editor fails, a line that starts with `undone` says where it is.
+fn edit(command: &str, undone: &str, initial: &str) -> Result<String> {
+    let path = temp_file("ytrack-", ".md", initial).map_err(|e| Fault::Other(os_error(&e)))?;
+    let done = run(command, &path);
+    let text = std::fs::read(&path).map(|b| String::from_utf8_lossy(&b).into_owned());
+    let keep = match &text {
+        Ok(t) => worth_keeping(t, initial),
+        Err(_) => path.exists(),
+    };
+    let text = done.and_then(|()| text.map_err(|e| Fault::Other(os_error(&e))));
+    match &text {
+        _ if !keep => {
+            let _ = std::fs::remove_file(&path);
+        }
+        Ok(_) => *edited() = Some(path),
+        Err(_) => eprint!("{}", note(undone, &path)),
+    }
+    text.map(|t| trimmed(&t).into())
 }
 
 /// Where a text comes from: `--<name>`, `--<name>-file` or `--editor`.
 pub struct Source {
     what: &'static str,
+    /// What did not happen when the text from the editor is not sent; "" for a comment, where it
+    /// depends on whether there is one already.
+    undone: &'static str,
     text: Option<String>,
     file: String,
     pub editor: bool,
@@ -124,7 +179,7 @@ pub struct Source {
 impl Source {
     /// --body, --body-file and --editor. Without any, the editor when the user can be asked.
     pub fn body(app: &App, p: &Parsed) -> Result<Source> {
-        let mut s = Source::from_flags(p, "body", "comment")?;
+        let mut s = Source::from_flags(p, "body", "comment", "")?;
         if !s.given() {
             if !app.io.can_prompt() {
                 return usage(
@@ -136,9 +191,10 @@ impl Source {
         Ok(s)
     }
 
-    /// --description, --description-file and --editor, of which none has to be given.
-    pub fn description(app: &App, p: &Parsed) -> Result<Source> {
-        let s = Source::from_flags(p, "description", "description")?;
+    /// --description, --description-file and --editor, of which none has to be given. `undone` is
+    /// for `Draft::keep`.
+    pub fn description(app: &App, p: &Parsed, undone: &'static str) -> Result<Source> {
+        let s = Source::from_flags(p, "description", "description", undone)?;
         if s.editor && !app.io.can_prompt() {
             return usage(
                 "`--editor` needs a terminal; use `--description` or `--description-file` instead",
@@ -147,9 +203,15 @@ impl Source {
         Ok(s)
     }
 
-    fn from_flags(p: &Parsed, name: &str, what: &'static str) -> Result<Source> {
+    fn from_flags(
+        p: &Parsed,
+        name: &str,
+        what: &'static str,
+        undone: &'static str,
+    ) -> Result<Source> {
         let s = Source {
             what,
+            undone,
             text: p.changed(name).then(|| p.text(name).into()),
             file: p.text(&format!("{name}-file")).into(),
             editor: p.on("editor"),
@@ -168,14 +230,20 @@ impl Source {
     }
 
     /// The text; the editor starts with `initial`, and what it leaves loses trailing blanks. A
-    /// signal waits for the editor to end. A comment is then still to be kept with `Draft::keep`.
+    /// signal waits for the editor to end. The text is then still to be kept with `Draft::keep`.
     pub fn read(&self, initial: &str) -> Result<String> {
         if self.editor {
             interrupt::hold();
-            let text = edit(&command(), ".md", initial)
-                .map(|t| t.trim_end_matches([' ', '\t', '\r', '\n']).to_string());
-            let keeps = self.what == "comment";
-            if keeps && text.as_ref().is_ok_and(|t| !t.trim().is_empty()) {
+            let undone = match self.undone {
+                "" if initial.is_empty() => "the comment was not posted",
+                "" => "the comment was not changed",
+                undone => undone,
+            };
+            let text = edit(&command(), undone, initial);
+            // `Draft::keep` goes on from here. An unchanged comment is not sent, so there is
+            // nothing to cancel.
+            let unchanged = self.what == "comment" && !initial.trim().is_empty();
+            if edited().is_some() || unchanged && text.as_ref().is_ok_and(|t| t == initial) {
                 return text;
             }
             return if interrupt::release() {
@@ -202,8 +270,8 @@ impl Source {
     }
 }
 
-/// Text from the editor, in a file while it is being sent, so that a failure or Ctrl-C never loses
-/// it. The file goes when this is dropped, unless `tell` was called.
+/// Text the user wrote, in a file until it is sent, so that no failure or signal loses it. The file
+/// goes when this is dropped, unless `tell` was called.
 pub struct Draft {
     path: PathBuf,
     note: String,
@@ -211,15 +279,15 @@ pub struct Draft {
 }
 
 impl Draft {
-    /// `what` says what did not happen if it fails, such as "the comment was not posted". Ends the
-    /// command here when a signal came while the text was written.
-    pub fn keep(what: &str, text: &str) -> Option<Draft> {
-        let path = temp_file("ytrack-comment-", ".md", text).ok();
-        let draft = path.map(|path| {
-            let note = format!("! {what}; your text is saved in {}\n", path.display());
-            let guard = Some(interrupt::on_cancel(None, &note));
-            Draft { path, note, guard }
-        });
+    /// Keeps `text`, which `Source::read` got from the editor, in the editor's file; None when the
+    /// user changed nothing. `undone` says what did not happen if it is not sent, such as "the
+    /// comment was not posted". Ends the command here when a signal came while the text was
+    /// written.
+    pub fn keep(undone: &str, text: &str) -> Option<Draft> {
+        let path = edited().take();
+        // Written again should something have cleaned it up.
+        let path = path.filter(|p| p.exists() || std::fs::write(p, text).is_ok());
+        let draft = path.map(|path| Draft::new(undone, path));
         if interrupt::release() {
             if let Some(draft) = draft {
                 draft.tell();
@@ -230,10 +298,38 @@ impl Draft {
         draft
     }
 
+    /// Keeps `text`, which was typed at a question, in a file whose name starts with `prefix`.
+    pub fn write(undone: &str, prefix: &str, text: &str) -> Option<Draft> {
+        let path = temp_file(prefix, ".md", text).ok()?;
+        Some(Draft::new(undone, path))
+    }
+
+    fn new(undone: &str, path: PathBuf) -> Draft {
+        let note = note(undone, &path);
+        let guard = Some(interrupt::on_cancel(None, &note));
+        Draft { path, note, guard }
+    }
+
+    /// Adds to the text in the file.
+    pub fn add(&self, text: &str) {
+        let file = std::fs::OpenOptions::new().append(true).open(&self.path);
+        let _ = file.and_then(|mut f| f.write_all(text.as_bytes()));
+    }
+
     /// Says where the text is and leaves it there.
     pub fn tell(mut self) {
         eprint!("{}", self.note);
         self.path = PathBuf::new();
+    }
+
+    /// What became of sending the text in `draft`: tells where it is if that failed.
+    pub fn settle<T>(draft: Option<Draft>, done: Result<T>) -> Result<T> {
+        if done.is_err()
+            && let Some(draft) = draft
+        {
+            draft.tell();
+        }
+        done
     }
 }
 
@@ -266,14 +362,85 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
     #[test]
-    fn given_an_editor_it_returns_what_was_written_and_reports_its_failure() {
-        let text = edit("sh -c 'printf \" more\" >> \"$0\"'", ".md", "some").unwrap();
-        assert_eq!(text, "some more");
-        let f = edit("sh -c 'exit 3'", ".md", "").unwrap_err();
-        assert_eq!(f.message(), "editor \"sh\" exited with status 3");
-        let f = edit("no-such-editor-here", ".md", "").unwrap_err();
+    fn given_a_text_it_is_worth_keeping_when_the_user_wrote_something() {
+        assert!(worth_keeping("new", "") && worth_keeping("old and new\n", "old"));
+        assert!(!worth_keeping(" \n\t", "") && !worth_keeping("", "old"));
+        assert!(!worth_keeping("old\r\n", "old") && !worth_keeping("old", "old \n"));
+    }
+
+    /// One test, because a process has one editor's file and one line to say on a signal.
+    #[test]
+    fn given_a_draft_its_file_stays_only_when_the_text_was_not_sent() {
+        let draft = |text: &str| {
+            let d = Draft::write("it was not sent", "ytrack-test-", text).unwrap();
+            let path = d.path.clone();
+            (Some(d), path)
+        };
+        let (d, path) = draft("one\n");
+        d.as_ref().unwrap().add("two\n");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "one\ntwo\n");
+        assert_eq!(
+            d.as_ref().unwrap().note,
+            format!(
+                "! it was not sent; your text is saved in {}\n",
+                path.display()
+            )
+        );
+        assert!(Draft::settle(d, Ok(())).is_ok());
+        assert!(!path.exists());
+
+        let (d, path) = draft("one");
+        assert!(Draft::settle(d, Err::<(), _>(Fault::Cancelled)).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "one");
+        std::fs::remove_file(path).unwrap();
+
+        // The editor's file is the draft.
+        let path = temp_file("ytrack-test-", ".md", "raw  \n").unwrap();
+        *edited() = Some(path.clone());
+        let d = Draft::keep("it was not sent", "raw").unwrap();
+        assert_eq!(d.path, path);
+        assert!(edited().is_none() && Draft::keep("it was not sent", "raw").is_none());
+        d.tell();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "raw  \n");
+        std::fs::remove_file(path).unwrap();
+
+        #[cfg(unix)]
+        given_an_editor();
+    }
+
+    #[cfg(unix)]
+    fn given_an_editor() {
+        let dir = std::env::temp_dir().join(format!("ytrack-editor-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = dir.join("seen");
+        let run = |script: &str, initial: &str| {
+            let command = format!(
+                "sh -c 'printf %s \"$0\" > \"{}\"; {script}'",
+                seen.display()
+            );
+            let got = edit(&command, "it was not sent", initial);
+            let path = PathBuf::from(std::fs::read_to_string(&seen).unwrap());
+            let left = std::fs::read_to_string(&path).ok();
+            let _ = std::fs::remove_file(path);
+            (got, left, edited().take().is_some())
+        };
+        let (got, left, sent) = run("printf \" more\\n\" >> \"$0\"", "some");
+        assert_eq!(got.unwrap(), "some more");
+        assert_eq!((left.as_deref(), sent), (Some("some more\n"), true));
+        let (got, left, sent) = run("printf \" more\" >> \"$0\"; exit 3", "some");
+        let message = "editor \"sh\" exited with status 3";
+        assert_eq!(got.unwrap_err().message(), message);
+        assert_eq!((left.as_deref(), sent), (Some("some more"), false));
+        let (got, left, _) = run("exit 3", "some");
+        assert_eq!((got.unwrap_err().message(), left), (message, None));
+        for end in ["kill -INT $$; sleep 5", "exit 130"] {
+            let (got, left, _) = run(&format!("printf x > \"$0\"; {end}"), "");
+            assert!(matches!(got, Err(Fault::Cancelled)), "{end}");
+            assert_eq!(left.as_deref(), Some("x"), "{end}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+        let f = edit("no-such-editor-here", "it was not sent", "").unwrap_err();
         assert!(f.message().ends_with("executable file not found in $PATH"));
     }
 }

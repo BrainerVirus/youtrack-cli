@@ -150,3 +150,30 @@ func TestAuthInterrupt(t *testing.T) {
 		}
 	}
 }
+
+// TestAuthNotUTF8 uses folder rules whose names are not UTF-8, which Go writes
+// as !!binary, and changes the file with both builds.
+func TestAuthNotUTF8(t *testing.T) {
+	goBin, ports := binaries(t)
+	const folder = "caf\xe9"
+	files := map[string]string{
+		"hosts.yml": twoHosts + "    paths: [!!binary fi9jYWbpLyoq, ~/plain/**]\n", "credentials.yml": twoTokens,
+		"../" + folder + "/deep/file": "", "../plain/file": "", "../caf\xe8/file": "", "../caf\xe8/deep\xe9/file": "",
+		"config.yml": "timezone: UTC\n--- [\n",
+	}
+	status := ytrack("auth", "status", "--json", "host,active,resolvedBy,matchedPath,paths")
+	steps := []step{
+		status.in(folder), status.in(folder + "/deep"), status.in("plain"), status.in("caf\xe8"),
+		ytrack("auth", "paths", "--json", "host,paths"),
+		ytrack("auth", "paths", "add", "~/caf\xe8/deep\xe9/**", "/other/**", "--host", "{B}", "--json", "paths"),
+		status.in("caf\xe8/deep\xe9"), status.in(folder),
+		ytrack("auth", "switch", "--host", "{B}"),
+		ytrack("auth", "paths", "remove", "~/caf\xe9/**", "--host", "{B}", "--json", "paths"),
+		status.in(folder),
+	}
+	for name, bin := range ports {
+		t.Run(name, func(t *testing.T) {
+			compareFlow(t, goBin, bin, "unix:path=/nonexistent/bus", files, steps)
+		})
+	}
+}
