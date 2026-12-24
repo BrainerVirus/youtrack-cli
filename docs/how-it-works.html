@@ -447,20 +447,20 @@
   <p class="sub"><code>ytrack upgrade</code>, or a background upgrade once a release is a day old, only replaces the binary after every check passes.</p>
   <div class="scene">
     <div class="copy">
-      <p>Release builds carry a small verifier, <code>ytrack-verify</code>, inside them. It is the only code that links sigstore-go, so every other command starts without loading it.</p>
-      <p>The verifier checks that the release's checksums file was signed by this repository's release workflow for a release tag: Fulcio certificate chain, transparency log or signed timestamp, and certificate transparency. ytrack accepts it only if the helper prints <code>verified sha256:</code> and the digest of the very bytes ytrack holds.</p>
+      <p>ytrack checks release signatures itself, with the Sigstore project's own library. You need no cosign and no other tool.</p>
+      <p>The release's checksums file must be signed by this repository's release workflow for the very tag being installed: Fulcio certificate chain, transparency log or signed timestamp, and certificate transparency. A signature of another release is refused.</p>
       <p>Any failed check refuses the upgrade and leaves the installed binary as it was. Turn background upgrades off with <code>YTRACK_NO_AUTO_UPGRADE=1</code>.</p>
-      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/install.md#upgrades">Read docs/install.md on upgrades</a> and the <a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/design/upgrade-verifier.md">verifier's design note</a></p>
+      <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/install.md#upgrades">Read docs/install.md on upgrades</a> and the <a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/design/rust-port.md#signature-verification">verifier's design note</a></p>
     </div>
     <figure class="stage" id="up-stage">
       <ol class="stops" id="up-stops">
         <li><b>Find a release</b>today's check, or <code>ytrack upgrade</code></li>
         <li><b>Download the checksums file and its signature bundle</b>into a private temp folder</li>
-        <li><b>Unpack ytrack-verify next to the binary</b>a new private folder, mode 0700</li>
-        <li><b>Verify the signature</b>the helper must print <code>verified sha256:&lt;digest&gt;</code> for these bytes</li>
+        <li><b>Fetch Sigstore's current keys</b>from its own signed repository, cached for next time</li>
+        <li><b>Verify the signature</b>this workflow, this tag, these bytes</li>
         <li><b>Download the archive and check its SHA-256</b>against the verified checksums</li>
         <li><b>Run the new binary's <code>ytrack version</code></b>it must exit 0 and name the release</li>
-        <li><b>Rename it over the old one</b>remove the helper, then refresh the agent skill copies</li>
+        <li><b>Rename it over the old one</b>then refresh the agent skill copies</li>
       </ol>
       <div class="controls" role="group" aria-label="Upgrades">
         <button type="button" data-up="ok" aria-pressed="false">Run an upgrade</button>
@@ -796,7 +796,7 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
 
   /* upgrade: light the stops in order */
   const stops = $$("#up-stops li"), upButtons = $$("[data-up]"), upRun = runner(), upTerm = $("#up-term");
-  const upDone = [line("", "$ ytrack upgrade"), line("ok", "# every check passed: the new ytrack is in place and the helper is gone")];
+  const upDone = [line("", "$ ytrack upgrade"), line("ok", "# every check passed: the new ytrack is in place")];
   const upBad = [line("", "$ ytrack upgrade"), line("err", "# the archive's SHA-256 is not the one in the verified checksums: upgrade refused"), line("dim", "# the installed ytrack is unchanged")];
   const runUp = async bad => {
     const stale = upRun();

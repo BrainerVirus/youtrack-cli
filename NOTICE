@@ -97,7 +97,19 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-Go module dependencies (used as libraries, under their own licenses):
+Rust crates linked into ytrack (under their own licenses; rust/Cargo.lock lists
+all of them with their versions, and rust/deny.toml the licenses allowed):
+  aws-lc-rs and AWS-LC (ISC, Apache-2.0, MIT, BSD-3-Clause), base64 (MIT or
+  Apache-2.0), curve25519-dalek and subtle (BSD-3-Clause), flate2 (MIT or
+  Apache-2.0), idna (MIT or Apache-2.0) and ICU4X with its Unicode data
+  (Unicode-3.0), jiff (Unlicense or MIT), libm (MIT), rpassword (Apache-2.0),
+  rustls (Apache-2.0, ISC or MIT) and rustls-webpki (ISC), saphyr, serde,
+  serde_json and sha2 (MIT or Apache-2.0), sigstore-rust (Apache-2.0), tar,
+  terminal_size, unicode-width, ureq and windows-sys (MIT or Apache-2.0), zbus
+  and zip (MIT), zlib-rs (Zlib).
+
+Go modules (used by cmd/ytrack, the program `go install` builds, and by the Go
+reference and the tests, under their own licenses):
   github.com/cli/go-gh/v2 (MIT), github.com/cli/browser (BSD-2-Clause),
   github.com/spf13/cobra (Apache-2.0), github.com/zalando/go-keyring (MIT),
   github.com/itchyny/gojq (MIT, via go-gh), gopkg.in/yaml.v3 (MIT, Apache-2.0),

@@ -23,7 +23,7 @@ import (
 	"github.com/BrainerVirus/youtrack-cli/internal/upgrade"
 )
 
-// Platforms are the os/arch pairs .goreleaser.yaml builds.
+// Platforms are the os/arch pairs .github/workflows/build.yml builds.
 var Platforms = []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64", "windows/arm64"}
 
 // Release describes a fake ytrack release.

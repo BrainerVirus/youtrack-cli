@@ -1,6 +1,7 @@
 # ytrack in Rust, and how Go installs move to it
 
-Status: in progress on `feature/rust-port`.
+Status: implemented; the first release after 0.10 is built from `rust/`. The Go implementation stays in
+the repository as `cmd/ytrack-go`, unreleased, for the parity tests.
 
 ## Goal
 
@@ -75,8 +76,8 @@ not ship.
 
 - **Homebrew:** the cask downloads the same archives. Nothing changes.
 - **`go install`:** those builds carry no verifier, so `ytrack upgrade` prints
-  `go install …/cmd/ytrack@latest`, and installed copies cannot be changed. Once the Go code is gone,
-  `cmd/ytrack` becomes a small Go program that finishes the move by itself: on its first run it
+  `go install …/cmd/ytrack@latest`, and installed copies cannot be changed. So `cmd/ytrack` is now a
+  small Go program (`internal/bootstrap`) that finishes the move by itself: on its first run it
   downloads the release of its own version, checks the signature for that exact tag with sigstore-go,
   the SHA-256 and the new binary's `ytrack version`, replaces itself, and runs the command it was
   given. The user runs the one command they always ran, and the Rust build upgrades itself from then
@@ -85,10 +86,9 @@ not ship.
 
   Tried on 2026-12-24 with `go install …@latest` from a local module proxy and the real v0.10.1
   release: the first run took 7 s, and later runs are the plain binary. Offline or in a read-only
-  folder it fails, changes nothing and tries again on the next run. Still to handle:
-  - The tag exists some minutes before its release files do: say so and ask to retry.
-  - Systems without a release build (FreeBSD, 32-bit): say how to build from source.
-  - Windows, where the running file has to be moved aside.
+  folder it fails, changes nothing and tries again on the next run. It also says so when the tag
+  exists but its release files do not yet, and when the system has no release build (FreeBSD,
+  32-bit). On Windows it moves the running file aside.
 - **`install.sh`, `install.ps1`:** same names, so nothing changes.
 
 ## Signature verification
@@ -119,4 +119,14 @@ client, so no async runtime or second HTTP library is linked. That starts from
 - **Upgrade suite:** the real v0.10.1 binary upgrades to a Rust release served by a local mirror, on
   each platform; then `auth status` still finds the login, completions still answer, and the way back
   to v0.10.1 works.
-- The Go code is removed only when both suites pass.
+- `make parity` and `make test-upgrade` run them; CI runs the parity suite on Linux, macOS and Windows.
+- The Go code stays while the parity suite needs it. A change of behavior goes into both.
+
+## How it is built and released
+
+- `rust-toolchain.toml` pins the compiler for everyone; `scripts/upstream` opens an issue for a new one.
+- `.github/workflows/build.yml` builds each of the six platforms on a machine of its own kind and runs
+  the result there. `release.yml` calls it for a tag, packs the archives with `scripts/release`, signs
+  the checksums with cosign and publishes. The job that signs compiles nothing. This replaced
+  GoReleaser, which builds on one machine and could not run what it built.
+- `make vulncheck` checks the crates' advisories, licences and sources (`rust/deny.toml`).

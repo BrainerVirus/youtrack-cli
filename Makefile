@@ -11,7 +11,7 @@ CARGO_DENY_VERSION := 0.22.3
 CARGO_DENY := bin/tools/cargo-deny-$(CARGO_DENY_VERSION)/bin/cargo-deny
 EXE := $(shell go env GOEXE)
 
-.PHONY: build build-go test test-go test-rust parity test-upgrade it lint lint-workflows fmt vet vulncheck clean release rust-toolchain
+.PHONY: build build-go test test-go test-rust parity test-upgrade spec it lint lint-workflows fmt vet vulncheck clean release rust-toolchain
 
 # ytrack as a release has it (.github/workflows/build.yml), for this machine.
 build: rust-toolchain
@@ -47,6 +47,12 @@ parity: rust-toolchain
 # Go and Rust builds upgrading to each other from a fake GitHub (Linux only).
 test-upgrade: rust-toolchain
 	go test -count=1 -v ./test/upgrade
+
+# The command tree and completion data of rust/, written from the Go reference's.
+spec: rust-toolchain
+	PARITY_SPEC="$(CURDIR)/rust/src/spec.rs" PARITY_COMPLETION=1 \
+		go test -count=1 -run '^Test(WriteSpec|CompletionData)$$' ./test/parity
+	cargo fmt $(MANIFEST)
 
 # Opt-in real-instance suite against your personal YouTrack Cloud instance,
 # using the session from `ytrack auth login`: make it YTRACK_IT_PROJECT=<short name>

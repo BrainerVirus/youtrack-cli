@@ -3,8 +3,7 @@
 **Status:** Accepted starting specification (see Decisions)  
 **Document version:** 0.3  
 **Last updated:** 2026-10-07  
-**Implementation language:** Go  
-**CLI framework:** Cobra  
+**Implementation language:** Rust (Go up to 0.10; see decision 2)  
 
 > `ytrack` is an unofficial command-line interface for JetBrains YouTrack. Its UX should feel familiar to engineers who already use `gh` and `glab`, while remaining native to YouTrack's own concepts, query language, command system, and REST API.
 
@@ -17,8 +16,12 @@ disagrees, these win.
    This one aims for `gh`/`glab` parity and a JSON contract that workit owns.
    Borrow the agent-frugal output idea from
    [DorskFR/yt](https://github.com/DorskFR/yt).
-2. **Go, one static binary per platform.** No runtime install, fast startup, and
-   `gh`/`glab` (both Go, MIT) patterns transfer, reused with attribution (§37).
+2. **One static binary per platform, in Rust since 2026-12.** No runtime
+   install and fast startup. ytrack began in Go, because the patterns of
+   `gh`/`glab` (both Go, MIT) transfer, reused with attribution (§37). The Rust
+   version keeps every command, flag, output and exit code and is smaller and
+   faster ([rust-port.md](design/rust-port.md)). Where the body below names Go,
+   Cobra or a Go package, it describes the first implementation.
 3. **Executable name `ytrack`.** `yt` collides with three existing tools. The
    repository stays `youtrack-cli`. Environment variables use the `YTRACK_` prefix.
 4. **v1 architecture.** Keep the layers of §5, but the wire layer is a
@@ -115,7 +118,7 @@ disagrees, these win.
     2. `issue list|view|comment`.
     3. `work-item add|list`. After this slice workit can switch to `ytrack`.
     4. `issue create|edit|command`.
-    5. goreleaser binaries and a Homebrew tap.
+    5. Release binaries for six platforms and a Homebrew tap.
 
 11. **Instance language (2026-12).** ytrack works the same on an instance in
     any language, and nothing it sends depends on one. The REST API returns
@@ -2289,7 +2292,7 @@ These should be resolved as implementation begins.
 
 Unless implementation evidence suggests otherwise:
 
-1. **Go + Cobra** for the executable.
+1. ~~**Go + Cobra** for the executable.~~ Rust; see decision 2.
 2. **OpenAPI-generated wire client**, committed/reproducible.
 3. **Generated code is disposable.**
 4. **Stable adapter/gateway layer between generated code and services.**

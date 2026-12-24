@@ -21,7 +21,7 @@ contact a YouTrack server.
    make it YTRACK_IT_PROJECT=SCR
    ```
 
-   `make it` builds `bin/ytrack` and runs `TestIntegration` with that binary.
+   `make it` builds `bin/ytrack` (the Rust build, as a release has it) and runs `TestIntegration` with that binary.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
@@ -138,10 +138,11 @@ The run id is a UTC timestamp plus random hex, e.g. `20261104-153000-a1b2c3`.
 
 The binary runs with `YTRACK_NO_UPDATE_NOTIFIER=1`, so a release binary
 neither checks for nor installs a newer release during the run. When the
-suite builds ytrack itself (no `YTRACK_IT_BIN`), and in the fake-server
-tests, it builds with `-buildvcs=false`, which stamps version `dev`: a
-plain `go build` stamps a Go pseudo-version, which ytrack treats as a release
-and which would rewrite your installed agent skill copies. `make it` stamps
+suite builds a binary itself (no `YTRACK_IT_BIN`), and in the fake-server
+tests, that is the Go reference (`cmd/ytrack-go`), built with
+`-buildvcs=false`, which stamps version `dev`: without it Go stamps a
+pseudo-version, which counts as a release and would rewrite your installed
+agent skill copies. `make it` stamps
 a `git describe` version, which is not a release either.
 
 ## What it creates and cleans up

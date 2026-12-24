@@ -49,15 +49,52 @@ Or download an archive for your platform (Linux, macOS, Windows; amd64 or
 arm64) from the [releases page](https://github.com/BrainerVirus/youtrack-cli/releases),
 unpack it and put `ytrack` on your `PATH`. Archives also contain shell
 completions for bash, zsh and fish; check the download as
-[below](#verifying-a-download). From a clone, `make build` writes
-`bin/ytrack`.
+[below](#verifying-a-download). The Linux builds are static, so they also run
+on Alpine and on old distributions.
 
-A `go install …@latest` binary carries its release version, but it cannot
-verify release signatures (the verifier is embedded only in release builds,
-see [below](#upgrades)), so `ytrack upgrade` prints the `go install` command
-to rerun instead and the background upgrade stays off. A `make build` binary from a commit that is not a release
-tag (`0.7.0-3-gabc1234`, `-dirty`) is a development build: it never checks
-for or installs releases.
+ytrack is written in Rust, which `go install` cannot build. The Go command
+installs a small program instead, and the first time you run it, it downloads
+the release of the same version, makes the same checks as
+[`ytrack upgrade`](#upgrades), replaces itself and runs your command. It says
+so in one line on stderr. If that fails (no network, a folder it cannot write,
+a version published a few minutes ago) it changes nothing, and the next run
+tries again. From then on it is an ordinary ytrack that upgrades itself. On a
+system without a release (FreeBSD, 32-bit) it says so; build from source there.
+
+From a clone, `make build` writes `bin/ytrack`
+([CONTRIBUTING.md](../CONTRIBUTING.md#set-up) lists what it needs). A binary
+from a commit that is not a release tag (`0.7.0-3-gabc1234`, `-dirty`) is a
+development build: it never checks for or installs releases.
+
+## Coming from the Go version
+
+ytrack was written in Go up to 0.10. `ytrack upgrade` and the background
+upgrade install the Rust version like any other release. The commands, flags,
+output and exit codes are the same, and your logins, settings, shell
+completions and agent skill copies stay as they are. For a `go install` copy,
+run the `go install` command above once more.
+
+What you may notice:
+
+- It is faster and smaller. `issue list` over HTTPS took 10 ms of ytrack's own
+  time where the Go version took 39 ms, and the binary is about half the size.
+- `timezone` in `config.yml` works on Windows, where the Go version did not
+  find the zones.
+- `ytrack upgrade --version` insists on the release you name: it refuses the
+  signature, or the answer from GitHub, of another one.
+
+Known differences, all in rare `--jq` filters:
+
+- Trigonometric, hyperbolic, gamma, error and Bessel functions may differ in
+  the last digits.
+- Recursion that is not the last step of a function fails past some 100,000
+  levels.
+- Regular expressions know the usual Unicode classes and scripts, not all of
+  them.
+
+To go back, run `ytrack upgrade --version v0.10.1`. Turn off the
+[background upgrade](#background-upgrade) too, or it installs the latest
+release again.
 
 ## Shell completions
 
@@ -125,15 +162,14 @@ ytrack upgrade --version v0.3.0 # a given release (also older ones)
 ```
 
 `ytrack upgrade` downloads the checksums file and its bundle first and
-verifies the signature with [sigstore-go](https://github.com/sigstore/sigstore-go),
-without cosign installed. The verifier is a helper, `ytrack-verify`, that
-release builds of ytrack carry inside them and write next to the binary only
-for the check (then delete), so other commands do not load sigstore-go
-([design note](design/upgrade-verifier.md)). The checks: the certificate must chain to Sigstore's public
-Fulcio CA at a time attested by the public Rekor log (v1 or v2) or a signed
-timestamp, carry a certificate transparency SCT, match the log entry, sign
-the checksums file's SHA-256, and name the issuer and workflow identity above
-(a release tag `vX.Y.Z`, never a branch). The trusted root comes from Sigstore's TUF
+verifies the signature itself, with
+[sigstore-verify](https://github.com/sigstore/sigstore-rust) and without cosign
+installed ([design note](design/rust-port.md#signature-verification)). The
+checks: the certificate must chain to Sigstore's public Fulcio CA at a time
+attested by the public Rekor log (v1 or v2) or a signed timestamp, carry a
+certificate transparency SCT, match the log entry, sign the checksums file's
+SHA-256, and name the issuer and workflow identity above for the tag of the
+release being installed (never a branch or another tag). The trusted root comes from Sigstore's TUF
 repository, so key rotations need no ytrack release; its metadata is cached
 in `ytrack/sigstore-tuf` under the user cache directory (`~/.cache` on Linux,
 `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows).
@@ -214,15 +250,9 @@ that manager's command and changes nothing:
 | Scoop | `scoop\apps\`, `scoop\shims\` | `scoop update ytrack` |
 | WinGet | `Microsoft\WinGet\Packages\`, `Microsoft\WinGet\Links\` | `winget upgrade ytrack` |
 
-A binary built from source (`go install`, or `go build` without
-`make build`) has no embedded verifier: `ytrack upgrade` prints
-`go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest` (or
-`@<tag>` with `--version`) and changes nothing, and no background upgrade
-starts.
-
 A development build, which `make build` stamps with `git describe` output
-when the commit is not a release tag (`0.8.0-3-gabc1234`, `0.8.0-dirty`), as
-does Go with `+dirty` or a pseudo-version, never checks for releases and never
+when the commit is not a release tag (`0.8.0-3-gabc1234`, `0.8.0-dirty`), or a plain `cargo build` (`dev`), never
+checks for releases and never
 upgrades in the background. `ytrack upgrade` refuses to replace it with the
 latest release; `ytrack upgrade --version v0.8.0` installs that release over
 it when you mean to, and `--check` names the latest release.

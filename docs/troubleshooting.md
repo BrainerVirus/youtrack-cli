@@ -14,7 +14,7 @@ command or step that fixes it. The checks:
 
 | ID | Checks |
 | --- | --- |
-| `ytrack.binary` | which ytrack runs: version, release or development build (a `go install` build lacks the release verifier and cannot upgrade itself), path, package manager, other copies on `PATH` (the first one wins) |
+| `ytrack.binary` | which ytrack runs: version, release or development build, path, package manager, other copies on `PATH` (the first one wins) |
 | `ytrack.version` | this version against the latest release in the cached daily check (no request) |
 | `ytrack.upgrade` | whether the release notice and the background upgrade run (and what turned them off), the last background upgrade or failure, and its log, `auto-upgrade.log` |
 | `files.config`, `files.state`, `files.cache` | each folder is readable and writable, or can be created; on Unix, that other users cannot read `hosts.yml` and `config.yml` (warn) or `credentials.yml` (fail) |
