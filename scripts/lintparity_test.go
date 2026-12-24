@@ -3,6 +3,7 @@ package scripts
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -154,6 +155,44 @@ func TestCIRunsWhatTheTestTargetsRun(t *testing.T) {
 	runs, _ = jobRuns(t, "ci.yml", "parity")
 	if want := recipe("parity"); want == "" || !strings.Contains(strings.Join(runs, "\n"), "\n"+want+" ") {
 		t.Errorf("ci.yml parity job runs %q, not make parity's %q", runs, want)
+	}
+}
+
+// CI splits the parity suite by test name, so every name must be in one half.
+// The others write files for the build, or serve the benchmark.
+func TestTheParityHalvesAreAll(t *testing.T) {
+	b, err := os.ReadFile("../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var halves []*regexp.Regexp
+	for _, m := range regexp.MustCompile(`half: \w+, tests: "([^"]+)"`).FindAllStringSubmatch(string(b), -1) {
+		halves = append(halves, regexp.MustCompile(m[1]))
+	}
+	if len(halves) != 2 {
+		t.Fatalf("%d halves, want 2", len(halves))
+	}
+	files, err := filepath.Glob("../test/parity/*_test.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no parity tests: %v", err)
+	}
+	elsewhere := []string{"TestMain", "TestServe", "TestStoreEmptyToken", "TestUnicodeTables", "TestWriteSpec"}
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`(?m)^func (Test\w+)\(`).FindAllStringSubmatch(string(src), -1) {
+			n := 0
+			for _, h := range halves {
+				if h.MatchString(m[1]) {
+					n++
+				}
+			}
+			if want := !slices.Contains(elsewhere, m[1]); (n == 1) != want || n > 1 {
+				t.Errorf("%s is in %d halves", m[1], n)
+			}
+		}
 	}
 }
 

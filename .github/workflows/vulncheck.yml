@@ -36,4 +36,12 @@ jobs:
             go.sum
             tools/go.sum
             .github/workflows/vulncheck.yml
+      # Keeps cargo-deny, which `make vulncheck` builds at the version the Makefile pins.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: ${{ hashFiles('Makefile') }}
+          cache-targets: false
+          cache-directories: bin/tools
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
       - run: make vulncheck

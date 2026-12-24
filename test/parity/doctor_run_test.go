@@ -533,18 +533,32 @@ var doctorFixCases = []doctorCase{
 	}, want: "no agent skill copies recorded"},
 }
 
+// doctorGroup is a named list of cases.
+type doctorGroup struct {
+	name  string
+	cases []doctorCase
+}
+
 // TestParityDoctor compares the report, the requests and the files left.
 func TestParityDoctor(t *testing.T) {
 	t.Parallel()
+	compareDoctor(t, doctorGroup{"install", doctorInstallCases}, doctorGroup{"files", doctorFileCases}, doctorGroup{"fix", doctorFixCases})
+}
+
+// TestParityDoctorHosts does the same with nothing beside it: some of its hosts
+// answer just in time, or just too late.
+func TestParityDoctorHosts(t *testing.T) {
+	compareDoctor(t, doctorGroup{"hosts", doctorHostCases})
+}
+
+func compareDoctor(t *testing.T, groups ...doctorGroup) {
+	t.Helper()
 	needsUnix(t)
 	if os.Geteuid() == 0 {
 		t.Skip("root reads and writes anywhere")
 	}
 	l := newDoctorLab(t)
-	for _, group := range []struct {
-		name  string
-		cases []doctorCase
-	}{{"install", doctorInstallCases}, {"files", doctorFileCases}, {"hosts", doctorHostCases}, {"fix", doctorFixCases}} {
+	for _, group := range groups {
 		for _, c := range group.cases {
 			t.Run(group.name+"/"+c.name, func(t *testing.T) { l.both(t, c) })
 		}
