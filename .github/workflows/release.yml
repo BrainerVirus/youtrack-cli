@@ -97,7 +97,7 @@ jobs:
       # installed ytrack and the install scripts pin. Do not rename this file.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.1.6
+          cosign-release: v3.1.7
       - name: Sign the checksums
         run: |
           sums=dist/ytrack_${VERSION}_checksums.txt
