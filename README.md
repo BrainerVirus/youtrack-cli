@@ -41,8 +41,9 @@ irm https://raw.githubusercontent.com/BrainerVirus/youtrack-cli/main/install.ps1
 Or `go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest`.
 
 The scripts check the archive's SHA-256 against the release's checksums file
-(and that file's cosign signature when `cosign` is installed) and install
-shell completions. `go install` fetches the release on ytrack's first run.
+(and that file's cosign signature when `cosign` is installed). `install.sh`
+also installs shell completions; `install.ps1` prints the line that turns them
+on. `go install` fetches the release on ytrack's first run.
 Options, archives, verifying a download and upgrades:
 [docs/install.md](docs/install.md).
 
@@ -135,8 +136,7 @@ Upgrades check a cosign signature pinned to this repository's release
 workflow and the archive's SHA-256 before replacing anything. ytrack also
 upgrades itself in the background once a newer release is a day old; turn
 that off with `auto_upgrade: false` in `config.yml` or
-`YTRACK_NO_AUTO_UPGRADE=1`. Homebrew, Scoop and WinGet installs are left to
-their package manager. See [docs/install.md](docs/install.md#upgrades).
+`YTRACK_NO_AUTO_UPGRADE=1`. See [docs/install.md](docs/install.md#upgrades).
 
 ytrack was written in Go up to 0.10; an upgrade from there keeps your logins
 and settings. What changes: [docs/install.md](docs/install.md#coming-from-the-go-version).
@@ -171,7 +171,7 @@ Exit codes: 0 success, 1 failure (including usage errors), 2 cancelled,
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to build, test and release,
-[AGENTS.md](AGENTS.md) for layout and conventions, and
+[AGENTS.md](AGENTS.md) for what lives where and the rules a change keeps, and
 [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License

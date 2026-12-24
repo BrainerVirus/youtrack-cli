@@ -187,9 +187,9 @@ client, so no async runtime or second HTTP library is linked. That starts from
 
 - **Parity suite:** every case runs both binaries against their own fake YouTrack and compares
   stdout, stderr, the exit code, the requests sent and the files written.
-- **Upgrade suite** (Linux): a build of the Go 0.10.1 code upgrades to a Rust release served by a fake
+- **Upgrade suite:** a build of the Go 0.10.1 code upgrades to a Rust release served by a fake
   GitHub and back again, and both builds make the same requests, files and messages on the way.
-- `make parity` and `make test-upgrade` run them; CI runs the parity suite on Linux, macOS and Windows.
+- `make parity` and `make test-upgrade` run them, and so does CI, on Linux, macOS and Windows.
 - The Go code stays while the parity suite needs it. A change of behavior goes into both.
 
 ## How it is built and released

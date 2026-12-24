@@ -455,7 +455,7 @@
     <figure class="stage" id="up-stage">
       <ol class="stops" id="up-stops">
         <li><b>Find a release</b>today's check, or <code>ytrack upgrade</code></li>
-        <li><b>Download the checksums file and its signature bundle</b>into a private temp folder</li>
+        <li><b>Download the checksums file and its signature bundle</b>kept in memory until they are checked</li>
         <li><b>Fetch Sigstore's current keys</b>from its own signed repository, cached for next time</li>
         <li><b>Verify the signature</b>this workflow, this tag, these bytes</li>
         <li><b>Download the archive and check its SHA-256</b>against the verified checksums</li>
@@ -694,7 +694,7 @@ in /home/jdoe/oss/acme-app with token perm:am9obi5kb2U=.cX…</pre>
     }
     cells.forEach((c, n) => { c.textContent = text[n]; c.classList.remove("turn"); });
   };
-  // Every note is ytrack's own text (pkg/cmd/issue/shared/keywords.go, internal/youtrack/adapter/customfields/resolve.go).
+  // Every note is ytrack's own text (rust/src/issue/keywords.rs, rust/src/fields/resolve.rs).
   const searchNote = ["note", "note: searching \"Assignee:\" for \"for:\", which YouTrack understands in every language"];
   const langTexts = on => on
     ? lines([["", "$ ytrack issue list -q 'for: me'"], searchNote, ["ok", "# German UI: the same issues, found by Assignee:"],
