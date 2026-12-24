@@ -211,12 +211,15 @@ func TestParityIssuedCA(t *testing.T) {
 		root *x509.Certificate
 		leaf *x509.Certificate
 		// trusts replaces the root in the store.
-		trusts  *x509.Certificate
+		trusts *x509.Certificate
+		// itself has the server's certificate trusted, and not its issuer.
+		itself  bool
 		refused bool
 		// loose accepts another error text than Go's.
 		loose bool
 	}{
 		{name: "signed by a trusted CA", root: ca("root"), leaf: server()},
+		{name: "trusted itself, not its issuer", root: ca("root"), leaf: server(), itself: true},
 		{name: "another CA of that name is trusted", root: ca("root"), leaf: server(), trusts: ca("root"), refused: true, loose: true},
 		{name: "another CA is trusted", root: ca("root"), leaf: server(), trusts: ca("other"), refused: true},
 		{name: "the issuer has expired", root: with(ca("root"), func(c *x509.Certificate) {
@@ -239,7 +242,10 @@ func TestParityIssuedCA(t *testing.T) {
 			if c.trusts != nil {
 				_, store = signed(t, c.trusts, nil)
 			}
-			leaf, _ := signed(t, c.leaf, &root)
+			leaf, own := signed(t, c.leaf, &root)
+			if c.itself {
+				store = own
+			}
 			url, asked := secure(t, tls.Certificate{Certificate: [][]byte{leaf.cert.Raw}, PrivateKey: leaf.key}, 0)
 			file := filepath.Join(t.TempDir(), "store.pem")
 			if err := os.WriteFile(file, store, 0o600); err != nil {
