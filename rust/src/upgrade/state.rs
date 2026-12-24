@@ -653,6 +653,66 @@ auto_upgrade:
     }
 
     #[test]
+    fn given_a_clock_that_was_set_back_times_in_the_future_do_not_count() {
+        let (now, future) = (at("2026-12-24T10:00:00Z"), at("2026-12-25T10:00:00Z"));
+        let mut s = State {
+            checked_at: future,
+            latest_version: "0.11.0".into(),
+            latest_published_at: at("2026-12-01T10:00:00Z"),
+            notified_at: future,
+            notified_version: "0.11.0".into(),
+            ..State::default()
+        };
+        s.auto.started_at = future;
+        assert!(s.check_due(&now) && s.notice_due("0.10.1", &now) && s.auto_due("0.10.1", &now));
+        s.checked_at = at("2026-12-24T09:00:00Z");
+        assert!(!s.check_due(&now));
+    }
+
+    #[test]
+    fn given_a_second_release_on_the_same_day_it_is_announced_too() {
+        let now = at("2026-12-24T10:00:00Z");
+        let s = State {
+            latest_version: "0.12.0".into(),
+            notified_at: at("2026-12-24T09:00:00Z"),
+            notified_version: "0.11.0".into(),
+            ..State::default()
+        };
+        assert!(s.notice_due("0.10.1", &now));
+    }
+
+    #[test]
+    fn given_a_success_it_keeps_only_when_the_last_upgrade_started() {
+        let started = at("2026-12-24T09:59:00Z");
+        let mut a = Auto {
+            started_at: started,
+            error: "x".into(),
+            ..Auto::default()
+        };
+        a.record_success("0.10.1", "0.11.0", at("2026-12-24T10:00:00Z"), false);
+        let kept = Auto {
+            started_at: started,
+            ..Auto::default()
+        };
+        assert_eq!(a, kept);
+    }
+
+    #[test]
+    fn given_a_long_error_it_is_cut_at_500_bytes_between_letters() {
+        let mut a = Auto::default();
+        a.record_failure("0.11.0", &"é".repeat(300), at("2026-12-24T10:00:00Z"));
+        assert_eq!(a.error, "é".repeat(250) + "…");
+        a.record_failure(
+            "0.11.0",
+            &format!("a{}", "é".repeat(300)),
+            at("2026-12-24T10:00:00Z"),
+        );
+        assert_eq!(a.error, format!("a{}…", "é".repeat(249)));
+        a.record_failure("0.11.0", &"a".repeat(500), at("2026-12-24T10:00:00Z"));
+        assert_eq!(a.error, "a".repeat(500));
+    }
+
+    #[test]
     fn given_repeated_failures_it_waits_1_2_4_then_8_days() {
         let now = at("2026-12-24T10:00:00Z");
         let mut a = Auto::default();
