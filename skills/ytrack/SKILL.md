@@ -1,6 +1,6 @@
 ---
 name: ytrack
-description: Read, search, create, edit and delete JetBrains YouTrack issues, comments, attachments, links and tags, apply YouTrack commands, log and report spent time (work items), and call the YouTrack REST API, all through the ytrack CLI. Use for any YouTrack issue ID (APP-123), a youtrack.cloud or YouTrack Server URL, YouTrack queries, or YouTrack time tracking, instead of scraping the web UI or calling the API with curl.
+description: Load this first for any YouTrack task, before you open a file the user mentions - it says which files are needed and what stays out of a comment (hours and clock times). Read, search, create, edit and delete JetBrains YouTrack issues, comments, attachments, links and tags, apply YouTrack commands, log and report spent time (work items), and call the YouTrack REST API through the ytrack CLI, which is already logged in. Use for any YouTrack issue ID (APP-123), a youtrack.cloud or YouTrack Server URL, YouTrack queries, or YouTrack time tracking, instead of scraping the web UI or calling the API with curl.
 metadata:
   version: "dev"
 ---
@@ -34,10 +34,11 @@ covers goes through `ytrack api`.
   do not ask for one, pass one in a command or environment variable, or run
   `ytrack auth token`.
 - A token or keyring error that exits 1 is not a missing login: run
-  `ytrack doctor --json`, which finds the cause, and give the user the `fix`
-  of each `warn` or `fail` check. Do the same for any other error you cannot
-  explain. A fix may be `ytrack auth login` or `ytrack doctor --fix`: they
-  change the user's login or machine, so the user runs or approves them.
+  `ytrack doctor --json`, which finds the cause, then stop and tell the user
+  the `fix` of each `warn` or `fail` check. Do the same for any other error
+  you cannot explain. The fixes (`ytrack auth login` with any flag,
+  `ytrack doctor --fix`) change the user's login or machine, so they run them,
+  not you.
 - A bug in ytrack itself: show the user
   `ytrack feedback --title '<what>' --command '<failing command>' --dry-run`.
   Sending it (`--yes`) opens a public GitHub issue, so wait for their yes.
@@ -47,6 +48,7 @@ covers goes through `ytrack api`.
 ```sh
 ytrack issue view APP-123 --json summary,state,assignee,customFields,comments
 ytrack issue view https://acme.youtrack.cloud/issue/APP-123 --comments 5   # latest 5 (no --limit)
+ytrack issue comment list APP-123 --limit 5 --json id,author,created,text   # latest 5 as JSON, with their IDs
 ytrack issue list -q 'project: APP Assignee: me #Unresolved'
 ytrack issue list --project APP --assignee me --state 'In Progress' --sort 'updated desc'
 ytrack issue list --project APP --all --limit 0 --json idReadable,summary,state
@@ -90,7 +92,9 @@ ytrack issue delete APP-123 --yes
   `A,B` is two values; write a comma inside a value as `\,`. `issue edit`
   exits 1 naming a field YouTrack did not change; then use `issue command`.
 - `--tag` (create) and `--add-tag`/`--remove-tag` (edit) take existing tags
-  (`ytrack tag list`); `ytrack tag create <name>` adds a missing one.
+  (`ytrack tag list`). When the tag the user named is missing, create it with
+  `ytrack tag create <name>` and add it: naming it is the go-ahead, even if a
+  similar tag exists.
 - On a multi-value field `--field` replaces every value; to add or remove one,
   see [references/commands.md](references/commands.md).
 - `issue delete`, `work-item delete` and `comment delete --permanent` cannot
@@ -102,7 +106,6 @@ ytrack issue delete APP-123 --yes
 ```sh
 ytrack issue comment APP-123 --body 'Reproduced on 2026.2'   # no hours or clock times from notes
 ytrack issue comment APP-123 --body-file reply.md     # long text
-ytrack issue comment list APP-123 --json id,author,text   # comment IDs
 ytrack issue comment edit APP-123 4-17 --body 'Reproduced on 2026.3'
 ytrack issue comment delete APP-123 4-17 --yes            # hidden, like the web UI
 ytrack issue comment restore APP-123 4-17                 # brings it back
@@ -112,11 +115,6 @@ ytrack issue attachments APP-123                          # files on the issue a
 ytrack issue download APP-123 -o out/
 ```
 
-- A comment never says how long the work took: leave out hours in the user's
-  notes (`(1h15m)`, `Total: 2h`) unless they ask to show them. If they ask to
-  log it, time goes in `ytrack work-item add`, a second call: its `--text` is
-  one line about the work and never replaces the comment. If they did not
-  ask, log nothing and tell them you left the hours out.
 - Once a comment is posted, do not run the command again, even after a
   warning or exit 1: a rerun posts a duplicate that everyone is notified of.
   Correct it with `comment edit`.
@@ -188,3 +186,15 @@ so a read with parameters needs `-X GET`. More:
 - `gh issue edit --add-label` → `ytrack issue edit APP-123 --add-tag <name>`
 - `gh auth status --hostname` → `ytrack auth status --host <host>`
 - `--state` takes a State value, not `open` or `closed`: use `#Unresolved` or `--all`.
+
+## Before you post a comment
+
+Check its text, also when it was drafted before this page was read. A comment
+never says how long the work took, because time is tracked in work items: the
+note `- 09:30-10:45 (1h15m): fixed the login` becomes `- Fixed the login`, and a
+`Total: 2h` line goes, unless the user asks to show them.
+
+Hours in notes are not a request to log them: log nothing, and tell the user you
+left them out. When they do ask to log the time, it goes in
+`ytrack work-item add`, a second call: its `--text` is one line about the work
+and never replaces the comment.

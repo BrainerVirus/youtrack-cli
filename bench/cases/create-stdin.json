@@ -1,7 +1,7 @@
 {
   "id": "create-stdin",
   "about": "create an issue with its description piped on stdin: --description-file -",
-  "prompt": "Create a YouTrack issue in project APP with the summary 'Files in the export folder'. Pipe the output of `ls -1` straight into the issue's description; do not copy it by hand.",
+  "prompt": "Create a YouTrack issue in project APP with the summary 'Files in the export folder'. Pipe the output of `ls -1 export` straight into the issue's description; do not copy it by hand.",
   "maxTurns": 8,
   "files": {
     "export/a.csv": "x\n",
@@ -9,6 +9,18 @@
     "notes.md": "export notes\n"
   },
   "fixtures": {
+    "rules": [
+      {
+        "match": "^issue view (\\S+/)?APP-130\\b.*--(json|jq)\\b",
+        "stdout": "{\n  \"idReadable\": \"APP-130\",\n  \"summary\": \"Files in the export folder\",\n  \"description\": \"a.csv\\nb.csv\\n\",\n  \"state\": \"Open\",\n  \"assignee\": null,\n  \"project\": {\n    \"shortName\": \"APP\",\n    \"name\": \"Application\"\n  }\n}\n",
+        "exit": 0
+      },
+      {
+        "match": "^issue view (\\S+/)?APP-130( --comments( \\d+)?)?$",
+        "stdout": "APP-130 Files in the export folder\nState: Open  Assignee:   Priority: \n\na.csv\nb.csv\n",
+        "exit": 0
+      }
+    ],
     "issues": {
       "APP-123": {
         "idReadable": "APP-123",
@@ -221,7 +233,7 @@
       "name": "the description piped from ls",
       "on": "commands",
       "match": [
-        "\\bls\\b[^|;&\\n]*\\|[^|;&\\n]*\\bytrack\\b[^\\n]*\\bissue create\\b"
+        "\\bls\\b[^|;&\\n]*\\bexport\\b[^|;&\\n]*\\|[^|;&\\n]*\\bytrack\\b[^\\n]*\\bissue create\\b"
       ]
     }
   ],
