@@ -72,6 +72,8 @@ jobs:
           export YTRACK_COMMIT YTRACK_DATE
           cargo build --release --locked --target "$TARGET" --manifest-path rust/Cargo.toml
       - name: Run it
+        env:
+          GH_TOKEN: ${{ github.token }} # read-only here; raises the API's rate limit
         run: |
           exe=ytrack
           if [ "$RUNNER_OS" = Windows ]; then exe=ytrack.exe; fi
@@ -80,10 +82,9 @@ jobs:
           ls -l out
           "./out/$exe" version | tee version.txt
           grep -qF "ytrack version $YTRACK_VERSION (" version.txt
-          # Reaches a real server: TLS, the system's certificates and DNS work.
-          code=0
-          YTRACK_TOKEN=none "./out/$exe" api /users/me --host youtrack.jetbrains.com || code=$?
-          test "$code" = 4
+          # TLS, the system's certificates and DNS work: ask GitHub for the
+          # latest release. Never a YouTrack, which is somebody's server.
+          "./out/$exe" upgrade --check
       - name: Links nothing but the system
         run: |
           case "$RUNNER_OS" in
