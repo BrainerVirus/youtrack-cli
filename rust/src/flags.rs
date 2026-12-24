@@ -153,6 +153,13 @@ impl Parsed {
     fn set(&mut self, flag: usize, value: &str) -> Result<(), FlagFault> {
         let f = &self.spec.flags[flag];
         let why = match f.kind.as_str() {
+            // `issue view --comments` also takes a number.
+            "bool" if f.name == "comments" && !is_true(value) && !is_false(value) => {
+                match value.parse::<i64>() {
+                    Ok(0..) => "",
+                    _ => "use a number of comments, 0 or more",
+                }
+            }
             "bool" if !is_true(value) && !is_false(value) => "must be true or false",
             "int" if value.parse::<i64>().is_err() => "must be an integer",
             _ => "",

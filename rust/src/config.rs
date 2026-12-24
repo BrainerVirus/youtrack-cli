@@ -840,7 +840,7 @@ fn expand_home(glob: &str) -> std::result::Result<String, String> {
 }
 
 /// Go's path.Clean for a slash-separated path: no empty, "." or ".." parts.
-fn clean(p: &str) -> String {
+pub fn clean(p: &str) -> String {
     let rooted = p.starts_with('/');
     let mut parts: Vec<&str> = vec![];
     for part in p.split('/') {

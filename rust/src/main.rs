@@ -16,6 +16,7 @@ mod jq;
 mod keyring;
 mod lookup;
 mod output;
+mod prompt;
 mod skill;
 mod spec;
 mod template;
@@ -69,8 +70,8 @@ fn unknown_command<T>(path: &str, words: &[String]) -> Result<T> {
 
 fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
     let path = spec.path.clone();
-    // `auth paths` has subcommands and also runs by itself.
-    let group = !spec.subs.is_empty() && path != "auth paths";
+    // These have subcommands and also run by themselves.
+    let group = !spec.subs.is_empty() && path != "auth paths" && path != "issue comment";
     let p = match Parsed::parse(spec, words) {
         Ok(p) => p,
         Err(f) if group && !f.args.is_empty() => return unknown_command(&path, &f.args),
