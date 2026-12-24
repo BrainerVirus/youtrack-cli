@@ -424,53 +424,57 @@ impl Compiler {
     }
 
     pub fn compile_term(&mut self, t: &Term, scope: &mut Scope) -> Compiled {
-        let Some((last, rest)) = t.suffixes.split_last() else {
-            return self.compile_kind(&t.kind, scope);
-        };
-        let before = Term {
-            kind: t.kind.clone(),
-            suffixes: rest.to_vec(),
+        self.compile_steps(&t.kind, &t.suffixes, scope)
+    }
+
+    /// A term with some of its suffixes. By reference: copies would add up in nested terms.
+    pub fn compile_steps(&mut self, kind: &Kind, steps: &[Suffix], scope: &mut Scope) -> Compiled {
+        let Some((last, rest)) = steps.split_last() else {
+            return self.compile_kind(kind, scope);
         };
         match last {
-            Suffix::Index(i) => self.compile_index(&before, i, scope),
+            Suffix::Index(i) => self.compile_index(kind, rest, i, scope),
             Suffix::Iter => {
-                let l = self.compile_term(&before, scope)?;
+                let l = self.compile_steps(kind, rest, scope)?;
                 Ok(node(Ir::Pipe(l, node(Ir::Iter))))
             }
             Suffix::Optional => {
                 // Only the last step may fail: .a.b? still reports an error of .a.
-                let own = |kind, suffixes| Term { kind, suffixes };
-                let step = match rest.last() {
-                    Some(Suffix::Index(i)) => Some(own(Kind::Index(i.clone()), vec![])),
-                    Some(Suffix::Iter) => Some(own(Kind::Identity, vec![Suffix::Iter])),
-                    _ => None,
-                };
-                let Some(step) = step else {
-                    let body = self.compile_term(&before, scope)?;
+                let Some((step, before)) = rest.split_last().filter(|(s, _)| !s.is_optional())
+                else {
+                    let body = self.compile_steps(kind, rest, scope)?;
                     return Ok(node(Ir::Try(body, None)));
                 };
-                let l = own(t.kind.clone(), rest[..rest.len() - 1].to_vec());
-                let l = self.compile_term(&l, scope)?;
-                let step = self.compile_term(&step, scope)?;
+                let l = self.compile_steps(kind, before, scope)?;
+                let step = match step {
+                    Suffix::Index(i) => self.compile_index(&Kind::Identity, &[], i, scope)?,
+                    _ => node(Ir::Pipe(node(Ir::Id), node(Ir::Iter))),
+                };
                 Ok(node(Ir::Pipe(l, node(Ir::Try(step, None)))))
             }
         }
     }
 
-    pub fn compile_index(&mut self, t: &Term, i: &Index, scope: &mut Scope) -> Compiled {
+    pub fn compile_index(
+        &mut self,
+        kind: &Kind,
+        steps: &[Suffix],
+        i: &Index,
+        scope: &mut Scope,
+    ) -> Compiled {
         if let Some(k) = i.constant() {
-            let l = self.compile_term(t, scope)?;
+            let l = self.compile_steps(kind, steps, scope)?;
             return Ok(node(Ir::Pipe(l, node(Ir::Get(k)))));
         }
         Ok(node(match i {
             Index::Name(n) => Ir::Get(n.as_str().into()),
             Index::Text(s) => {
                 let k = self.compile_text(s, None, scope)?;
-                Ir::Index(self.compile_term(t, scope)?, k)
+                Ir::Index(self.compile_steps(kind, steps, scope)?, k)
             }
             Index::At(q) => {
                 let k = self.compile(q, scope)?;
-                Ir::Index(self.compile_term(t, scope)?, k)
+                Ir::Index(self.compile_steps(kind, steps, scope)?, k)
             }
             Index::Slice(start, end) => {
                 let mut bound = |q: &Option<Query>| match q {
@@ -478,7 +482,7 @@ impl Compiler {
                     None => Ok(node(Ir::Const(Null))),
                 };
                 let (start, end) = (bound(start)?, bound(end)?);
-                Ir::Slice(self.compile_term(t, scope)?, end, start)
+                Ir::Slice(self.compile_steps(kind, steps, scope)?, end, start)
             }
         }))
     }
@@ -491,35 +495,31 @@ impl Compiler {
         };
         let tostring = Kind::Call("tostring".into(), vec![]);
         let f = f.unwrap_or(&tostring);
-        let mut whole: Option<Query> = None;
-        for part in parts {
+        let mut codes = vec![];
+        // From the last, as gojq compiles an addition: that decides which error comes first.
+        for part in parts.iter().rev() {
             let literal = matches!(&part.body, Body::Term(t) if matches!(t.kind, Kind::Text(_)));
-            let part = if literal {
-                part.clone()
+            let code = self.compile(part, scope)?;
+            codes.push(if literal {
+                code
             } else {
-                binary("|", part.clone(), term(f.clone()))
-            };
-            whole = Some(match whole {
-                Some(q) => binary("+", q, part),
-                None => part,
+                node(Ir::Pipe(code, self.compile_kind(f, scope)?))
             });
         }
-        self.compile(&whole.unwrap_or_default(), scope)
+        let add = |l, r| node(Ir::Native("_add", vec![l, r]));
+        let whole = codes.into_iter().rev().reduce(add);
+        whole.ok_or_else(|| "missing query (try \".\")".into())
     }
 
     pub fn compile_kind(&mut self, k: &Kind, scope: &mut Scope) -> Compiled {
         if let Some(v) = k.constant() {
             return Ok(node(Ir::Const(v)));
         }
-        let identity = Term {
-            kind: Kind::Identity,
-            suffixes: vec![],
-        };
         Ok(node(match k {
             Kind::Identity => Ir::Id,
             Kind::Recurse => return self.call("recurse", &[], scope),
             Kind::Const(v) => Ir::Const(v.clone()),
-            Kind::Index(i) => return self.compile_index(&identity, i, scope),
+            Kind::Index(i) => return self.compile_index(&Kind::Identity, &[], i, scope),
             Kind::Call(name, args) => return self.call(name, args, scope),
             Kind::Number(n) => Ir::Const(parse_number(n)),
             Kind::Sign(minus, t) => {

@@ -69,6 +69,8 @@ impl<'a> Reader<'a> {
                 let part = start.unwrap_or(from);
                 let first = part.utf8_chunks().next().map_or("", |k| k.valid());
                 match first.chars().next() {
+                    // A byte order mark is the one that is met: Go escapes what cannot be seen.
+                    Some('\u{FEFF}') => r"'\ufeff'".into(),
                     Some(c) => format!("'{c}'"),
                     None => format!("'\\x{c:02x}'"),
                 }
@@ -84,10 +86,10 @@ impl<'a> Reader<'a> {
     }
 
     pub fn value(&mut self, depth: usize) -> std::result::Result<Json, String> {
-        if depth > 10_000 {
+        let c = self.peek().ok_or(END)?;
+        if depth >= 10_000 && matches!(c, b'{' | b'[') {
             return Err("exceeded max depth".into());
         }
-        let c = self.peek().ok_or(END)?;
         match c {
             b'{' => {
                 self.at += 1;
@@ -286,7 +288,8 @@ type Keys = HashSet<Rc<str>>;
 impl TooLarge {
     fn within(mut self, step: &str, field: bool) -> TooLarge {
         self.field = if self.path.is_empty() {
-            field
+            // Go takes a key of digits for the index of a list.
+            field && !(!step.is_empty() && step.bytes().all(|b| b.is_ascii_digit()))
         } else {
             self.field
         };
@@ -386,7 +389,10 @@ pub fn quote(out: &mut String, s: &str, how: Escape) {
                 out.push_str(&format!("\\u{:04x}", c as u32));
             }
             c if c.is_ascii_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c if raw_byte(c).is_some() => out.push_str("\\ufffd"),
+            c if raw_byte(c).is_some() => match how {
+                Escape::Jq => out.push_str("\\ufffd"),
+                _ => out.push('\u{FFFD}'),
+            },
             c => out.push(c),
         }
     }

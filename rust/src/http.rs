@@ -3,7 +3,7 @@
 
 use std::fmt::{self, Debug};
 use std::io::{ErrorKind, Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -12,6 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use idna::uts46::{AsciiDenyList, DnsLength, Hyphens, Uts46};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::verify_server_name;
 use rustls::crypto::{CryptoProvider, aws_lc_rs};
@@ -129,6 +130,9 @@ impl Response {
             Some(ureq::Error::Io(e)) if e.kind() == ErrorKind::UnexpectedEof => {
                 Err("unexpected EOF".into())
             }
+            Some(ureq::Error::Io(e)) if e.to_string() == "invalid gzip header" => {
+                Err("gzip: invalid header".into())
+            }
             Some(ureq::Error::Io(e)) => Err(e.to_string()),
             Some(e) => Err(e.to_string()),
         }
@@ -163,95 +167,169 @@ fn token_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c)
 }
 
-/// The parts of an absolute URL that decide where a request goes.
+/// A URL as Go's net/url reads it.
+#[derive(Clone, Default)]
 pub struct Url {
+    /// In lower case; empty for a relative reference.
     pub scheme: String,
+    /// With its port, if it names one.
     pub host: String,
-    /// The path as written, still escaped.
+    /// The path as it is sent, still escaped.
     pub path: String,
     pub query: Option<String>,
-    /// The user info of the URL, "" without any. Never print it whole.
-    user: String,
+    fragment: String,
+    /// Name and password, unescaped.
+    user: Option<(String, Option<String>)>,
+    /// What follows the scheme when that is not a path: http:other.
+    opaque: String,
+    /// A scheme with a path but no host: http:/path.
+    no_host: bool,
 }
 
+type Parsed<T> = std::result::Result<T, String>;
+
 impl Url {
-    pub fn parse(s: &str) -> std::result::Result<Url, String> {
-        let s = s.split('#').next().unwrap_or_default();
-        let fail = |why: String| Err(format!("parse {}: {why}", quoted(s)));
-        if s.chars().any(|c| c.is_ascii_control()) {
-            return fail("net/url: invalid control character in URL".into());
+    pub fn parse(s: &str) -> Parsed<Url> {
+        let start = s.split('#').next().unwrap_or_default();
+        Url::read(s).map_err(|why| {
+            let whole = why.starts_with("fragment: ");
+            let why = why.trim_start_matches("fragment: ");
+            format!("parse {}: {why}", quoted(if whole { s } else { start }))
+        })
+    }
+
+    /// `parse` without the URL in its error.
+    fn read(s: &str) -> Parsed<Url> {
+        let (s, fragment) = s.split_once('#').unwrap_or((s, ""));
+        if s.bytes().any(|c| c.is_ascii_control()) {
+            return Err("net/url: invalid control character in URL".into());
         }
-        let Some((scheme, rest)) = s.split_once("://") else {
-            return fail("missing protocol scheme".into());
+        let end = s.find(|c: char| !(c.is_ascii_alphanumeric() || "+-.".contains(c)));
+        let (scheme, rest) = match end.filter(|i| s.as_bytes()[*i] == b':') {
+            Some(0) => return Err("missing protocol scheme".into()),
+            Some(i) if s.as_bytes()[0].is_ascii_alphabetic() => (&s[..i], &s[i + 1..]),
+            _ => ("", s),
         };
-        let at = rest.find(['/', '?']).unwrap_or(rest.len());
-        let (authority, rest) = rest.split_at(at);
-        let (path, query) = match rest.split_once('?') {
-            Some((p, q)) => (p, Some(q.to_string())),
+        let (rest, query) = match rest.split_once('?') {
+            Some((rest, q)) => (rest, Some(q.to_string())),
             None => (rest, None),
         };
-        let bytes = path.as_bytes();
-        for (i, b) in bytes.iter().enumerate() {
-            let hex = |at: usize| bytes.get(at).is_some_and(u8::is_ascii_hexdigit);
-            if *b == b'%' && !(hex(i + 1) && hex(i + 2)) {
-                let end = path.len().min(i + 3);
-                let bad = String::from_utf8_lossy(&bytes[i..end]);
-                return fail(format!("invalid URL escape {}", quoted(&bad)));
+        let mut url = Url {
+            scheme: scheme.to_ascii_lowercase(),
+            query,
+            ..Url::default()
+        };
+        let mut path = rest;
+        if !rest.starts_with('/') {
+            if !scheme.is_empty() {
+                url.opaque = rest.into();
+                return Ok(url);
+            }
+            if rest.split('/').next().is_some_and(|s| s.contains(':')) {
+                return Err("first path segment in URL cannot contain colon".into());
+            }
+        } else if let Some(after) = rest.strip_prefix("//")
+            && (!scheme.is_empty() || !after.starts_with('/'))
+        {
+            let end = after.find('/').unwrap_or(after.len());
+            path = &after[end..];
+            let (user, host) = match after[..end].rsplit_once('@') {
+                Some((user, host)) => (Some(user), host),
+                None => (None, &after[..end]),
+            };
+            url.host = read_host(&url.scheme, host)?;
+            url.user = user.map(read_user).transpose()?;
+        } else {
+            url.no_host = !scheme.is_empty();
+        }
+        check_escapes(path)?;
+        url.path = escape_path(path, "");
+        check_escapes(fragment).map_err(|e| format!("fragment: {e}"))?;
+        url.fragment = escape_path(fragment, "?");
+        Ok(url)
+    }
+
+    /// A Location header against this URL, as Go's ResolveReference.
+    fn join(&self, location: &str) -> Parsed<Url> {
+        let mut to = Url::parse(location)?;
+        let absolute = !to.scheme.is_empty();
+        if !absolute {
+            to.scheme.clone_from(&self.scheme);
+        }
+        if absolute || !to.host.is_empty() || to.user.is_some() {
+            to.path = escape_path(&resolve_dots(&to.path), "");
+            return Ok(to);
+        }
+        if to.path.is_empty() && to.query.is_none() {
+            to.query.clone_from(&self.query);
+            if to.fragment.is_empty() {
+                to.fragment.clone_from(&self.fragment);
             }
         }
-        Ok(Url {
-            scheme: scheme.to_ascii_lowercase(),
-            host: authority
-                .rsplit_once('@')
-                .map_or(authority, |(_, h)| h)
-                .into(),
-            path: escape_path(path),
-            query,
-            user: authority.rsplit_once('@').map_or("", |(u, _)| u).into(),
-        })
-    }
-
-    /// A Location header, or another reference of the server, against this URL. Errors quote it as
-    /// it was given.
-    fn join(&self, location: &str) -> std::result::Result<Url, String> {
-        self.resolve(location).map_err(|e| {
-            let why = e.rsplit_once("\": ").map_or(e.as_str(), |(_, why)| why);
-            format!("parse {}: {why}", quoted(location))
-        })
-    }
-
-    fn resolve(&self, location: &str) -> std::result::Result<Url, String> {
-        let scheme = location.split([':', '/', '?', '#']).next().unwrap_or("");
-        if location[scheme.len()..].starts_with("://") && !scheme.is_empty() {
-            return Url::parse(location);
-        }
-        let origin = format!("{}://{}", self.scheme, self.host);
-        if location.starts_with("//") {
-            return Url::parse(&format!("{}:{location}", self.scheme));
-        }
-        if location.starts_with('/') {
-            let mut u = Url::parse(&format!("{origin}{location}"))?;
-            u.path = clean_dots(&u.path);
-            return Ok(u);
-        }
-        if location.starts_with('?') {
-            return Url::parse(&format!("{origin}{}{location}", self.path));
-        }
-        let folder = &self.path[..self.path.rfind('/').map_or(0, |i| i + 1)];
-        let folder = if folder.is_empty() { "/" } else { folder };
-        let mut u = Url::parse(&format!("{origin}{folder}{location}"))?;
-        u.path = clean_dots(&u.path);
-        Ok(u)
-    }
-
-    /// The URL without its query and with any password hidden, as Go shows it.
-    fn redacted(&self) -> String {
-        let user = match self.user.split_once(':') {
-            Some((name, _)) => format!("{name}:xxxxx@"),
-            None if self.user.is_empty() => String::new(),
-            None => format!("{}@", self.user),
+        to.host.clone_from(&self.host);
+        to.user.clone_from(&self.user);
+        let whole = if to.path.is_empty() {
+            self.path.clone()
+        } else if to.path.starts_with('/') {
+            to.path
+        } else {
+            let folder = self.path.rfind('/').map_or(0, |i| i + 1);
+            format!("{}{}", &self.path[..folder], to.path)
         };
-        format!("{}://{user}{}{}", self.scheme, self.host, self.path)
+        to.path = escape_path(&resolve_dots(&whole), "");
+        Ok(to)
+    }
+
+    /// The host without its port and brackets, and the port, which may be empty.
+    fn host_and_port(&self) -> (&str, &str) {
+        let (host, port) = match self.host.rfind(':') {
+            Some(i) if self.host[i + 1..].bytes().all(|b| b.is_ascii_digit()) => {
+                (&self.host[..i], &self.host[i + 1..])
+            }
+            _ => (self.host.as_str(), ""),
+        };
+        let bare = host.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
+        (bare.unwrap_or(host), port)
+    }
+
+    fn text(&self, query: bool, login: &str) -> String {
+        let mut out = String::new();
+        if !self.scheme.is_empty() {
+            out = format!("{}:", self.scheme);
+        }
+        if !self.opaque.is_empty() {
+            out += &self.opaque;
+        } else {
+            let bare = self.host.is_empty() && login.is_empty();
+            if !(self.no_host && bare) && !(bare && self.path.is_empty()) {
+                out = format!("{out}//{login}{}", self.host);
+            }
+            out += &self.path;
+        }
+        if let Some(q) = self.query.as_ref().filter(|_| query) {
+            out = format!("{out}?{q}");
+        }
+        if !self.fragment.is_empty() {
+            out = format!("{out}#{}", self.fragment);
+        }
+        out
+    }
+
+    /// Without the query and with the password hidden.
+    fn redacted(&self) -> String {
+        let login = self
+            .user
+            .as_ref()
+            .map_or(String::new(), |(name, password)| {
+                let hidden = if password.is_some() { ":xxxxx" } else { "" };
+                let mut out = String::new();
+                for b in name.bytes() {
+                    let plain = b.is_ascii_alphanumeric() || b"-_.~$&+,;=".contains(&b);
+                    push_escaped(&mut out, b, plain);
+                }
+                format!("{out}{hidden}@")
+            });
+        self.text(false, &login)
     }
 
     fn target(&self) -> String {
@@ -267,19 +345,100 @@ impl Url {
     }
 }
 
-impl fmt::Display for Url {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}://{}{}", self.scheme, self.host, self.path)?;
-        match &self.query {
-            Some(q) => write!(f, "?{q}"),
-            None => Ok(()),
+/// Go's error for the first "%" that no two hex digits follow.
+fn check_escapes(s: &str) -> Parsed<()> {
+    let bytes = s.as_bytes();
+    for (i, _) in s.match_indices('%') {
+        let hex = |at: usize| bytes.get(at).is_some_and(u8::is_ascii_hexdigit);
+        if !(hex(i + 1) && hex(i + 2)) {
+            let bad = String::from_utf8_lossy(&bytes[i..bytes.len().min(i + 3)]);
+            return Err(format!("invalid URL escape {}", quoted(&bad)));
         }
+    }
+    Ok(())
+}
+
+fn read_user(s: &str) -> Parsed<(String, Option<String>)> {
+    let known = |c: char| c.is_ascii_alphanumeric() || "-._:~!$&'()*+,;=%@".contains(c);
+    if !s.chars().all(known) {
+        return Err("net/url: invalid userinfo".into());
+    }
+    check_escapes(s)?;
+    Ok(match s.split_once(':') {
+        Some((name, password)) => (unescape(name), Some(unescape(password))),
+        None => (unescape(s), None),
+    })
+}
+
+fn read_host(scheme: &str, host: &str) -> Parsed<String> {
+    let port = |p: &str| match p.strip_prefix(':') {
+        _ if p.is_empty() => Ok(()),
+        Some(digits) if digits.bytes().all(|b| b.is_ascii_digit()) => Ok(()),
+        _ => Err(format!("invalid port {} after host", quoted(p))),
+    };
+    match host.rfind('[') {
+        Some(0) => {
+            let end = host.rfind(']').ok_or("missing ']' in host")?;
+            port(&host[end + 1..])?;
+            let name = host_text(&host[1..end])?;
+            match name.split('%').next().unwrap_or_default().parse::<IpAddr>() {
+                Ok(IpAddr::V6(_)) => return Ok(format!("[{name}]{}", &host[end + 1..])),
+                Ok(IpAddr::V4(_)) => return Err("invalid IP-literal".into()),
+                Err(_) => {
+                    return Err(format!(
+                        "invalid host: ParseAddr({}): unable to parse IP",
+                        quoted(&name)
+                    ));
+                }
+            }
+        }
+        Some(_) => return Err("invalid IP-literal".into()),
+        None => {}
+    }
+    let colon = if matches!(scheme, "http" | "https") {
+        host.find(':')
+    } else {
+        host.rfind(':')
+    };
+    if let Some(i) = colon {
+        port(&host[i..])?;
+    }
+    host_text(host)
+}
+
+/// A host name unescaped. Only bytes past ASCII, and "%" itself, may be escaped there.
+fn host_text(host: &str) -> Parsed<String> {
+    check_escapes(host)?;
+    let b = host.as_bytes();
+    if let Some((i, _)) = host
+        .match_indices('%')
+        .find(|(i, _)| b[i + 1] < b'8' && &host[*i..i + 3] != "%25")
+    {
+        return Err(format!("invalid URL escape {}", quoted(&host[i..i + 3])));
+    }
+    let known = |c: char| {
+        !c.is_ascii() || c.is_ascii_alphanumeric() || "-_.~!$&'()*+,;=:[]<>\"%".contains(c)
+    };
+    if let Some(c) = host.chars().find(|c| !known(*c)) {
+        let c = quoted(&c.to_string());
+        return Err(format!("invalid character {c} in host name"));
+    }
+    Ok(unescape(host))
+}
+
+impl fmt::Display for Url {
+    /// Without the user name and password.
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.text(true, ""))
     }
 }
 
 /// Escapes a path as Go sends it: unchanged when every byte is allowed, else wholly re-escaped.
-fn escape_path(path: &str) -> String {
-    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_.~$&+,/:;=@".contains(&b);
+/// `also` has more bytes to allow.
+fn escape_path(path: &str, also: &str) -> String {
+    let also = also.as_bytes();
+    let plain =
+        |b: u8| b.is_ascii_alphanumeric() || b"-_.~$&+,/:;=@".contains(&b) || also.contains(&b);
     if path.bytes().all(|b| plain(b) || b"!'()*[]%".contains(&b)) {
         return path.into();
     }
@@ -288,7 +447,7 @@ fn escape_path(path: &str) -> String {
     let mut i = 0;
     while i < raw.len() {
         if raw[i] == b'%' {
-            // Checked by Url::parse: two hex digits follow.
+            // Checked by check_escapes: two hex digits follow.
             let b = u8::from_str_radix(&path[i + 1..i + 3], 16).unwrap_or_default();
             push_escaped(&mut out, b, plain(b));
             i += 3;
@@ -308,25 +467,46 @@ fn push_escaped(out: &mut String, b: u8, plain: bool) {
     }
 }
 
-/// Resolves "." and ".." segments.
-fn clean_dots(path: &str) -> String {
-    let mut out: Vec<&str> = vec![];
-    let mut segments = path.split('/').skip(1).peekable();
-    while let Some(s) = segments.next() {
-        let last = segments.peek().is_none();
-        match s {
-            "." | ".." => {
-                if s == ".." {
-                    out.pop();
-                }
-                if last {
-                    out.push("");
-                }
+/// Resolves "." and ".." segments, as Go's resolvePath.
+fn resolve_dots(path: &str) -> String {
+    if path.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("/");
+    let mut first = true;
+    for segment in path.split('/') {
+        match segment {
+            "." => first = false,
+            ".." => {
+                out.truncate(out[1..].rfind('/').map_or(1, |i| i + 1));
+                first = out.len() == 1;
             }
-            s => out.push(s),
+            s => {
+                if !first {
+                    out.push('/');
+                }
+                out += s;
+                first = false;
+            }
         }
     }
-    format!("/{}", out.join("/"))
+    if matches!(path.rsplit('/').next(), Some("." | "..")) {
+        out.push('/');
+    }
+    // One "/" was there from the start.
+    if out.starts_with("//") {
+        out.remove(0);
+    }
+    out
+}
+
+/// Whether a server could read a segment of an unescaped path as "." or "..". Some take "\\" for "/",
+/// and Java servers drop what follows a ";".
+fn has_dots(path: &[u8]) -> bool {
+    path.split(|b| matches!(b, b'/' | b'\\')).any(|s| {
+        let name = s.split(|b| *b == b';').next();
+        matches!(name, Some(b"." | b".."))
+    })
 }
 
 /// Connections with Go's proxy, dialing and TLS rules. Redirects are the caller's to follow.
@@ -335,6 +515,7 @@ pub fn connections(user_agent: &str, timeout: Duration, wire: Arc<Mutex<Wire>>) 
         .http_status_as_error(false)
         .allow_non_standard_methods(true)
         .timeout_global(Some(timeout))
+        .max_response_header_size(HEAD_LIMIT)
         // Redirects and proxies follow Go's rules here, not ureq's.
         .max_redirects(0)
         .max_redirects_will_error(false)
@@ -373,15 +554,21 @@ impl Client {
         }
     }
 
-    /// Whether `u` is under the service URL, the only place the token is sent to.
+    /// Whether `u` is under the service URL, the only place the token is sent to. When that has a
+    /// path, one with dot segments left is not: the server could resolve them to a place outside.
     fn in_scope(&self, u: &Url) -> bool {
         let Ok(base) = Url::parse(&self.base) else {
             return false;
         };
-        let prefix = base.path.trim_end_matches('/');
-        u.scheme == base.scheme
-            && u.host.eq_ignore_ascii_case(&base.host)
-            && (prefix.is_empty() || u.path == prefix || u.path.starts_with(&format!("{prefix}/")))
+        if u.scheme != base.scheme || !u.host.eq_ignore_ascii_case(&base.host) {
+            return false;
+        }
+        let (path, prefix) = (unescaped(&u.path), unescaped(&base.path));
+        let end = prefix.iter().rposition(|b| *b != b'/').map_or(0, |i| i + 1);
+        let Some(rest) = path.strip_prefix(&prefix[..end]) else {
+            return false;
+        };
+        end == 0 || ((rest.is_empty() || rest[0] == b'/') && !has_dots(&path))
     }
 
     /// One request and one response, without redirects.
@@ -392,6 +579,7 @@ impl Client {
         headers: &Headers,
         body: Option<Payload>,
         sink: Option<&mut Sink>,
+        left: Option<Duration>,
     ) -> std::result::Result<Response, NetError> {
         let authorized = !self.token.is_empty() && self.in_scope(url);
         let mut sent = headers.clone();
@@ -408,7 +596,7 @@ impl Client {
             ));
         }
         let started = Instant::now();
-        let result = self.exchange(method, url, sent, authorized, body, sink);
+        let result = self.exchange(method, url, sent, authorized, body, sink, left);
         if self.debug {
             let took = go_duration(started.elapsed());
             match &result {
@@ -433,6 +621,7 @@ impl Client {
         authorized: bool,
         body: Option<Payload>,
         sink: Option<&mut Sink>,
+        left: Option<Duration>,
     ) -> std::result::Result<Response, NetError> {
         let given = |name: &str| sent.iter().any(|(n, v)| n == name && !v.is_empty());
         // As Go does: ask for gzip and undo it, unless the caller chose an encoding.
@@ -458,7 +647,8 @@ impl Client {
         ];
         for (name, value) in &sent {
             if !OWN.contains(&name.as_str()) && !(name == "Accept" && value.is_empty()) {
-                req = req.header(name, value);
+                // Bytes, because a string may only be ASCII there.
+                req = req.header(name, value.as_bytes());
             }
         }
         let body = body.filter(|b| !matches!(b, Payload::Bytes([])));
@@ -481,24 +671,28 @@ impl Client {
             timeout: false,
             transient: false,
         };
+        if left.is_some_and(|l| l.is_zero()) {
+            return Err(ureq::Error::Timeout(ureq::Timeout::Global).into());
+        }
         let result = match body {
-            Some(Payload::Bytes(bytes)) => self.agent.run(req.body(bytes).map_err(built)?),
+            Some(Payload::Bytes(bytes)) => self.run(req.body(bytes).map_err(built)?, left),
             Some(Payload::Upload(upload)) => {
                 let mut reader = (upload.open)().map_err(ureq::Error::Io)?;
                 let req = req.header("Content-Length", upload.length);
                 let body = ureq::SendBody::from_reader(&mut *reader);
-                self.agent.run(req.body(body).map_err(built)?)
+                self.run(req.body(body).map_err(built)?, left)
             }
             // A download may take as long as it needs: only the wait for the answer and each
             // pause in it are limited.
             None if sink.is_some() => {
                 let req = req.body(()).map_err(built)?;
                 let limit = Some(self.timeout);
+                let wait = left.or(limit);
                 let config = self.agent.configure_request(req).timeout_global(None);
-                let config = config.timeout_connect(limit).timeout_recv_response(limit);
+                let config = config.timeout_connect(wait).timeout_recv_response(wait);
                 self.agent.run(config.timeout_per_read(limit).build())
             }
-            None => self.agent.run(req.body(()).map_err(built)?),
+            None => self.run(req.body(()).map_err(built)?, left),
         };
         let mut resp = result.map_err(NetError::from)?;
         let line = {
@@ -559,6 +753,20 @@ impl Client {
         })
     }
 
+    /// `left` replaces the client's timeout.
+    fn run<S: ureq::AsSendBody>(
+        &self,
+        req: http::Request<S>,
+        left: Option<Duration>,
+    ) -> std::result::Result<http::Response<ureq::Body>, ureq::Error> {
+        // Not for a first request: ureq then builds the TLS configuration again.
+        if left.is_none() {
+            return self.agent.run(req);
+        }
+        let config = self.agent.configure_request(req).timeout_global(left);
+        self.agent.run(config.build())
+    }
+
     /// Sends a request and follows its redirects as Go's client does. Refuses one that leaves
     /// https, or that leaves the service URL while there is a token.
     fn follow(
@@ -588,18 +796,33 @@ impl Client {
             timeout: false,
             transient: false,
         })?;
-        for (name, _) in headers {
+        for (name, value) in headers {
             if name.is_empty() || !name.chars().all(token_char) {
                 let why = format!("net/http: invalid header field name {}", quoted(name));
                 return Err(refuse(&url.to_string(), why));
             }
+            if value.bytes().any(|b| b.is_ascii_control() && b != b'\t') {
+                let name = quoted(name);
+                let why = format!("net/http: invalid header field value for {name}");
+                return Err(refuse(&url.to_string(), why));
+            }
+        }
+        if !self.token.is_empty() && !self.in_scope(&url) && has_dots(&unescaped(&url.path)) {
+            let why = format!(
+                "refusing a path with \".\" or \"..\", which may lead outside {}",
+                self.base
+            );
+            return Err(refuse(&url.to_string(), why));
         }
         let own_referer = headers.iter().any(|(n, _)| n == "Referer");
         let (mut hop, mut headers, mut body) = (method.to_string(), headers.clone(), body);
         let mut hops = 0;
+        let started = Instant::now();
         loop {
+            // The timeout is for the request with all its redirects.
+            let left = (hops > 0).then(|| self.timeout.saturating_sub(started.elapsed()));
             let resp = self
-                .round_trip(&hop, &url, &headers, body, sink.as_deref_mut())
+                .round_trip(&hop, &url, &headers, body, sink.as_deref_mut(), left)
                 .map_err(|e| fail(&url.to_string(), e))?;
             let location = resp.header("Location").to_string();
             if !matches!(resp.code, 301 | 302 | 303 | 307 | 308) || location.is_empty() {
@@ -649,7 +872,7 @@ impl Client {
                     next.redacted(),
                     self.base
                 )
-            } else if !next.user.is_empty() {
+            } else if next.user.is_some() {
                 "refusing redirect to a URL with credentials".into()
             } else {
                 String::new()
@@ -852,7 +1075,7 @@ impl Client {
         if !matches!(url.scheme.as_str(), "http" | "https") {
             return refuse(": not http(s)");
         }
-        if !url.user.is_empty() {
+        if url.user.is_some() {
             return refuse(": the URL holds credentials");
         }
         if url.scheme != base.scheme || !url.host.eq_ignore_ascii_case(&base.host) {
@@ -969,6 +1192,9 @@ pub fn decode<'a, T: Deserialize<'a>>(
 
 const REDACTED: &str = "[REDACTED]";
 
+/// Go's limit for the head of a response.
+const HEAD_LIMIT: usize = 10 << 20;
+
 /// Sorted by name, a repeated name once with its values joined.
 fn join_headers(mut headers: Headers) -> Headers {
     headers.sort_by(|a, b| a.0.cmp(&b.0));
@@ -1017,22 +1243,34 @@ fn retry_after(h: &str) -> Option<Duration> {
     if h.bytes().all(|b| b.is_ascii_digit()) {
         return Some(Duration::from_secs(h.parse().unwrap_or(u64::MAX)));
     }
-    // Sun, 06 Nov 1994 08:49:37 GMT
-    let words: Vec<&str> = h.split([' ', ':']).collect();
-    let [_, day, month, year, hour, minute, second, "GMT"] = words[..] else {
-        return None;
+    // Sun, 06 Nov 1994 08:49:37 GMT, Sunday, 06-Nov-94 08:49:37 GMT or Sun Nov  6 08:49:37 1994.
+    let words: Vec<&str> = h.split([' ', ':']).filter(|w| !w.is_empty()).collect();
+    let (day, month, year, time) = match words[..] {
+        [_, day, month, year, h, m, s, "GMT"] if year.len() == 4 => (day, month, year, [h, m, s]),
+        [_, date, h, m, s, _] => {
+            let [day, month, year] = date.split('-').collect::<Vec<_>>()[..] else {
+                return None;
+            };
+            (day, month, year, [h, m, s])
+        }
+        [_, month, day, h, m, s, year] if year.len() == 4 => (day, month, year, [h, m, s]),
+        _ => return None,
     };
     const MONTHS: &str = "JanFebMarAprMayJunJulAugSepOctNovDec";
     let month = MONTHS.find(month).filter(|i| i % 3 == 0)? as i64 / 3 + 1;
-    let n = |s: &str| s.parse::<i64>().ok();
+    let n = |s: &str| s.parse::<i64>().ok().filter(|_| s.len() <= 4);
+    let mut year = n(year)?;
+    if year < 100 {
+        year += if year < 69 { 2000 } else { 1900 };
+    }
     // Howard Hinnant's civil-to-days algorithm.
-    let y = n(year)? - i64::from(month <= 2);
+    let y = year - i64::from(month <= 2);
     let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + n(day)? - 1;
     let days = y.div_euclid(400) * 146_097 + y.rem_euclid(400) * 365 + y.rem_euclid(400) / 4
         - y.rem_euclid(400) / 100
         + doy
         - 719_468;
-    let at = days * 86_400 + n(hour)? * 3600 + n(minute)? * 60 + n(second)?;
+    let at = days * 86_400 + n(time[0])? * 3600 + n(time[1])? * 60 + n(time[2])?;
     Some(Duration::from_millis(
         u64::try_from(at * 1000 - now_ms()).unwrap_or(0),
     ))
@@ -1074,6 +1312,12 @@ impl From<ureq::Error> for NetError {
                 _ => error(e.to_string(), true),
             },
             ureq::Error::Rustls(e) => error(tls_message(&e), false),
+            ureq::Error::LargeResponseHeader(..) => error(
+                format!(
+                    "net/http: HTTP/1.x transport connection broken: net/http: server response headers exceeded {HEAD_LIMIT} bytes; aborted"
+                ),
+                false,
+            ),
             e => error(e.to_string(), false),
         }
     }
@@ -1130,6 +1374,9 @@ fn tls_message(e: &rustls::Error) -> String {
         // errSecNotTrusted, which rustls-platform-verifier passes on as it is.
         CertificateError::Other(e) if e.to_string().ends_with("-67843") => {
             "certificate signed by unknown authority".into()
+        }
+        CertificateError::Other(e) if e.to_string() == "UnsupportedCriticalExtension" => {
+            "unhandled critical extension".into()
         }
         other => other.to_string(),
     };
@@ -1199,37 +1446,42 @@ impl Resolver for NoResolver {
 struct Proxy {
     scheme: String,
     host: String,
-    port: u16,
-    /// user:password, unescaped.
-    user: Option<String>,
+    /// As written, or the scheme's own; empty when that is unknown.
+    port: String,
+    /// User name and password.
+    user: Option<(String, String)>,
 }
 
 impl Proxy {
-    fn parse(s: &str) -> Option<Proxy> {
-        let known = ["http", "https", "socks5", "socks5h"];
-        let (scheme, rest) = match s.split_once("://") {
-            Some((scheme, rest)) if known.contains(&scheme.to_ascii_lowercase().as_str()) => {
-                (scheme.to_ascii_lowercase(), rest)
-            }
-            _ => ("http".to_string(), s),
+    /// Reads a value such as http://user:pw@proxy:3128 or proxy:3128. Go connects directly when
+    /// it cannot read one; here that is an error, whose text does not show the password.
+    fn parse(s: &str) -> std::result::Result<Proxy, String> {
+        let url = Url::read(s)
+            .and_then(|u| match u.scheme.is_empty() || u.host.is_empty() {
+                true => Url::read(&format!("http://{s}")).or(Ok(u)),
+                false => Ok(u),
+            })
+            .or_else(|e| Url::read(&format!("http://{s}")).map_err(|_| e))
+            .map_err(|e| format!("invalid proxy address: {e}"))?;
+        let (host, port) = url.host_and_port();
+        let port = match url.scheme.as_str() {
+            _ if !port.is_empty() => port,
+            "http" => "80",
+            "https" => "443",
+            "socks5" | "socks5h" => "1080",
+            _ => "",
         };
-        let authority = rest.split(['/', '?', '#']).next()?;
-        let (user, address) = match authority.rsplit_once('@') {
-            Some((u, a)) => (Some(unescape(u)), a),
-            None => (None, authority),
-        };
-        let port = match scheme.as_str() {
-            "http" => 80,
-            "https" => 443,
-            _ => 1080,
-        };
-        let (host, port) = split_port(address, port)?;
-        (!host.is_empty()).then_some(Proxy {
-            scheme,
-            host,
-            port,
-            user,
+        Ok(Proxy {
+            host: host.into(),
+            port: port.into(),
+            user: url.user.map(|(name, pw)| (name, pw.unwrap_or_default())),
+            scheme: url.scheme,
         })
+    }
+
+    /// Whether it speaks SOCKS5. Like Go, any other scheme is taken for an HTTP proxy.
+    fn is_socks(&self) -> bool {
+        matches!(self.scheme.as_str(), "socks5" | "socks5h")
     }
 
     /// The proxy Go would use for a URL: HTTP_PROXY or HTTPS_PROXY by its scheme, never for
@@ -1247,30 +1499,29 @@ impl Proxy {
         if given.is_empty() {
             return Ok(None);
         }
-        let excluded = either("NO_PROXY", "no_proxy");
-        if skips_proxy(&excluded, host, port) {
-            return Ok(None);
-        }
         if scheme == "http" && !env("REQUEST_METHOD").is_empty() {
             return Err("refusing to use HTTP_PROXY value in CGI environment; see golang.org/s/cgihttpproxy".into());
         }
-        Ok(Proxy::parse(&given))
+        if skips_proxy(&either("NO_PROXY", "no_proxy"), host, port) {
+            return Ok(None);
+        }
+        Proxy::parse(&given).map(Some)
     }
 
     fn credentials(&self) -> Option<String> {
-        let user = self.user.as_ref()?;
-        let user = if user.contains(':') {
-            user.clone()
-        } else {
-            format!("{user}:")
-        };
-        Some(format!("Basic {}", BASE64_STANDARD.encode(user)))
+        let (name, password) = self.user.as_ref()?;
+        let login = BASE64_STANDARD.encode(format!("{name}:{password}"));
+        Some(format!("Basic {login}"))
     }
 }
 
 pub fn unescape(s: &str) -> String {
+    String::from_utf8_lossy(&unescaped(s)).into_owned()
+}
+
+fn unescaped(s: &str) -> Vec<u8> {
     let b = s.as_bytes();
-    let (mut out, mut i) = (vec![], 0);
+    let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
     while i < b.len() {
         let code = (b[i] == b'%')
             .then(|| b.get(i + 1..i + 3))
@@ -1280,7 +1531,7 @@ pub fn unescape(s: &str) -> String {
         out.push(code.unwrap_or(b[i]));
         i += if code.is_some() { 3 } else { 1 };
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 /// host, host:port, [v6] or [v6]:port; the host without brackets.
@@ -1300,73 +1551,97 @@ fn split_port(address: &str, default: u16) -> Option<(String, u16)> {
     }
 }
 
-/// Whether a request to host:port goes direct: loopback always does, then NO_PROXY's entries.
+/// Whether a request to host:port goes direct: loopback always does, then NO_PROXY's entries. The
+/// rules are those of golang.org/x/net/http/httpproxy.
 fn skips_proxy(no_proxy: &str, host: &str, port: u16) -> bool {
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    let ip: Option<IpAddr> = host.parse().ok();
-    if host == "localhost" || ip.is_some_and(|ip| ip.to_canonical().is_loopback()) {
+    let ip: Option<IpAddr> = host.split('%').next().and_then(|h| h.parse().ok());
+    let ip = ip.map(|ip| ip.to_canonical());
+    if host == "localhost" || ip.is_some_and(|ip| ip.is_loopback()) {
         return true;
     }
+    let host = punycode(&host.to_lowercase());
+    let port = port.to_string();
     for entry in no_proxy.split(',') {
-        let entry = entry.trim().to_ascii_lowercase();
+        let entry = entry.trim().to_lowercase();
         if entry == "*" {
             return true;
         }
-        if entry.is_empty() {
-            continue;
-        }
         if let Some((net, bits)) = entry.split_once('/')
             && let (Ok(net), Ok(bits)) = (net.parse::<IpAddr>(), bits.parse::<u32>())
+            && bits <= if net.is_ipv4() { 32 } else { 128 }
         {
             if ip.is_some_and(|ip| in_network(ip, net, bits)) {
                 return true;
             }
             continue;
         }
-        let (name, only) = if entry.parse::<IpAddr>().is_ok() {
-            (entry.clone(), 0)
-        } else {
-            split_port(&entry, 0).unwrap_or((entry.clone(), 0))
-        };
-        if name.is_empty() || (only != 0 && only != port) {
-            continue;
-        }
+        let (name, only) = split_entry(&entry).unwrap_or((&entry, ""));
+        let here = only.is_empty() || only == port;
         if let Ok(own) = name.parse::<IpAddr>() {
-            if ip.is_some_and(|ip| ip.to_canonical() == own.to_canonical()) {
+            if here && ip == Some(own.to_canonical()) {
                 return true;
             }
+            continue;
+        }
+        if name.is_empty() || !here || ip.is_some() {
             continue;
         }
         let name = name
             .strip_prefix('*')
             .filter(|n| n.starts_with('.'))
-            .unwrap_or(&name);
-        let below = if name.starts_with('.') {
+            .unwrap_or(name);
+        let below = punycode(&if name.starts_with('.') {
             name.to_string()
         } else {
             format!(".{name}")
-        };
-        if host.ends_with(&below) || host == name {
+        });
+        if host.ends_with(&below) || (!name.starts_with('.') && host == below[1..]) {
             return true;
         }
     }
     false
 }
 
+/// Host and port of an entry such as name:80 or [::1]:80; None when it has no port.
+fn split_entry(entry: &str) -> Option<(&str, &str)> {
+    let (host, port) = entry.rsplit_once(':')?;
+    let bare = match host.strip_prefix('[') {
+        Some(h) => h.strip_suffix(']')?,
+        None => host,
+    };
+    let brackets = ['[', ']'];
+    let plain = host.starts_with('[') || !host.contains(':');
+    (plain && !bare.contains(brackets) && !port.contains(brackets)).then_some((bare, port))
+}
+
+fn punycode(name: &str) -> String {
+    if name.is_ascii() {
+        return name.into();
+    }
+    let deny = AsciiDenyList::STD3;
+    match Uts46::new().to_ascii(name.as_bytes(), deny, Hyphens::Check, DnsLength::Ignore) {
+        Ok(name) => name.into_owned(),
+        Err(_) => name.into(),
+    }
+}
+
+/// `ip` is canonical. As in Go, an IPv4 address is only in an IPv6 network that keeps the prefix of
+/// the mapped addresses, ::ffff:0:0/96.
 fn in_network(ip: IpAddr, net: IpAddr, bits: u32) -> bool {
-    let shifted = |v: u128, width: u32| v.checked_shr(width - bits.min(width)).unwrap_or(0);
-    match (ip.to_canonical(), net) {
-        (IpAddr::V4(a), IpAddr::V4(b)) if bits <= 32 => {
+    let shifted = |v: u128, width: u32| v.checked_shr(width - bits).unwrap_or(0);
+    match (ip, net) {
+        (IpAddr::V4(a), IpAddr::V4(b)) => {
             shifted(u32::from(a).into(), 32) == shifted(u32::from(b).into(), 32)
         }
-        (IpAddr::V6(a), IpAddr::V6(b)) if bits <= 128 => {
-            shifted(a.into(), 128) == shifted(b.into(), 128)
+        (IpAddr::V4(a), IpAddr::V6(b)) if bits >= 96 && b.to_ipv4_mapped().is_some() => {
+            shifted(a.to_ipv6_mapped().into(), 128) == shifted(b.into(), 128)
         }
+        (IpAddr::V6(a), IpAddr::V6(b)) => shifted(a.into(), 128) == shifted(b.into(), 128),
         _ => false,
     }
 }
 
-fn host_port(host: &str, port: u16) -> String {
+fn host_port(host: &str, port: impl fmt::Display) -> String {
     if host.contains(':') {
         format!("[{host}]:{port}")
     } else {
@@ -1391,6 +1666,8 @@ fn dial_tcp(host: &str, port: u16, limit: Duration) -> std::result::Result<TcpSt
         transient: true,
     };
     let addrs: Vec<SocketAddr> = match host.parse::<IpAddr>() {
+        // Go dials this machine then, and names no address in its errors.
+        Err(_) if host.is_empty() => vec![SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port)],
         Ok(ip) => vec![SocketAddr::new(ip, port)],
         Err(_) => {
             let name = host.to_string();
@@ -1407,6 +1684,13 @@ fn dial_tcp(host: &str, port: u16, limit: Duration) -> std::result::Result<TcpSt
             timeout: false,
             transient: false,
         });
+    };
+    let shown = |a: &SocketAddr| {
+        if host.is_empty() {
+            format!(":{port}")
+        } else {
+            a.to_string()
+        }
     };
     let (main, other): (Vec<_>, Vec<_>) = addrs
         .into_iter()
@@ -1466,7 +1750,8 @@ fn dial_tcp(host: &str, port: u16, limit: Duration) -> std::result::Result<TcpSt
     let stream = result.map_err(|failed| match failed {
         Some((a, e)) if e.kind() != ErrorKind::TimedOut => DialError {
             msg: format!(
-                "dial tcp {a}: {}: {}",
+                "dial tcp {}: {}: {}",
+                shown(&a),
                 if cfg!(windows) {
                     "connectex"
                 } else {
@@ -1477,8 +1762,8 @@ fn dial_tcp(host: &str, port: u16, limit: Duration) -> std::result::Result<TcpSt
             timeout: false,
             transient: true,
         },
-        Some((a, _)) => late(&a.to_string()),
-        None => late(&first.to_string()),
+        Some((a, _)) => late(&shown(&a)),
+        None => late(&shown(&first)),
     })?;
     let _ = stream.set_nodelay(true);
     Ok(stream)
@@ -1526,12 +1811,21 @@ impl Connector<()> for Dial {
             let stream = open(&host, port).map_err(DialError::into_ureq)?;
             return Ok(Some(Box::new(Tcp::new(stream, details.config))));
         };
-        let socks = proxy.scheme.starts_with("socks");
-        let stream = open(&proxy.host, proxy.port).map_err(|e| {
+        let socks = proxy.is_socks();
+        let link = match proxy.port.parse() {
+            Ok(port) => open(&proxy.host, port),
+            Err(_) if proxy.port.is_empty() => open(&proxy.host, 0),
+            Err(_) => Err(DialError {
+                msg: format!("dial tcp: address {}: invalid port", proxy.port),
+                timeout: false,
+                transient: true,
+            }),
+        };
+        let stream = link.map_err(|e| {
             let msg = if socks {
                 format!(
                     "socks connect tcp {}->{}: {}",
-                    host_port(&proxy.host, proxy.port),
+                    host_port(&proxy.host, &proxy.port),
                     host_port(&host, port),
                     e.msg
                 )
@@ -1540,7 +1834,7 @@ impl Connector<()> for Dial {
             };
             DialError {
                 msg,
-                transient: !e.timeout,
+                transient: e.transient && !e.timeout,
                 ..e
             }
             .into_ureq()
@@ -1549,7 +1843,7 @@ impl Connector<()> for Dial {
             let stream = socks_connect(stream, &proxy, &host, port, limit).map_err(|e| {
                 DialError::fixed(format!(
                     "socks connect tcp {}->{}: {e}",
-                    host_port(&proxy.host, proxy.port),
+                    host_port(&proxy.host, &proxy.port),
                     host_port(&host, port)
                 ))
             })?;
@@ -1557,7 +1851,7 @@ impl Connector<()> for Dial {
         }
         let mut link: Box<dyn Transport> = Box::new(Tcp::new(stream, details.config));
         if proxy.scheme == "https" {
-            let uri: http::Uri = format!("https://{}/", host_port(&proxy.host, proxy.port))
+            let uri: http::Uri = format!("https://{}/", host_port(&proxy.host, &proxy.port))
                 .parse()
                 .map_err(|_| DialError::fixed("invalid proxy address"))?;
             let to_proxy = ConnectionDetails {
@@ -1587,9 +1881,9 @@ impl Connector<()> for Dial {
 
 /// TLS with the system's trusted certificates.
 ///
-/// Go accepts a server certificate that is a CA itself when the system trusts that very
-/// certificate, which is common on self-hosted servers. rustls's checks refuse any CA used that way,
-/// so where ytrack uses them the connection is made again with OwnCertificate.
+/// Go accepts a server certificate that is a CA itself when the system trusts it or its issuer, which
+/// is common on self-hosted servers. rustls's checks refuse any CA used that way, so where ytrack
+/// uses them the connection is made again with OwnCertificate.
 #[derive(Debug, Default)]
 struct Tls(RustlsConnector);
 
@@ -1613,12 +1907,41 @@ impl Connector<Box<dyn Transport>> for Tls {
     }
 }
 
-/// Accepts only a certificate that is itself in the system's trust store, is valid now and for the
-/// server's name, and may identify a server.
+/// Accepts a certificate that is a CA itself, which rustls's own checks never do for a server: one
+/// that is in the system's trust store, or that a CA in the store signed directly. It must be valid
+/// now and for the server's name, and be allowed to identify a server.
 #[derive(Debug)]
 struct OwnCertificate {
     trusted: Vec<CertificateDer<'static>>,
     provider: Arc<CryptoProvider>,
+}
+
+impl OwnCertificate {
+    /// Whether `by`, a trusted certificate, is a CA that signed `own`. A CA with name constraints is
+    /// refused, because they are not checked here.
+    fn signed(&self, by: &CertificateDer, own: &Certificate, now: UnixTime) -> bool {
+        let Some(ca) = read_certificate(by).filter(|ca| ca.subject == own.issuer) else {
+            return false;
+        };
+        ca.is_ca
+            && ca.may_sign
+            && ca.for_servers
+            && !ca.constrained
+            && ca.from <= now
+            && now <= ca.to
+            // Refuses critical extensions that nothing here knows.
+            && ParsedCertificate::try_from(by).is_ok()
+            && self
+                .provider
+                .signature_verification_algorithms
+                .all
+                .iter()
+                .any(|a| {
+                    a.signature_alg_id().as_ref() == own.algorithm
+                        && a.public_key_alg_id().as_ref() == ca.key_algorithm
+                        && a.verify_signature(ca.key, own.signed, own.signature).is_ok()
+                })
+    }
 }
 
 impl ServerCertVerifier for OwnCertificate {
@@ -1630,28 +1953,30 @@ impl ServerCertVerifier for OwnCertificate {
         _: &[u8],
         now: UnixTime,
     ) -> std::result::Result<ServerCertVerified, rustls::Error> {
-        if !self.trusted.iter().any(|t| t == own) {
-            return Err(CertificateError::UnknownIssuer.into());
-        }
-        let (from, to, for_servers) = certificate_use(own).ok_or(CertificateError::BadEncoding)?;
-        if now < from {
+        let parsed = ParsedCertificate::try_from(own)?;
+        let read = read_certificate(own).ok_or(CertificateError::BadEncoding)?;
+        if now < read.from {
             return Err(CertificateError::NotValidYetContext {
                 time: now,
-                not_before: from,
+                not_before: read.from,
             }
             .into());
         }
-        if now > to {
+        if now > read.to {
             return Err(CertificateError::ExpiredContext {
                 time: now,
-                not_after: to,
+                not_after: read.to,
             }
             .into());
         }
-        if !for_servers {
+        verify_server_name(&parsed, name)?;
+        let known = |t: &CertificateDer| t == own || self.signed(t, &read, now);
+        if !self.trusted.iter().any(known) {
+            return Err(CertificateError::UnknownIssuer.into());
+        }
+        if !read.for_servers {
             return Err(CertificateError::InvalidPurpose.into());
         }
-        verify_server_name(&ParsedCertificate::try_from(own)?, name)?;
         Ok(ServerCertVerified::assertion())
     }
 
@@ -1699,19 +2024,53 @@ fn der(b: &[u8]) -> Option<(u8, &[u8], &[u8])> {
     Some((tag, b.get(start..end)?, &b[end..]))
 }
 
-/// A certificate's first and last valid time, and whether its extended key usage, if it has one,
-/// includes TLS servers.
-fn certificate_use(cert: &[u8]) -> Option<(UnixTime, UnixTime, bool)> {
+/// What OwnCertificate needs of a certificate, as slices of its DER.
+struct Certificate<'a> {
+    /// The part that is signed.
+    signed: &'a [u8],
+    algorithm: &'a [u8],
+    signature: &'a [u8],
+    issuer: &'a [u8],
+    subject: &'a [u8],
+    key_algorithm: &'a [u8],
+    key: &'a [u8],
+    from: UnixTime,
+    to: UnixTime,
+    is_ca: bool,
+    /// Its key usage, if it has one, includes signing certificates.
+    may_sign: bool,
+    /// Its extended key usage, if it has one, includes TLS servers.
+    for_servers: bool,
+    /// It limits the names below it.
+    constrained: bool,
+}
+
+fn read_certificate(cert: &[u8]) -> Option<Certificate<'_>> {
+    let bits = |b| match der(b)? {
+        // A bit string starts with how many bits of its last byte are unused.
+        (0x03, [0, bits @ ..], after) => Some((bits, after)),
+        _ => None,
+    };
     let (_, whole, _) = der(cert)?;
-    let (_, mut rest, _) = der(whole)?;
-    // An optional version; then the serial number, the algorithm and the issuer.
+    let (_, mut rest, after) = der(whole)?;
+    let signed = &whole[..whole.len() - after.len()];
+    let (_, algorithm, after) = der(after)?;
+    let (signature, _) = bits(after)?;
+    // An optional version, then the serial number.
     if rest.first() == Some(&0xA0) {
         rest = der(rest)?.2;
     }
-    for _ in 0..3 {
-        rest = der(rest)?.2;
+    rest = der(rest)?.2;
+    let (_, same, rest) = der(rest)?;
+    let (_, issuer, rest) = der(rest)?;
+    let (_, validity, rest) = der(rest)?;
+    let (_, subject, rest) = der(rest)?;
+    let (_, public_key, mut rest) = der(rest)?;
+    let (_, key_algorithm, after) = der(public_key)?;
+    let (key, _) = bits(after)?;
+    if same != algorithm {
+        return None;
     }
-    let (_, validity, mut rest) = der(rest)?;
     let time = |b: &[u8]| -> Option<UnixTime> {
         let (tag, text, _) = der(b)?;
         let text = std::str::from_utf8(text).ok()?.strip_suffix('Z')?;
@@ -1727,46 +2086,74 @@ fn certificate_use(cert: &[u8]) -> Option<(UnixTime, UnixTime, bool)> {
         let secs = u64::try_from(secs).unwrap_or(0);
         Some(UnixTime::since_unix_epoch(Duration::from_secs(secs)))
     };
-    let (from, to) = (time(validity)?, time(der(validity)?.2)?);
-    let mut for_servers = true;
-    while let Some((tag, content, next)) = der(rest) {
+    let mut out = Certificate {
+        signed,
+        algorithm,
+        signature,
+        issuer,
+        subject,
+        key_algorithm,
+        key,
+        from: time(validity)?,
+        to: time(der(validity)?.2)?,
+        is_ca: false,
+        may_sign: true,
+        for_servers: true,
+        constrained: false,
+    };
+    while !rest.is_empty() {
+        let (tag, content, next) = der(rest)?;
         rest = next;
         if tag != 0xA3 {
             continue;
         }
         let mut extensions = der(content)?.1;
-        while let Some((_, extension, next)) = der(extensions) {
+        while !extensions.is_empty() {
+            let (_, extension, next) = der(extensions)?;
             extensions = next;
             let (_, id, value) = der(extension)?;
-            if id != [0x55, 0x1D, 0x25] {
-                continue;
-            }
-            // Past the optional "critical", an octet string that holds a list of purposes.
+            // Past the optional "critical", an octet string.
             let (tag, mut value, after) = der(value)?;
             if tag == 0x01 {
                 value = der(after)?.1;
             }
-            let mut purposes = der(value)?.1;
-            for_servers = false;
-            while let Some((_, purpose, next)) = der(purposes) {
-                purposes = next;
-                let server = [0x2B, 6, 1, 5, 5, 7, 3, 1];
-                for_servers |= purpose == server || purpose == [0x55, 0x1D, 0x25, 0];
+            match id {
+                // Basic constraints: { ca BOOLEAN, ... }
+                [0x55, 0x1D, 0x13] => {
+                    out.is_ca = matches!(der(value)?.1, [0x01, 0x01, 0xFF, ..]);
+                }
+                // Key usage: a bit string whose sixth bit is for signing certificates.
+                [0x55, 0x1D, 0x0F] => {
+                    out.may_sign = der(value)?.1.get(1).is_some_and(|b| b & 0x04 != 0);
+                }
+                // Extended key usage: a list of purposes.
+                [0x55, 0x1D, 0x25] => {
+                    let mut purposes = der(value)?.1;
+                    out.for_servers = false;
+                    while !purposes.is_empty() {
+                        let (_, purpose, next) = der(purposes)?;
+                        purposes = next;
+                        let server = [0x2B, 6, 1, 5, 5, 7, 3, 1];
+                        out.for_servers |= purpose == server || purpose == [0x55, 0x1D, 0x25, 0];
+                    }
+                }
+                // Name constraints.
+                [0x55, 0x1D, 0x1E] => out.constrained = true,
+                _ => {}
             }
         }
     }
-    Some((from, to, for_servers))
+    Some(out)
 }
 
 /// Whether certificates are read from files: everywhere but on Windows and Apple's systems, and
 /// there when $SSL_CERT_FILE or $SSL_CERT_DIR is set, which then replace the system's.
 fn roots_in_files() -> bool {
-    !cfg!(any(windows, target_vendor = "apple"))
-        || !env("SSL_CERT_FILE").is_empty()
-        || !env("SSL_CERT_DIR").is_empty()
+    !cfg!(any(windows, target_vendor = "apple")) || roots_named()
 }
 
-/// The certificates trusted from files, in the places Go looks in.
+/// The certificates trusted from files, in the places Go looks in. As there, $SSL_CERT_FILE replaces
+/// only the system's file, and $SSL_CERT_DIR only its directories.
 fn trusted_certificates() -> Vec<CertificateDer<'static>> {
     let (files, dirs): (&[&str], &[&str]) = if cfg!(any(windows, target_vendor = "apple")) {
         (&[], &[])
@@ -1783,13 +2170,25 @@ fn trusted_certificates() -> Vec<CertificateDer<'static>> {
             &["/etc/ssl/certs", "/etc/pki/tls/certs"],
         )
     };
-    let file = match env("SSL_CERT_FILE") {
-        own if own.is_empty() => files.iter().map(PathBuf::from).find(|f| f.exists()),
-        own => Some(own.into()),
+    certificates_in(&env("SSL_CERT_FILE"), &env("SSL_CERT_DIR"), files, dirs)
+}
+
+/// The certificates of the first of `files` and all `dirs`, or of those named instead.
+fn certificates_in(
+    file: &str,
+    dir: &str,
+    files: &[&str],
+    dirs: &[&str],
+) -> Vec<CertificateDer<'static>> {
+    let file = if file.is_empty() {
+        files.iter().map(PathBuf::from).find(|f| f.exists())
+    } else {
+        Some(file.into())
     };
-    let dirs: Vec<PathBuf> = match env("SSL_CERT_DIR") {
-        own if own.is_empty() => dirs.iter().map(PathBuf::from).collect(),
-        own => std::env::split_paths(&own).collect(),
+    let dirs: Vec<PathBuf> = if dir.is_empty() {
+        dirs.iter().map(PathBuf::from).collect()
+    } else {
+        std::env::split_paths(dir).collect()
     };
     let in_dirs = dirs
         .iter()
@@ -1804,10 +2203,15 @@ fn trusted_certificates() -> Vec<CertificateDer<'static>> {
         .collect()
 }
 
-/// What decides whether a server is trusted: the system, unless certificates are named by hand on
-/// a system that does not read files.
+/// Whether the user names certificates by hand.
+fn roots_named() -> bool {
+    !env("SSL_CERT_FILE").is_empty() || !env("SSL_CERT_DIR").is_empty()
+}
+
+/// What decides whether a server is trusted: the system, unless certificates are named by hand.
+/// The platform verifier is not used for those, because it would read only the named place.
 fn root_certs() -> RootCerts {
-    if !cfg!(any(windows, target_vendor = "apple")) || !roots_in_files() {
+    if !roots_named() {
         return RootCerts::PlatformVerifier;
     }
     let trusted = trusted_certificates();
@@ -1952,7 +2356,7 @@ fn socks_connect(
     match (head[1], &proxy.user) {
         (0, _) => {}
         (2, Some(user)) => {
-            let (name, password) = user.split_once(':').unwrap_or((user, ""));
+            let (name, password) = user;
             let (Ok(n), Ok(p)) = (u8::try_from(name.len()), u8::try_from(password.len())) else {
                 return fail("invalid username/password");
             };
@@ -2150,7 +2554,7 @@ impl<In: Transport> Connector<In> for Tap {
             let authority = details.uri.authority().map_or("", |a| a.as_str());
             via = split_port(authority, 80)
                 .and_then(|(host, port)| Proxy::for_url("http", &host, port).ok().flatten())
-                .filter(|p| p.scheme.starts_with("http"));
+                .filter(|p| !p.is_socks());
         }
         Ok(chained.map(|inner| Tapped {
             inner: Box::new(inner),
@@ -2229,6 +2633,10 @@ impl Transport for Tapped {
     }
 
     fn await_input(&mut self, t: NextTimeout) -> std::result::Result<bool, ureq::Error> {
+        if self.inner.buffers().input_append_buf().is_empty() {
+            // The head of the response is larger than the buffer; this makes it grow.
+            self.inner.buffers().tmp_and_output();
+        }
         let more = match (self.inner.await_input(t), self.unsent.take()) {
             (Ok(true), unsent) => {
                 self.unsent = unsent;
@@ -2237,17 +2645,24 @@ impl Transport for Tapped {
             (_, Some(e)) if self.fresh => return Err(e.into()),
             (done, _) => done?,
         };
-        if self.fresh {
-            let input = self.inner.buffers().input();
-            if let Some(end) = input.windows(2).position(|w| w == b"\r\n") {
-                let line = String::from_utf8_lossy(&input[..end]).into_owned();
-                // An interim response, such as 100 Continue, comes before the real one.
-                if line.split(' ').nth(1).is_none_or(|c| !c.starts_with('1')) {
-                    self.fresh = false;
-                    let mut wire = self.wire.lock().unwrap_or_else(PoisonError::into_inner);
-                    wire.status_line = line;
-                }
+        let mut input = self.inner.buffers().input();
+        let find = |b: &[u8], what: &[u8]| b.windows(what.len()).position(|w| w == what);
+        while self.fresh
+            && let Some(end) = find(input, b"\r\n")
+        {
+            let line = String::from_utf8_lossy(&input[..end]).into_owned();
+            // An interim response, such as 100 Continue, comes before the real one.
+            let code = line.split(' ').nth(1).unwrap_or_default();
+            if code.starts_with('1') && code != "101" {
+                let Some(end) = find(input, b"\r\n\r\n") else {
+                    break;
+                };
+                input = &input[end + 4..];
+                continue;
             }
+            self.fresh = false;
+            let mut wire = self.wire.lock().unwrap_or_else(PoisonError::into_inner);
+            wire.status_line = line;
         }
         Ok(more)
     }
@@ -2413,5 +2828,218 @@ mod tests {
         assert_eq!(at("?z"), Ok("http://h/a/b?z".into()));
         assert_eq!(at("//g/x"), Ok("http://g/x".into()));
         assert_eq!(at("https://g"), Ok("https://g".into()));
+    }
+
+    #[test]
+    fn given_dot_segments_it_resolves_them_in_every_kind_of_location() {
+        let at = |l: &str| {
+            Url::parse("http://h/yt/api/x")
+                .and_then(|u| u.join(l))
+                .map(|u| u.to_string())
+        };
+        for l in [
+            "http://h/yt/../s",
+            "//h/yt/../s",
+            "/yt/../s",
+            "../../s",
+            "/a/../../s",
+        ] {
+            assert_eq!(at(l), Ok("http://h/s".into()), "{l}");
+        }
+        assert_eq!(at("http://g/a/./b/.."), Ok("http://g/a/".into()));
+        assert_eq!(at("http:x"), Ok("http:x".into()));
+        assert_eq!(at("#f"), Ok("http://h/yt/api/x#f".into()));
+        let why = |l: &str| at(l).expect_err("not a URL");
+        assert_eq!(
+            why("http://[::1"),
+            r#"parse "http://[::1": missing ']' in host"#
+        );
+        assert!(why("http://h:1x/").ends_with(r#"invalid port ":1x" after host"#));
+        assert!(why("http://a\\@h/").ends_with("net/url: invalid userinfo"));
+    }
+
+    #[test]
+    fn given_a_service_path_the_token_stays_below_it() {
+        let scoped = |base: &str, url: &str| {
+            let timeout = Duration::from_secs(1);
+            let client = Client::new(base, "t".into(), "", timeout, false, String::new());
+            Url::parse(url).is_ok_and(|u| client.in_scope(&u))
+        };
+        let yt = "https://h/yt";
+        for good in [
+            "https://h/yt",
+            "https://H/yt/x",
+            "https://h/%79t/a..b/...",
+            "https://h/yt/x?a=../..",
+        ] {
+            assert!(scoped(yt, good), "{good}");
+        }
+        for bad in [
+            "http://h/yt/x",
+            "https://g/yt/x",
+            "https://h:444/yt/x",
+            "https://h/ytx",
+            "https://h/",
+            "https://h/yt/../x",
+            "https://h/yt/%2e%2E/x",
+            "https://h/yt/.%2e",
+            "https://h/yt/a%2f..%2f..%2fx",
+            "https://h/yt/a\\..\\..\\x",
+            "https://h/yt/..;a=b/x",
+            "https://h/yt/./x",
+        ] {
+            assert!(!scoped(yt, bad), "{bad}");
+        }
+        // Nothing of the host is outside then.
+        assert!(scoped("https://h", "https://h/a/../b"));
+    }
+
+    #[test]
+    fn given_no_proxy_edge_cases_it_follows_httpproxy() {
+        let direct = |list: &str, host: &str| skips_proxy(list, host, 443);
+        assert!(direct(".", "acme.com.") && !direct(".", "acme.com"));
+        assert!(!direct("acme.com", "acme.com.") && direct("acme.com.", "acme.com."));
+        assert!(!direct("", "localhost.") && direct("", "::ffff:127.0.0.1"));
+        assert!(direct("bücher.de", "xn--bcher-kva.de") && direct("BÜCHER.de", "a.bücher.de"));
+        assert!(direct("::ffff:10.0.0.0/104", "10.1.2.3") && !direct("::/0", "10.1.2.3"));
+        assert!(direct("[fd00::1]:443", "fd00::1") && !direct("[fd00::1]", "fd00::1"));
+        assert!(!direct("acme.com:0", "acme.com") && !direct("3", "10.1.2.3"));
+        assert!(!direct("10.0.0.0/33", "10.0.0.0"));
+    }
+
+    #[test]
+    fn given_a_proxy_value_it_reads_it_as_go() {
+        let read = |s: &str| {
+            Proxy::parse(s).map(|p| (p.scheme.clone(), format!("{}:{}", p.host, p.port), p.user))
+        };
+        let plain = |scheme: &str, at: &str| Ok((scheme.to_string(), at.to_string(), None));
+        assert_eq!(read("proxy:3128"), plain("http", "proxy:3128"));
+        assert_eq!(read("https://proxy"), plain("https", "proxy:443"));
+        assert_eq!(read("socks4://proxy:9"), plain("socks4", "proxy:9"));
+        assert_eq!(read("socks5h://[::1]"), plain("socks5h", "::1:1080"));
+        let login = Some(("u:".to_string(), "p@".to_string()));
+        assert_eq!(
+            read("u%3A:p%40@h"),
+            Ok(("http".into(), "h:80".into(), login))
+        );
+        assert_eq!(
+            read("http://u:s3cret%@h"),
+            Err("invalid proxy address: invalid URL escape \"%\"".into())
+        );
+    }
+
+    #[test]
+    fn given_only_one_ssl_variable_the_system_keeps_the_other_place() {
+        const PEM: &str = "-----BEGIN CERTIFICATE-----\nMA==\n-----END CERTIFICATE-----\n";
+        let root = std::env::temp_dir().join(format!("ytrack-roots-{}", std::process::id()));
+        let (own, system) = (root.join("own"), root.join("system"));
+        for (dir, text) in [(&own, "MQ=="), (&system, "MA==")] {
+            std::fs::create_dir_all(dir.join("d")).expect("a folder");
+            for name in ["f.pem", "d/x.pem"] {
+                let text = PEM.replace("MA==", text);
+                std::fs::write(dir.join(name), text).expect("a file");
+            }
+        }
+        let at = |dir: &std::path::Path, name: &str| dir.join(name).display().to_string();
+        let (file, dir) = (at(&system, "f.pem"), at(&system, "d"));
+        let read = |own_file: &str, own_dir: &str| -> Vec<u8> {
+            let found = certificates_in(own_file, own_dir, &["/nowhere", &file], &[&dir]);
+            found.iter().map(|c| c[0]).collect()
+        };
+        assert_eq!(read("", ""), b"00");
+        assert_eq!(read(&at(&own, "f.pem"), ""), b"10");
+        assert_eq!(read("", &at(&own, "d")), b"01");
+        assert_eq!(read(&at(&own, "f.pem"), &at(&own, "d")), b"11");
+        std::fs::remove_dir_all(root).expect("removed");
+    }
+
+    #[test]
+    fn given_dates_out_of_range_a_retry_after_is_ignored() {
+        for h in [
+            "Fri, 01 Jan 99999999999999999 00:00:00 GMT",
+            "Fri, 99999999999999999 Jan 2030 00:00:00 GMT",
+            "Fri, 01 Jan 2030 99999999999999999:00:00 GMT",
+        ] {
+            assert_eq!(retry_after(h), None, "{h}");
+        }
+        let far = Duration::from_secs(86_400 * 365);
+        assert!(retry_after("Friday, 01-Jan-60 00:00:00 GMT").is_some_and(|d| d > far));
+        assert!(retry_after("Fri Jan  1 00:00:00 2100").is_some_and(|d| d > far));
+    }
+
+    /// Certificates valid from 2020 to 2100, all with the first one's key as signer: the CA "root",
+    /// a CA of another name, a "root" that is not a CA, and the server h.example, a CA too.
+    const CERTIFICATES: &str = "\
+-----BEGIN CERTIFICATE-----
+MIIBUDCB96ADAgECAgEBMAoGCCqGSM49BAMCMA8xDTALBgNVBAMTBHJvb3QwIBcN
+MjAwMTAxMDAwMDAwWhgPMjEwMDAxMDEwMDAwMDBaMA8xDTALBgNVBAMTBHJvb3Qw
+WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASn0CTqFY7wDvPzTMhAyCVwTZSS+w8t
+E7UHY8zQnohhYZgqGEKfmTxUvQOqQEBJ76TV6wwbPiMnxkmJKGtM+8aZo0IwQDAO
+BgNVHQ8BAf8EBAMCAgQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUAIUdUgJI
+XiascPhmtv+rfHba2TYwCgYIKoZIzj0EAwIDSAAwRQIhAJ79M3tmHPeAp8ORlEAH
+AwrjYevKkC94C5JeXJSS5eKNAiBOWOpTOfkErBAFWXAf3ByY200MEjA4+6KwZrJo
+JvXv/w==
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIBUDCB+KADAgECAgECMAoGCCqGSM49BAMCMA8xDTALBgNVBAMTBHJvb3QwIBcN
+MjAwMTAxMDAwMDAwWhgPMjEwMDAxMDEwMDAwMDBaMBAxDjAMBgNVBAMTBW90aGVy
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEp9Ak6hWO8A7z80zIQMglcE2UkvsP
+LRO1B2PM0J6IYWGYKhhCn5k8VL0DqkBASe+k1esMGz4jJ8ZJiShrTPvGmaNCMEAw
+DgYDVR0PAQH/BAQDAgIEMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFACFHVIC
+SF4mrHD4Zrb/q3x22tk2MAoGCCqGSM49BAMCA0cAMEQCIEhfoQqqtkJIp+o9o2bK
+KJ+OgATy6UA5mE/EMDqeQw9mAiAOMV9Ak6r/YoMI0M3mOGwq00NSvAJTWUmxqras
+0c6voA==
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIBLjCB1aADAgECAgEDMAoGCCqGSM49BAMCMA8xDTALBgNVBAMTBHJvb3QwIBcN
+MjAwMTAxMDAwMDAwWhgPMjEwMDAxMDEwMDAwMDBaMA8xDTALBgNVBAMTBHJvb3Qw
+WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASn0CTqFY7wDvPzTMhAyCVwTZSS+w8t
+E7UHY8zQnohhYZgqGEKfmTxUvQOqQEBJ76TV6wwbPiMnxkmJKGtM+8aZoyAwHjAO
+BgNVHQ8BAf8EBAMCAgQwDAYDVR0TAQH/BAIwADAKBggqhkjOPQQDAgNIADBFAiBT
+oW3AoZX/Za1Ug9qXIbRm1mGfSBV9RRxhtBphPB3UjgIhAPc76pJkmI+nDgR2RyDi
+htYY/RqjULBiWwgmIggnkrY7
+-----END CERTIFICATE-----
+-----BEGIN CERTIFICATE-----
+MIIBaTCCAQ+gAwIBAgIBBDAKBggqhkjOPQQDAjAPMQ0wCwYDVQQDEwRyb290MCAX
+DTIwMDEwMTAwMDAwMFoYDzIxMDAwMTAxMDAwMDAwWjARMQ8wDQYDVQQDEwZzZXJ2
+ZXIwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARjlEwudtUoHurVwV1iHn7IjTas
+R9OykEXPFaVvmDoA3nZY6ONunRANm9g1I1l+nm0fEdkBpR0t+CK5FpGPFwQio1gw
+VjAOBgNVHQ8BAf8EBAMCAgQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQULg5B
+hzWWDHzHwn1Km/eeWhx6xDEwFAYDVR0RBA0wC4IJaC5leGFtcGxlMAoGCCqGSM49
+BAMCA0gAMEUCIQCKYNf/MgQVByebjLG1btc19xvbBjyU4vN5vNJU2r0K5QIgSPNn
+Fn31bf+BH8aOPbvSLBZtQ291eWgPadw4fMs0t2Q=
+-----END CERTIFICATE-----
+";
+
+    #[test]
+    fn given_a_ca_as_server_certificate_it_checks_dates_name_and_issuer() {
+        let all: Vec<CertificateDer> = CertificateDer::pem_slice_iter(CERTIFICATES.as_bytes())
+            .map(|c| c.expect("a certificate"))
+            .collect();
+        let [root, other, not_a_ca, server] = &all[..] else {
+            panic!("four certificates");
+        };
+        let check = |trusted: &CertificateDer<'static>, name: &str, year: u64| {
+            let verifier = OwnCertificate {
+                trusted: vec![trusted.clone()],
+                provider: tls_provider(),
+            };
+            let now = Duration::from_secs((year - 1970) * 31_556_952 + 86_400);
+            let now = UnixTime::since_unix_epoch(now);
+            let name = ServerName::try_from(name).expect("a name");
+            let done = verifier.verify_server_cert(server, &[], &name, &[], now);
+            done.map(|_| ()).map_err(|e| tls_message(&e))
+        };
+        for trusted in [root, server] {
+            assert_eq!(check(trusted, "h.example", 2026), Ok(()));
+            let why = |name: &str, year: u64| check(trusted, name, year).expect_err("refused");
+            assert!(why("h.example", 2019).contains("is before 2020-01-01T00:00:00Z"));
+            assert!(why("h.example", 2101).contains("is after 2100-01-01T00:00:00Z"));
+            assert!(why("g.example", 2026).ends_with("not g.example"));
+        }
+        for trusted in [other, not_a_ca] {
+            let why = check(trusted, "h.example", 2026).expect_err("refused");
+            assert!(why.ends_with("signed by unknown authority"), "{why}");
+        }
     }
 }

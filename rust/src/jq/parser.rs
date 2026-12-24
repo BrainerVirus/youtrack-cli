@@ -400,6 +400,12 @@ pub enum Suffix {
     Optional,
 }
 
+impl Suffix {
+    pub fn is_optional(&self) -> bool {
+        matches!(self, Suffix::Optional)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Key {
     Name(String),

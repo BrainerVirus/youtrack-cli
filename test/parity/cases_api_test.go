@@ -144,6 +144,8 @@ type invocation struct {
 	args       []string
 }
 
+var lookup = regexp.MustCompile(`(lookup \S+) on \S+:53:`)
+
 const fakeToken = "perm-s3cr3t"
 
 // runAt runs one binary against a loopback server and hides the server's port.
@@ -171,7 +173,9 @@ func runAt(t *testing.T, bin string, in invocation) outcome {
 	clean := strings.NewReplacer(in.url, "http://fake",
 		"net/http: request canceled"+reading, "context deadline exceeded",
 		"context deadline exceeded"+reading, "context deadline exceeded").Replace
-	return outcome{stdout: clean(stdout.String()), stderr: clean(stderr.String()), code: cmd.ProcessState.ExitCode()}
+	// Go also names the DNS server it asked.
+	errors := lookup.ReplaceAllString(clean(stderr.String()), "$1:")
+	return outcome{stdout: clean(stdout.String()), stderr: errors, code: cmd.ProcessState.ExitCode()}
 }
 
 // same runs both builds on every line of a list at once and compares them.
@@ -851,6 +855,26 @@ func TestParityMath(t *testing.T) {
 
 // templates are Go templates run on document.
 const templates = `
+{{html .nope}}
+{{js .nope}}
+{{urlquery .nope}}
+{{html .nope "a" 1 2}}
+{{print .nope}}
+{{range 3}}{{.}}{{else}}none{{end}}
+{{range 0}}{{.}}{{else}}none{{end}}
+{{range -5}}{{.}}{{else}}none{{end}}
+{{range index "abc" 0}}{{break}}{{end}}
+{{printf "%5v|%-5v|%05d|%+d|% d|%x|%#x|%#o|%O|%b|%c|%q|%U|%#U" .a .a 7 7 7 255 255 8 8 5 65 65 65 65}}
+{{printf "%.3d|%8.3d|%08.3d|%.0d|%+.2d" 7 7 7 0 7}}
+{{printf "%6.2f|%-8.1f|%08.2f|%+.1e|%g|%.3g|%#g|%G|%x|%b" 2.5 2.5 -2.5 2.5 1e21 1234.5 1.5 1e-7 2.5 2.5}}
+{{printf "%s|%10s|%-10s|%.2s|%q|%#q|%+q|%x|% x|%# X" .s "é" "é" "éàü" "a\"b" "ab" "é" "hé" "hé" "hé"}}
+{{printf "%v|%#v|%T|%d|%s|%t" .o .o .o .o .a .a}}
+{{printf "%[2]d %[1]d|%[3]d|%[x]d|%*d|%-*d|%.*f|%*d" 1 2}}
+{{printf "%*d|%.*f|%*d|%!|%z|%" 5 1 2 3.14159 -4 7 9 9}}
+{{printf "%999999999d" 1}}
+{{printf "%.999999999f|" 1.5}}
+{{printf "%d %d" 1}}{{printf "%d" 1 "x" nil}}
+{{tablerow .ctl "x"}}{{tablerow "ab" "y"}}
 {{.}}
 {{.n}} {{.f}} {{.big}} {{.small}} {{.stamp}} {{.neg}}
 {{.s}} {{.nul}} {{.t}} {{.nope}} {{.nope.x}} {{.e}}|

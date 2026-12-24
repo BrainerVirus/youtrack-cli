@@ -52,11 +52,52 @@ release, by the same checks.
 
 - **Self-signed servers.** Go accepts a trusted certificate that is both a CA and the server's own;
   rustls refuses it (`CaUsedAsEndEntity`). Self-hosted YouTrack servers often have one. The Rust
-  build accepts it only when that exact certificate is in the system's trust store and its name and
-  dates are valid.
+  build accepts it only when that exact certificate, or the CA that signed it directly, is in the
+  system's trust store, and its name, dates and purpose are valid.
 - **`--jq` and `--template`** follow gojq and Go templates, and need tests of their own.
 - **Proxy variables**, IPv6, the retry rules and the redirect rules (never send the token outside the
   service URL).
+
+## Known differences
+
+Where the Rust build does not do what the Go build did. Each one is a recorded ruling.
+
+Stricter on purpose:
+
+- **Redirects.** One whose path keeps a dot segment, such as `%2e%2e`, `..%2f` or `..;`, is refused
+  when the service URL has a path, because the server could resolve it to a place outside. `api`
+  refuses such a path too. Go sends the token to both. A redirect to a URL with a user name is also
+  refused.
+- **Proxies.** A value of `HTTP_PROXY` or `HTTPS_PROXY` that cannot be read is an error, which does
+  not show the value. Go ignores it and connects directly.
+
+TLS, from rustls and its checks:
+
+- RSA keys under 2048 bits and certificates with a critical policy constraint
+  (`requireExplicitPolicy`) are refused.
+- A server certificate that is a CA itself needs its issuer in the trust store: intermediate
+  certificates that the server sends are not followed, and an issuer with name constraints is refused.
+- A wildcard directly below the top level, such as `*.localhost`, matches nothing.
+- Some errors have other words: Go adds `(possibly because of ...)` to an unknown authority, and
+  names the legacy Common Name when a certificate has no other name.
+
+HTTP, from ureq:
+
+- Requests use HTTP/1.1; Go negotiates HTTP/2 over TLS. `api --include` and `--debug` show it.
+- A response with more than 128 headers, a folded header or a blank before a header's colon is an
+  error. A header value that is not UTF-8 is shown with U+FFFD.
+- Errors about a response that breaks the protocol, and about JSON of another shape than expected,
+  have other words; Go's name its own types. A failed DNS lookup does not name the DNS server.
+
+`--jq` and `--template`:
+
+- Trigonometric, hyperbolic, exponential, gamma, error and Bessel functions may differ in the last
+  digits.
+- Recursion that is not in last place fails past some 50,000 levels, where gojq goes on. Values nested
+  hundreds of thousands of levels deep can end the process when they are compared.
+- Regular expressions know the usual Unicode classes and scripts, not all of them.
+- Templates have no complex numbers, and a string escape such as `"\xff"` that is not UTF-8 gives
+  U+FFFD.
 
 ## Speed
 
