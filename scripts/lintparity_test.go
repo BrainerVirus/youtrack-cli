@@ -40,7 +40,7 @@ func readWorkflow(t *testing.T, name string) workflow {
 }
 
 // jobRuns returns the job's run steps and the actions it uses besides
-// checkout and setup-go.
+// checkout, setup-go and rust-cache.
 func jobRuns(t *testing.T, file, job string) (runs, actions []string) {
 	t.Helper()
 	j, ok := readWorkflow(t, file).Jobs[job]
@@ -51,7 +51,7 @@ func jobRuns(t *testing.T, file, job string) (runs, actions []string) {
 		switch {
 		case s.Run != "":
 			runs = append(runs, strings.TrimSpace(s.Run))
-		case strings.HasPrefix(s.Uses, "actions/checkout@"), strings.HasPrefix(s.Uses, "actions/setup-go@"):
+		case strings.HasPrefix(s.Uses, "actions/checkout@"), strings.HasPrefix(s.Uses, "actions/setup-go@"), strings.HasPrefix(s.Uses, "Swatinem/rust-cache@"):
 		default:
 			actions = append(actions, s.Uses)
 		}

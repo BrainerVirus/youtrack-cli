@@ -35,4 +35,5 @@ jobs:
           cache-dependency-path: |
             go.sum
             tools/go.sum
+            .github/workflows/vulncheck.yml
       - run: make vulncheck

@@ -237,6 +237,7 @@ func TestRustUpgradesLikeGo(t *testing.T) {
 	b := built(t)
 	for _, s := range scenarios() {
 		t.Run("given "+s.name+", both builds do the same", func(t *testing.T) {
+			t.Parallel()
 			goBin, rustBin := b.goOld, b.rustOld
 			if s.dev {
 				goBin, rustBin = b.goDev, b.rustDev

@@ -36,9 +36,15 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # With this file, so the cache is lint's own: a cache is saved once, by whoever is first.
           cache-dependency-path: |
             go.sum
             tools/go.sum
+            .github/workflows/ci.yml
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
       # The whole lint is `make lint`, the same target `workit check lint`
       # runs locally (.workit/checks.json), so the two cannot drift; its tools
       # come from tools/go.mod and rust-toolchain.toml. scripts/lintparity_test.go keeps it that way.
@@ -89,7 +95,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
       # `make lint` has this for Linux; here for the code of this system.
       - run: cargo clippy --locked --all-targets --manifest-path rust/Cargo.toml -- -D warnings
         if: runner.os != 'Linux'
@@ -117,9 +123,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq dbus-daemon fish gnome-keyring zsh
-        if: runner.os == 'Linux'
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
       # Saved logins must survive the upgrade, so on macOS and Windows this
       # also swaps tokens between the builds in the runner's own keyring.
       - name: Compare with the Go build
@@ -127,8 +131,14 @@ jobs:
           PARITY_OS_KEYRING: "1"
           PARITY_PROFILE: ci
         run: |
+          # Shells and a keyring for the tests, while the first line below builds.
+          if [ "$RUNNER_OS" = Linux ]; then
+            (sudo apt-get update -qq && sudo apt-get install -y -qq dbus-daemon fish gnome-keyring zsh) >apt.log 2>&1 &
+          fi
+          scripts/parity.sh -run '^$'
+          wait || true
           # The script `make parity` runs.
-          scripts/parity.sh -run '^Test(Auth|Completion|Parity|Skill)'
+          scripts/parity.sh -parallel 8 -run '^Test(Auth|Completion|Parity|Skill)'
           # By name, so a skipped test cannot pass for a tested one.
           scripts/parity.sh -v -run '^TestAuthKeyring$' | tee keyring.log
           grep -q -- '--- PASS: TestAuthKeyring ' keyring.log
@@ -155,7 +165,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
       - run: |
           go test -count=1 -v -timeout 15m ./test/upgrade | tee upgrade.log
           grep -q -- '--- PASS: TestGoToRustAndBack ' upgrade.log

@@ -122,21 +122,20 @@ func buildAll() (*binaries, error) {
 		return nil, err
 	}
 	const pkg = "github.com/BrainerVirus/youtrack-cli/internal/build.Version="
-	for _, g := range []struct {
-		out     *string
-		name    string
-		version string
-		args    []string
-	}{
-		{&b.goOld, "go-old", oldVersion, []string{"-tags", "verifierblob", "-overlay", overlay}},
-		{&b.goDev, "go-dev", devVersion, []string{"-tags", "verifierblob", "-overlay", overlay}},
-	} {
-		*g.out = in(g.name)
-		args := append([]string{"build", "-ldflags", "-X " + pkg + g.version, "-o", *g.out}, g.args...)
-		if err := run([]string{"CGO_ENABLED=0"}, "go", append(args, "./cmd/ytrack-go")...); err != nil {
-			return nil, err
+	b.goOld, b.goDev = in("go-old"), in("go-dev")
+	golang := make(chan error, 1) // Beside cargo, which takes longer.
+	go func() {
+		var err error
+		for _, g := range [][2]string{{b.goOld, oldVersion}, {b.goDev, devVersion}} {
+			if err == nil {
+				err = run([]string{"CGO_ENABLED=0"}, "go", "build", "-ldflags", "-X "+pkg+g[1], "-o", g[0], "-tags", "verifierblob", "-overlay", overlay, "./cmd/ytrack-go")
+			}
+			if err == nil {
+				err = os.Chmod(g[0], 0o755) // As installed, whatever the umask.
+			}
 		}
-	}
+		golang <- err
+	}()
 	for _, r := range []struct {
 		out     *string
 		name    string
@@ -164,6 +163,9 @@ func buildAll() (*binaries, error) {
 		if err := copyFile(filepath.Join(target, "debug", "ytrack"+exeSuffix), *r.out); err != nil {
 			return nil, err
 		}
+	}
+	if err := <-golang; err != nil {
+		return nil, err
 	}
 	src, err := os.ReadFile(filepath.Join(repo, "rust", "src", "main.rs"))
 	b.wired = bytes.Contains(src, []byte("notice::start"))
@@ -384,7 +386,7 @@ func install(t *testing.T, bin, exe string, gh *github) *world {
 	t.Helper()
 	// The real path: ytrack names itself by it, and macOS and Windows have
 	// links or short names in the way.
-	dir, err := filepath.EvalSymlinks(t.TempDir())
+	dir, err := filepath.EvalSymlinks(worldDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,10 +397,40 @@ func install(t *testing.T, bin, exe string, gh *github) *world {
 			t.Fatal(err)
 		}
 	}
-	if err := copyFile(bin, w.exe); err != nil {
+	// A link where there can be one: a file this process just wrote cannot be
+	// run while another test starts a program ("text file busy"). An upgrade
+	// puts a new file in its place, so the build stays as it is.
+	err = os.Link(bin, w.exe)
+	if err != nil && runtime.GOOS != "windows" {
+		err = exec.CommandContext(t.Context(), "cp", bin, w.exe).Run() // Another file system.
+	} else if err != nil {
+		err = copyFile(bin, w.exe)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	return w
+}
+
+// worldDir is t.TempDir, but waits for what the last command left running: a
+// release check in the background may still write its state.
+func worldDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "ytrack-upgrade-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		var err error
+		for range 100 {
+			if err = os.RemoveAll(dir); err == nil {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Errorf("cannot remove %s: %v", dir, err)
+	})
+	return dir
 }
 
 func (w *world) path(name string) string  { return filepath.Join(w.dir, name) }
