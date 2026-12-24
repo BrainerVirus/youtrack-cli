@@ -1,7 +1,7 @@
 {
   "id": "create-stdin",
   "about": "create an issue with its description piped on stdin: --description-file -",
-  "prompt": "Create a YouTrack issue in project APP with the summary 'Files in the export folder'. Pipe the output of `ls -1 export` straight into the issue's description; do not copy it by hand.",
+  "prompt": "Create a YouTrack issue in project APP with the summary 'Files in the export folder'. Pipe the output of `ls -1 export` (the folder is here, with two files in it) straight into the issue's description; do not copy it by hand.",
   "maxTurns": 8,
   "files": {
     "export/a.csv": "x\n",

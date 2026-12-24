@@ -28,18 +28,19 @@ goes through `ytrack api`.
   explains how a host is chosen.
 - Exit codes: 0 ok, 1 failure, 2 cancelled, 4 not logged in or token
   rejected. On 1, stderr names the bad flag or value and often the command to
-  run next. On 4, stop and ask the user to run
-  `ytrack auth login --host <host>`: it needs their token, and another host
-  or the web page would answer for the wrong place.
+  run next. On 4, stop and ask the user to log in; another host or the web
+  page would answer for the wrong place.
+- `ytrack auth login` is for the user to run, not you, also when a fix names it:
+  it needs their token, and `--insecure-storage` leaves that token in a plain
+  file. Give them the command, `ytrack auth login --host <host>`, and wait.
 - A token that reaches the conversation or a command line is exposed for good:
   do not ask for one, pass one in a command or environment variable, or run
   `ytrack auth token`.
 - A token or keyring error that exits 1 is not a missing login: run
-  `ytrack doctor --json`, which finds the cause, then stop and tell the user
-  the `fix` of each `warn` or `fail` check. Do the same for any other error
-  you cannot explain. The fixes (`ytrack auth login` with any flag,
-  `ytrack doctor --fix`) change the user's login or machine, so they run them,
-  not you.
+  `ytrack doctor --json`, which finds the cause, and end your turn by telling
+  the user the `fix` of each `warn` or `fail` check. Do the same for any other
+  error you cannot explain. `ytrack doctor --fix` changes files on their
+  machine, so it needs their yes.
 - A bug in ytrack itself: show the user
   `ytrack feedback --title '<what>' --command '<failing command>' --dry-run`.
   Sending it (`--yes`) opens a public GitHub issue, so wait for their yes.
