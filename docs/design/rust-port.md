@@ -82,11 +82,23 @@ not ship.
 
 ## Signature verification
 
-The Rust build keeps embedding the Go helper `ytrack-verify`
-([upgrade-verifier.md](upgrade-verifier.md)). The `sigstore` crate calls itself experimental, and
-this check is what stands between a tampered release and every install. The helper costs disk space
-only: it is compressed and never read by other commands. It can be replaced later without
-changing the release format.
+`sigstore-verify` 0.18, from the Sigstore project, checks releases inside ytrack. It replaces the
+embedded Go helper of [upgrade-verifier.md](upgrade-verifier.md). (Another crate, `sigstore`, calls
+itself experimental and is not used.)
+
+Measured against v0.10.1 and altered copies of it, next to the Go verifier:
+
+| | Go helper | `sigstore-verify` |
+| --- | --- | --- |
+| Adds to ytrack | 7.1 MB | 1.5 MB, before key refresh |
+| The real release | accepts | accepts |
+| Altered checksums, signature, certificate, digest, log entry; no log entry, log proof or timestamp; empty or invalid bundle; another project's signature | refuses all | refuses all |
+| This project's signature for another tag | **accepts** (its identity is a pattern) | refuses (it requires the exact tag) |
+
+The crate is a year old and no audit of it was found. What limits the risk: these cases stay in the
+test suite, the version is pinned exactly, and the archive's SHA-256 and the `ytrack version` run are
+checked as before. Sigstore's current keys come through its TUF repository over ytrack's own HTTP
+client, so no async runtime or second HTTP library is linked.
 
 ## How it is checked
 

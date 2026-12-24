@@ -1,0 +1,6 @@
+# One compiler for everyone, CI and releases. 1.97.1, 1.98.1 and 1.99.1 fixed miscompilations, so
+# never go below 1.99.1.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
