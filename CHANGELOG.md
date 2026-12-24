@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
 ### Changed
 
 - ytrack is now written in Rust. Commands, flags, output, exit codes, logins and settings stay the same, and `ytrack upgrade` or the background upgrade installs it like any other release. It is about a third of the size, uses about a third of the memory and spends about a quarter of the time on a list of issues: see Performance below. A few corner cases differ: see [Known differences](docs/design/rust-port.md#known-differences).

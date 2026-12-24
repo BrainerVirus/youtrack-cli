@@ -100,7 +100,7 @@ private. Before anything is shown, every field is scrubbed:
 | --- | --- |
 | tokens: `perm:…` and `perm-…` in any case, also right after other text, `Bearer …`, those of GitHub, GitLab, Slack, AWS, Stripe and other services, JSON web tokens, and the value of an `Authorization` header | `<token>` |
 | the value after `=` or `:` of a key that ends in `token`, `password`, `passphrase`, `secret`, `api_key`, `access_key` or `private_key` (`my_token=…`, `db-password: …`, `accessToken: …`), or that goes on before an `=` (`TOKEN_PROD=…`); cookies and session IDs; keys and certificates (`-----BEGIN …`); what follows a flag that ends in `password`, `token`, `secret` or `key`, or `password is` when it has a digit; long secret-like strings. Words such as `missing`, `rejected` or `none` stay | `<secret>` |
-| the login after curl's `-u` or `user` flag (`curl -u name:password`), and that of a `.netrc` line | `<user>:<secret>` |
+| the login given to curl (`curl -u name:password`, also in the long form), and that of a `.netrc` line | `<user>:<secret>` |
 | scp-style git remotes (`git@host:org/repo.git`) and `ssh://` URLs with a user | `<remote>` |
 | e-mail addresses, whole | `<user>` |
 | your home folder, in any case, slash or symlink form, and any `/home/x`, `/Users/x` or `C:\Users\x` | `~` |
