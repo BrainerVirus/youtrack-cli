@@ -54,7 +54,7 @@ func New(version string, log io.Writer) *Installer {
 // for tag and no other.
 func exactTag(tag string) upgrade.Verifier {
 	verify := func(bundle, artifact []byte) error {
-		root, err := again(3, 300*time.Millisecond, sigverify.PublicGoodTrustedRoot)
+		root, err := again(sigverify.PublicGoodTrustedRoot)
 		if err != nil {
 			return err
 		}
@@ -69,16 +69,16 @@ func exactTag(tag string) upgrade.Verifier {
 	})
 }
 
-// again calls f up to n times until it succeeds, with a wait in between. On
+// again calls f up to three times until it succeeds, with a wait in between. On
 // Windows two first runs at once can be in each other's way in the cache of
 // Sigstore's keys.
-func again[T any](n int, wait time.Duration, f func() (T, error)) (T, error) {
-	for {
+func again[T any](f func() (T, error)) (T, error) {
+	for left := 2; ; left-- {
 		v, err := f()
-		if n--; err == nil || n <= 0 {
+		if err == nil || left == 0 {
 			return v, err
 		}
-		time.Sleep(wait)
+		time.Sleep(300 * time.Millisecond)
 	}
 }
 

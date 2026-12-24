@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -475,6 +476,31 @@ func TestSkillParity(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestSkillStateNotUTF8 keeps the registry in a folder whose name is not UTF-8.
+func TestSkillStateNotUTF8(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "linux" {
+		t.Skip("other systems have no such names")
+	}
+	goBin, ports := binaries(t)
+	for name, bin := range ports {
+		t.Run(name, func(t *testing.T) {
+			sameVersion(t, goBin, bin)
+			ours, theirs := newHome(t), newHome(t)
+			for _, s := range []skillStep{skill("install"), skill("list", "--json", "path,status"), skill("sync")} {
+				s = s.with("XDG_STATE_HOME={HOME}/caf\xe9")
+				compare(t, runSkill(t, bin, ours, s), runSkill(t, goBin, theirs, s))
+			}
+			if d := firstDiff(tree(t, ours), tree(t, theirs)); d != "" {
+				t.Errorf("files differ %s", d)
+			}
+			if _, err := os.Stat(filepath.Join(ours, "caf\xe9", "ytrack")); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }
 

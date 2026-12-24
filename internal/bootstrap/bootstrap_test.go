@@ -138,7 +138,7 @@ func TestInstallKeepsAProgramInstalledMeanwhile(t *testing.T) {
 func TestAFailedFetchIsTriedAgain(t *testing.T) {
 	for _, c := range []struct{ fails, calls int }{{0, 1}, {2, 3}, {5, 3}} {
 		calls := 0
-		_, err := again(3, 0, func() (int, error) {
+		_, err := again(func() (int, error) {
 			if calls++; calls <= c.fails {
 				return 0, errors.New("access denied")
 			}
