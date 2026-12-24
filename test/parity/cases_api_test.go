@@ -184,11 +184,16 @@ func same(t *testing.T, list []string, in func(line string) invocation) {
 	}
 }
 
-// docServer answers every request with the text docs has for its path.
+// docServer answers every request with the text docs has for its path, and
+// with an empty list for a page after the first.
 func docServer(t *testing.T, docs map[string]string) string {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if skip := r.URL.Query().Get("$skip"); skip != "" && skip != "0" {
+			_, _ = io.WriteString(w, "[]")
+			return
+		}
 		_, _ = io.WriteString(w, docs[r.URL.Path])
 	}))
 	t.Cleanup(srv.Close)
@@ -806,8 +811,8 @@ func TestParityQueries(t *testing.T) {
 // digits; the others come from another library and may differ in the last ones.
 func TestParityMath(t *testing.T) {
 	url := docServer(t, map[string]string{"/api/doc": document})
-	exact := "floor ceil round trunc sqrt fabs cbrt exp10 log log10 log2 logb significand pow fmod drem ldexp"
-	others := "sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 expm1 log1p gamma tgamma lgamma erf erfc j0 j1 y0 y1 atan2 hypot jn yn"
+	exact := "floor ceil round trunc sqrt fabs cbrt log log10 log2 logb significand fmod drem ldexp"
+	others := "sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 exp10 expm1 log1p gamma tgamma lgamma erf erfc j0 j1 y0 y1 atan2 hypot pow jn yn"
 	query := func(f string) string {
 		if strings.Contains(" pow fmod drem ldexp atan2 hypot jn yn ", " "+f+" ") {
 			return "(0.3, 1, 2, 3.7, 9, 10) as $a | (0.7, 1, 2.2, 5, 12, -3) as $b | [" + f + "($a; $b)] | tostring"
@@ -818,6 +823,9 @@ func TestParityMath(t *testing.T) {
 		return invocation{url: url, args: []string{"api", "/doc?fields=x", "--jq", query(f)}}
 	}
 	same(t, strings.Fields(exact), run)
+	same(t, []string{"(0.3, 2, 3.7, 10) as $a | range(-6; 25) as $b | [pow($a; $b)] | tostring"}, func(q string) invocation {
+		return invocation{url: url, args: []string{"api", "/doc?fields=x", "--jq", q}}
+	})
 	b := builds(t)
 	for f := range strings.FieldsSeq(others) {
 		t.Run(f, func(t *testing.T) {
@@ -1237,6 +1245,21 @@ func TestParityRequests(t *testing.T) {
 		each(t, "timeout "+line, rec, invocation{url: url, args: append([]string{"api"}, strings.Fields(line)...), env: []string{"YTRACK_TIMEOUT=700ms"}})
 	}
 	each(t, "refused", rec, invocation{url: "http://127.0.0.1:9", args: []string{"api", "/x"}})
+}
+
+// TestParityIPv6 connects to a server on the IPv6 loopback address.
+func TestParityIPv6(t *testing.T) {
+	l, err := net.Listen("tcp", "[::1]:0")
+	if err != nil {
+		t.Skip("no IPv6 here")
+	}
+	rec := &recorder{}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { rec.add(received(r)) }))
+	_ = srv.Listener.Close()
+	srv.Listener = l
+	srv.Start()
+	defer srv.Close()
+	each(t, "ipv6", rec, invocation{url: srv.URL, env: []string{"HTTP_PROXY=http://127.0.0.1:9"}, args: []string{"api", "/x", "-i"}})
 }
 
 // TestParityProxy sends requests for a host that does not exist through a
