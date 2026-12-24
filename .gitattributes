@@ -2,6 +2,8 @@
 **/testdata/*.golden text eol=lf
 # Signed release fixtures are verified byte for byte (digest and signature).
 internal/sigverify/testdata/** -text
+test/upgrade/testdata/** -text
+rust/assets/** -text
 # The embedded agent skill ships byte-identical on every platform.
 skills/** text eol=lf
 # scripts/upstream parses and rewrites these, and the contract tests compare the

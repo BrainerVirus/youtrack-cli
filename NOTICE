@@ -29,6 +29,20 @@ MIT License (the same terms as below)
   - internal/output/ghtemplate/template.go: pkg/template v2.17.1, with its five
     sprig functions defined locally (from github.com/Masterminds/sprig/v3
     v3.3.0, Copyright (C) 2013-2020 Masterminds, MIT) instead of linking sprig.
+  - rust/src/template.rs, rust/src/output.rs and rust/src/jq/json.rs: the same
+    template functions, pkg/tableprinter, pkg/text and pkg/jsonpretty v2.17.1,
+    ported to Rust.
+
+gojq and timefmt-go: https://github.com/itchyny/gojq and
+https://github.com/itchyny/timefmt-go
+Copyright (c) 2019-2026 itchyny
+MIT License (the same terms as below)
+
+  Adapted into this repository:
+  - rust/src/jq.rs and rust/src/jq/: gojq v0.12.20, and in dates.rs timefmt-go
+    v0.1.9, ported to Rust.
+  - rust/src/jq/testdata/gojq-v0.12.20.yaml: gojq's cli/test.yaml, unchanged
+    but for a header with its license.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -48,7 +62,54 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Go module dependencies (used as libraries, under their own licenses):
+Go: https://go.dev
+Copyright 2009 The Go Authors.
+
+  Adapted into this repository:
+  - rust/src/template.rs: text/template and its parse package, from Go 1.27,
+    ported to Rust.
+  - rust/src/jq/builtins.rs: Cbrt, Pow, Log2 and Log10 of the math package,
+    ported to Rust.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Rust crates linked into ytrack (under their own licenses; rust/Cargo.lock lists
+all of them with their versions, and rust/deny.toml the licenses allowed):
+  aws-lc-rs and AWS-LC (ISC, Apache-2.0, MIT, BSD-3-Clause), base64 (MIT or
+  Apache-2.0), curve25519-dalek and subtle (BSD-3-Clause), flate2 (MIT or
+  Apache-2.0), idna (MIT or Apache-2.0) and ICU4X with its Unicode data
+  (Unicode-3.0), jiff (Unlicense or MIT), libm (MIT), rpassword (Apache-2.0),
+  rustls (Apache-2.0, ISC or MIT) and rustls-webpki (ISC), saphyr, serde,
+  serde_json and sha2 (MIT or Apache-2.0), sigstore-rust (Apache-2.0), tar,
+  terminal_size, unicode-width, ureq and windows-sys (MIT or Apache-2.0), zbus
+  and zip (MIT), zlib-rs (Zlib).
+
+Go modules (used by cmd/ytrack, the program `go install` builds, and by the Go
+reference and the tests, under their own licenses):
   github.com/cli/go-gh/v2 (MIT), github.com/cli/browser (BSD-2-Clause),
   github.com/spf13/cobra (Apache-2.0), github.com/zalando/go-keyring (MIT),
   github.com/itchyny/gojq (MIT, via go-gh), gopkg.in/yaml.v3 (MIT, Apache-2.0),

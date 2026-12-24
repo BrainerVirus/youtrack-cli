@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 )
 
 // todayMillis is the date the fake gives a work item created without one:
@@ -138,7 +139,7 @@ func (yt *FakeYouTrack) workItem(w http.ResponseWriter, r *http.Request) (issue,
 // caller holds yt.mu.
 func (yt *FakeYouTrack) applyWorkItem(item, body, issue map[string]any) string {
 	if minutes := durationMinutes(body); minutes > 0 {
-		item["duration"] = map[string]any{"$type": "DurationValue", "minutes": float64(minutes), "presentation": presentation(minutes)}
+		item["duration"] = map[string]any{"$type": "DurationValue", "id": strconv.Itoa(minutes), "minutes": float64(minutes), "presentation": presentation(minutes)}
 	}
 	if d, ok := body["date"]; ok {
 		item["date"] = d

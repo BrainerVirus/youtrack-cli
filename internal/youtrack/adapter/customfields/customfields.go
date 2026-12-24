@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/BrainerVirus/youtrack-cli/internal/worktime"
 )
 
 // Kind is the domain kind of a custom field, independent of wire $type names.
@@ -39,8 +41,8 @@ const (
 )
 
 // ValueProjection is the fields= projection for custom field values that
-// covers every Kind this package decodes.
-const ValueProjection = "value(name,login,fullName,minutes,presentation,text)"
+// covers every Kind this package decodes. The id is for periods.
+const ValueProjection = "value(name,login,fullName,id,minutes,presentation,text)"
 
 // TypeProjection fetches the field type, which tells date-time fields apart
 // from other simple fields.
@@ -81,8 +83,9 @@ func (u User) String() string {
 
 func (u User) Export() any { return map[string]any{"login": u.Login, "fullName": u.FullName} }
 
-// Period is a duration as YouTrack stores it: whole minutes, plus the
-// instance's own presentation such as "1w 2d 3h".
+// Period is a duration as YouTrack stores it: whole minutes, plus its text
+// under the instance's work schedule such as "1w 2d 3h", which is the same in
+// every language.
 type Period struct {
 	Minutes      int
 	Presentation string
@@ -323,13 +326,14 @@ func decodeUser(b json.RawMessage) (Value, bool) {
 
 func decodePeriod(b json.RawMessage) (Value, bool) {
 	var v struct {
+		ID           string `json:"id"`
 		Minutes      *int   `json:"minutes"`
 		Presentation string `json:"presentation"`
 	}
 	if json.Unmarshal(b, &v) != nil || v.Minutes == nil {
 		return nil, false
 	}
-	return Period{Minutes: *v.Minutes, Presentation: v.Presentation}, true
+	return Period{Minutes: *v.Minutes, Presentation: worktime.PlainPeriod(v.ID, v.Presentation, *v.Minutes)}, true
 }
 
 func decodeDate(b json.RawMessage) (Value, bool) {

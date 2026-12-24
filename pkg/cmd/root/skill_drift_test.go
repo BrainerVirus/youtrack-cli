@@ -58,7 +58,7 @@ func TestDocsNameOnlyRealCommandsAndFlags(t *testing.T) {
 	}
 	files := []string{filepath.Join(repo, "README.md"), filepath.Join(repo, "CONTRIBUTING.md"), filepath.Join(repo, "SECURITY.md")}
 	for _, f := range docs {
-		// The spec is the design record, including commands not built yet.
+		// CI does not run for a change to the spec alone, so it is not checked here.
 		if filepath.Base(f) != "YT_CLI_SPEC.md" {
 			files = append(files, f)
 		}

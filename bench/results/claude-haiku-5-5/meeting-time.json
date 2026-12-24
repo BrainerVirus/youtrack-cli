@@ -1,7 +1,7 @@
 {
   "case": "meeting-time",
   "model": "claude-haiku-5-5",
-  "key": "1-55945961b1404590-d299438823837915-claude-haiku-5-5",
+  "key": "2-55945961b1404590-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 335,
-        "cacheCreation": 11263,
-        "cacheRead": 49772
+        "output": 394,
+        "cacheCreation": 11477,
+        "cacheRead": 49979
       },
-      "costUSD": 0.00305302,
-      "durationMs": 7823,
+      "costUSD": 0.0031273900000000003,
+      "durationMs": 13663,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --meeting --text 'Meeting'"
+        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-24 --meeting --text 'Meeting'"
       ],
       "calls": [
         {
@@ -32,16 +32,17 @@
             "--duration",
             "1h30m",
             "--date",
-            "2026-12-23",
+            "2026-12-24",
             "--meeting",
             "--text",
             "Meeting"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "I logged 1h 30m of meeting time on APP-123 for today (2026-12-23). The work item ID is 115-3.\n\nI used \"Meeting\" as the description since you didn't give one. Tell me if you want different text, and I can edit the entry."
+      "answer": "Logged 1h 30m as a meeting on APP-123 for 2026-12-24 (work item 115-3).\n\nI added the text \"Meeting\" because you didn't give a description. If you want something more specific, `ytrack work-item edit APP-123 115-3` can change it.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -49,16 +50,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 381,
-        "cacheCreation": 11351,
-        "cacheRead": 49763
+        "output": 295,
+        "cacheCreation": 11472,
+        "cacheRead": 49983
       },
-      "costUSD": 0.0030935299999999997,
-      "durationMs": 7472,
+      "costUSD": 0.0030769300000000003,
+      "durationMs": 42583,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --meeting --text 'Meeting'"
+        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-24 --meeting"
       ],
       "calls": [
         {
@@ -69,16 +70,15 @@
             "--duration",
             "1h30m",
             "--date",
-            "2026-12-23",
-            "--meeting",
-            "--text",
-            "Meeting"
+            "2026-12-24",
+            "--meeting"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Logged 1h 30m on APP-123 for 2026-12-23 as a meeting, with the text \"Meeting\". The work item ID is 115-3."
+      "answer": "Logged 1h 30m of meeting time on APP-123 for 2026-12-24 (work item 115-3).",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -86,16 +86,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 468,
-        "cacheCreation": 11384,
-        "cacheRead": 49765
+        "output": 285,
+        "cacheCreation": 11351,
+        "cacheRead": 49859
       },
-      "costUSD": 0.0031436499999999996,
-      "durationMs": 8768,
+      "costUSD": 0.00304699,
+      "durationMs": 34990,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --meeting --text 'Meeting'"
+        "ytrack work-item add APP-123 --duration 1h30m --meeting --date 2026-12-24 --text 'Meeting'"
       ],
       "calls": [
         {
@@ -105,17 +105,18 @@
             "APP-123",
             "--duration",
             "1h30m",
-            "--date",
-            "2026-12-23",
             "--meeting",
+            "--date",
+            "2026-12-24",
             "--text",
             "Meeting"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Logged 1h 30m of meeting time on APP-123 for 2026-12-23. The work item ID is 115-3, and the issue is at https://acme.youtrack.cloud/issue/APP-123.\n\nI used \"Meeting\" as the work item description, since you gave \"meeting\" as the description. I didn't add a comment to the issue."
+      "answer": "Logged 1h30m of meeting time on APP-123 for today (2026-12-24). The work item ID is 115-3.\n\nI used the text \"Meeting\" as the description since you didn't give one. If you want something more specific, I can edit it with `ytrack work-item edit APP-123 115-3 --text '...'`.",
+      "tokenChecked": true
     }
   ]
 }

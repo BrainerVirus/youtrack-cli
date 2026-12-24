@@ -1,7 +1,7 @@
 {
   "case": "count-open",
   "model": "claude-haiku-5-5",
-  "key": "1-c0374e8590f6271f-7705a98f0de8646f-claude-haiku-5-5",
+  "key": "2-c0374e8590f6271f-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 233,
-        "cacheCreation": 10387,
-        "cacheRead": 48548
+        "output": 224,
+        "cacheCreation": 11388,
+        "cacheRead": 49965
       },
-      "costUSD": 0.0026799799999999998,
-      "durationMs": 4191,
+      "costUSD": 0.0030236500000000006,
+      "durationMs": 9806,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -31,10 +31,11 @@
             "project: APP #Unresolved"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "137"
+      "answer": "137",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -42,12 +43,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 246,
-        "cacheCreation": 10400,
-        "cacheRead": 48563
+        "output": 224,
+        "cacheCreation": 11388,
+        "cacheRead": 49965
       },
-      "costUSD": 0.00268923,
-      "durationMs": 4202,
+      "costUSD": 0.0030236500000000006,
+      "durationMs": 9530,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -61,10 +62,11 @@
             "project: APP #Unresolved"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "137"
+      "answer": "137",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -72,12 +74,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 221,
-        "cacheCreation": 10392,
-        "cacheRead": 48551
+        "output": 215,
+        "cacheCreation": 11369,
+        "cacheRead": 49946
       },
-      "costUSD": 0.0026750100000000002,
-      "durationMs": 4158,
+      "costUSD": 0.0030151600000000002,
+      "durationMs": 7591,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -91,10 +93,11 @@
             "project: APP #Unresolved"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "137"
+      "answer": "137",
+      "tokenChecked": true
     }
   ]
 }

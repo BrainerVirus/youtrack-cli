@@ -142,6 +142,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		ch.Summary = &s
 		changed = append(changed, "summary")
 	}
+	var draft *cmdutil.Draft
 	if opts.description.Given() {
 		initial := ""
 		if opts.description.Editor {
@@ -151,10 +152,11 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 			}
 			initial = cur.Description
 		}
-		text, err := opts.description.Read(f, initial)
+		text, d, err := opts.description.Read(f, "the issue was not changed", initial)
 		if err != nil {
 			return err
 		}
+		draft = d
 		ch.Description = &text
 		changed = append(changed, "description")
 	}
@@ -167,7 +169,9 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 	var issue adapter.Issue
 	fresh := false
 	if !ch.Empty() {
-		if issue, err = adapter.UpdateIssue(ctx, client, id, ch, attrs); err != nil {
+		issue, err = adapter.UpdateIssue(ctx, client, id, ch, attrs)
+		draft.Settle(err)
+		if err != nil {
 			return notFound(err)
 		}
 		fresh = true

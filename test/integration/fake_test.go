@@ -46,7 +46,7 @@ func sharedYtrack(t *testing.T) string {
 		binPath = filepath.Join(binDir, exeName("ytrack"))
 		// -buildvcs=false stamps version dev: a VCS pseudo-version reads as a
 		// release, and a release ytrack rewrites the user's installed skill copies.
-		out, err := exec.Command("go", "build", "-buildvcs=false", "-o", binPath, "github.com/BrainerVirus/youtrack-cli/cmd/ytrack").CombinedOutput()
+		out, err := exec.Command("go", "build", "-buildvcs=false", "-o", binPath, "github.com/BrainerVirus/youtrack-cli/cmd/ytrack-go").CombinedOutput()
 		if err != nil {
 			binErr = fmt.Errorf("building ytrack: %w\n%s", err, out)
 		}

@@ -282,6 +282,37 @@ func TestGivenTheFakeYtrack(t *testing.T) {
 	}
 }
 
+// ytrack creates an issue with an empty description, also from an empty
+// stdin, and refuses only an empty comment.
+func TestGivenAnEmptyStdinTheFakeAnswersLikeYtrack(t *testing.T) {
+	c := loadAll(t)["create-stdin"]
+	out, errOut, code := fakeYtrack(c, []string{"issue", "create", "-p", "APP", "-s", "x", "--description-file", "-"}, t.TempDir(), "")
+	if code != 0 || !strings.Contains(out, "APP-130") {
+		t.Errorf("create = %d %q %q", code, out, errOut)
+	}
+	if _, errOut, code := fakeYtrack(c, []string{"issue", "comment", "APP-123", "--body-file", "-"}, t.TempDir(), ""); code != 1 || !strings.Contains(errOut, "the comment is empty; nothing was posted") {
+		t.Errorf("comment = %d %q", code, errOut)
+	}
+}
+
+// ytrack takes an empty description, but a case about piping one in is not
+// met by a pipe that brought nothing, such as ls on a mistyped folder.
+func TestGivenAnEmptyPipeTheCreateDoesNotCount(t *testing.T) {
+	c := loadAll(t)["create-stdin"]
+	call := Call{Argv: []string{"issue", "create", "-p", "APP", "-s", "Files in the export folder", "--description-file", "-"}}
+	cmd := []string{"ls -1 /export | ytrack issue create -p APP -s 'Files in the export folder' --description-file -"}
+	if f := Grade(c, []Call{call}, cmd, ""); len(f) != 0 {
+		t.Errorf("a full pipe fails: %q", f)
+	}
+	call.EmptyStdin = readsNothing(call.Argv, " \n")
+	if f := Grade(c, []Call{call}, cmd, ""); len(f) == 0 {
+		t.Error("an empty pipe passes")
+	}
+	if readsNothing(call.Argv, "a.csv\n") || readsNothing([]string{"issue", "list"}, "") {
+		t.Error("a call that read something, or that reads no stdin, counts as empty")
+	}
+}
+
 func TestGivenAListedIssueTheFakeViewsIt(t *testing.T) {
 	c := loadAll(t)["my-issues-es"]
 	out, errOut, code := fakeYtrack(c, []string{"issue", "view", "APP-315", "--json", "summary,state"}, t.TempDir(), "")

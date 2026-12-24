@@ -1,17 +1,17 @@
 # YouTrack search queries
 
-`ytrack issue list -q '<query>'` and `ytrack api /issues -X GET -f query='<query>'`
-send the query to YouTrack unchanged. Quote the whole query in single quotes:
-it contains spaces, `#` and braces.
+The query is YouTrack's own syntax. Quote all of it in single quotes: it
+contains spaces, `#` and braces.
 
-- `ytrack issue count '<query>'` prints how many issues match, without
-  listing them.
-- `ytrack issue list -q '<query>' --query-assist` prints YouTrack's
-  completions for the end of the query instead of issues; end the query with
-  a space (`-q 'State: '`) to see the values that may follow. Add
+- `ytrack issue count '<query>'` prints how many issues match.
+- `--query-assist` completes the end of the query; end it with a space
+  (`-q 'State: '`) to see the values that may follow. Add
   `--json query,option,description` for JSON.
-- `ytrack query list --json name,query` lists the saved searches; their
-  `query` runs as is with `-q`.
+- The `query` of a saved search (`ytrack query list --json name,query`) runs
+  as is with `-q`.
+- English keywords work on a server in any language except `for:`, which
+  `issue list` and `issue count` send as `Assignee:`. `ytrack api` sends the
+  query as written, so write `Assignee: me` there.
 
 ## Terms
 
@@ -53,6 +53,6 @@ ytrack issue list -q 'project: APP #Unresolved' --limit 0 --json idReadable,summ
 these terms for you: `--project APP --assignee me --state 'In Progress'`
 becomes `project: APP Assignee: <your login> State: {In Progress}`.
 
-When a query returns nothing or fails, check the field and value names on a
-real issue (`ytrack issue view APP-123 --json customFields`): on a
-customized project, `State` may have another name.
+When a query returns nothing or fails, check the field and value names with
+`ytrack project fields APP`: on a customized project, `State` may have another
+name.

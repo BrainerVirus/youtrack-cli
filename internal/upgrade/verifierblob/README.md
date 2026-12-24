@@ -1,3 +1,3 @@
-`make verifier-blobs` (or `make verifier-blob` for the host platform) writes
-the gzip-compressed ytrack-verify helper here, one per release platform, and
-release builds (`-tags verifierblob`) embed it. Generated, not committed.
+The Go releases up to 0.10 embedded the gzip-compressed ytrack-verify helper
+from here (`-tags verifierblob`), one per platform. Nothing writes it now: the
+upgrade suite (test/upgrade) overlays its own.

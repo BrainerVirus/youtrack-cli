@@ -85,12 +85,10 @@ rate-limited anyway, the release is read from the github.com releases page,
 with the same checks.
 
 When Homebrew, Scoop or WinGet installed ytrack, upgrade prints that package
-manager's command instead and changes nothing. A binary built from source
-(` + "`go install`" + `, ` + "`go build`" + `) carries no release verifier;
-upgrade prints the ` + "`go install`" + ` command instead. A development build
-(` + "`make build`" + ` off a release tag, such as 0.8.0-3-gabc1234 or 0.8.0-dirty)
-is never upgraded in the background, and upgrade replaces it only with the
-release --version names.`,
+manager's command instead and changes nothing. A development
+build (such as 0.8.0-3-gabc1234, 0.8.0-dirty or a plain cargo build) is never
+upgraded in the background, and upgrade replaces it only with the release
+--version names.`,
 		Example: `  $ ytrack upgrade
   $ ytrack upgrade --check
   $ ytrack upgrade --version v0.3.0`,

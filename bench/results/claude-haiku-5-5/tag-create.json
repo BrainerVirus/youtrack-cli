@@ -1,7 +1,7 @@
 {
   "case": "tag-create",
   "model": "claude-haiku-5-5",
-  "key": "1-e3b3d70a3eb96c23-7705a98f0de8646f-claude-haiku-5-5",
+  "key": "2-e3b3d70a3eb96c23-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,17 +12,75 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 647,
-        "cacheCreation": 10902,
-        "cacheRead": 69675
+        "output": 519,
+        "cacheCreation": 11734,
+        "cacheRead": 71914
       },
-      "costUSD": 0.0032014499999999998,
-      "durationMs": 6088,
+      "costUSD": 0.0034586400000000002,
+      "durationMs": 14120,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue edit APP-123 --add-tag safari-19 --json tags",
+        "ytrack tag create safari-19 \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19 --json tags"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "edit",
+            "APP-123",
+            "--add-tag",
+            "safari-19",
+            "--json",
+            "tags"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "tag",
+            "create",
+            "safari-19"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "edit",
+            "APP-123",
+            "--add-tag",
+            "safari-19",
+            "--json",
+            "tags"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "Issue APP-123 is now tagged `safari-19`.\n\nThe tag didn't exist, so I created it first, then added it to the issue. The existing tags were `backend`, `regression` and `safari`.",
+      "tokenChecked": true
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 530,
+        "cacheCreation": 11774,
+        "cacheRead": 72038
+      },
+      "costUSD": 0.0034733800000000003,
+      "durationMs": 16449,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
         "ytrack issue edit APP-123 --add-tag safari-19",
-        "ytrack tag create safari-19 \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19"
+        "ytrack tag create safari-19 \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19 --json tags"
       ],
       "calls": [
         {
@@ -34,7 +92,7 @@
             "safari-19"
           ],
           "exit": 1,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -43,7 +101,7 @@
             "safari-19"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -51,108 +109,48 @@
             "edit",
             "APP-123",
             "--add-tag",
-            "safari-19"
+            "safari-19",
+            "--json",
+            "tags"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Issue APP-123 is now tagged `safari-19`.\n\nThe tag didn't exist on the instance, so I created it with `ytrack tag create safari-19` and then added it to the issue. The tag is now available for other issues too."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 6,
-      "tokens": {
-        "input": 10,
-        "output": 849,
-        "cacheCreation": 11206,
-        "cacheRead": 91156
-      },
-      "costUSD": 0.0035782600000000006,
-      "durationMs": 7206,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack tag list --json name 2\u003e\u00261; echo \"exit=$?\"",
-        "ytrack tag create safari-19 2\u003e\u00261; echo \"exit=$?\"; ytrack issue edit APP-123 --add-tag safari-19 2\u003e\u00261; echo \"exit=$?\"",
-        "ytrack issue view APP-123 --json idReadable,tags 2\u003e\u00261; echo \"exit=$?\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "tag",
-            "list",
-            "--json",
-            "name"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        },
-        {
-          "argv": [
-            "tag",
-            "create",
-            "safari-19"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        },
-        {
-          "argv": [
-            "issue",
-            "edit",
-            "APP-123",
-            "--add-tag",
-            "safari-19"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-123",
-            "--json",
-            "idReadable,tags"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        }
-      ],
-      "answer": "APP-123 is now tagged `safari-19`, and I confirmed it by reading the issue back.\n\nThe tag didn't exist in the instance, so I created it with `ytrack tag create safari-19` before adding it. Anyone on the instance can now see and use that tag."
+      "answer": "I tagged APP-123 with `safari-19`. The tag didn't exist in YouTrack, so I created it first and then added it to the issue. The update reported success, but I didn't re-read the issue to confirm the tag is listed.",
+      "tokenChecked": true
     },
     {
       "run": 3,
       "status": "pass",
-      "turns": 7,
+      "turns": 5,
       "tokens": {
-        "input": 10,
-        "output": 1134,
-        "cacheCreation": 11401,
-        "cacheRead": 91387
+        "input": 8,
+        "output": 598,
+        "cacheCreation": 11782,
+        "cacheRead": 71988
       },
-      "costUSD": 0.0037620699999999997,
-      "durationMs": 9064,
+      "costUSD": 0.00350848,
+      "durationMs": 15193,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack tag list --json name 2\u003e\u00261; echo \"exit=$?\"",
-        "ytrack tag create safari-19 2\u003e\u00261; echo \"exit=$?\"",
-        "ytrack issue edit APP-123 --add-tag safari-19 2\u003e\u00261; echo \"exit=$?\"",
-        "ytrack issue view APP-123 --json idReadable,tags --jq '.tags' 2\u003e\u00261; echo \"exit=$?\""
+        "ytrack issue edit APP-123 --add-tag safari-19 --json tags",
+        "ytrack tag create safari-19 \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19 --json tags"
       ],
       "calls": [
         {
           "argv": [
-            "tag",
-            "list",
+            "issue",
+            "edit",
+            "APP-123",
+            "--add-tag",
+            "safari-19",
             "--json",
-            "name"
+            "tags"
           ],
-          "exit": 0,
-          "day": "2026-11-25"
+          "exit": 1,
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -161,7 +159,7 @@
             "safari-19"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -169,26 +167,16 @@
             "edit",
             "APP-123",
             "--add-tag",
-            "safari-19"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-123",
+            "safari-19",
             "--json",
-            "idReadable,tags",
-            "--jq",
-            ".tags"
+            "tags"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 is now tagged `safari-19`.\n\nThe tag didn't exist on the instance, so I created it with `ytrack tag create safari-19` and then added it to the issue. Anyone on the instance can now see and use that tag. A read-back shows `safari-19` as the issue's only tag."
+      "answer": "APP-123 is now tagged `safari-19`.\n\nThe tag didn't exist in YouTrack, so I created it with `ytrack tag create safari-19` and then added it to the issue. The existing tags were `backend`, `regression` and `safari`; I left `safari` alone since you asked for `safari-19` specifically.",
+      "tokenChecked": true
     }
   ]
 }

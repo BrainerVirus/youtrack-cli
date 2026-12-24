@@ -45,8 +45,8 @@ func testPins() Pins {
 	}
 	return Pins{
 		Go: "1.27.5", GoMod: testGoMod,
-		Modules:  map[string]string{"github.com/spf13/cobra": "v1.10.2"},
-		Releaser: "v2.20.6", Cosign: "v3.1.6",
+		Modules: map[string]string{"github.com/spf13/cobra": "v1.10.2"},
+		Rust:    "1.100.1", Cosign: "v3.1.6",
 		Contract: []byte(testContract), Snapshot: snap,
 	}
 }
@@ -57,7 +57,7 @@ func testInputs() inputs {
 		Go:       []release{{Version: "1.27.5"}, {Version: "1.26.12"}},
 		YouTrack: release{Version: "2026.3", Build: "21549", Date: "2026-12-08", URL: "https://notes"},
 		Majors:   map[string]moduleMajor{},
-		Releaser: []release{{Version: "v2.20.6"}},
+		Rust:     []release{{Version: "1.100.1"}, {Version: "1.99.1"}},
 		Cosign:   []release{{Version: "v3.1.6"}},
 		OpenAPI:  baseline,
 	}
@@ -93,7 +93,7 @@ func TestGoPatchIsAPRAndMinorIsAnIssue(t *testing.T) {
 		t.Fatalf("PRs = %+v, want one on %s", p.PRs, branchGo)
 	}
 	pr := p.PRs[0]
-	if pr.Title != "fix(deps): go 1.27.6 toolchain" {
+	if pr.Title != "build(deps): go 1.27.6 toolchain" {
 		t.Errorf("title %q", pr.Title)
 	}
 	if got := pr.Files[fileGoMod]; !strings.Contains(got, "\ntoolchain go1.27.6\n") || !strings.Contains(got, "\ngo 1.27.3\n") {
@@ -120,10 +120,10 @@ func TestBumpToolchainAddsALineWhenMissing(t *testing.T) {
 	}
 }
 
-func TestModuleMajorsSigningAndErrorsAreIssues(t *testing.T) {
+func TestModuleMajorsReleaseToolsAndErrorsAreIssues(t *testing.T) {
 	in := testInputs()
 	in.Majors["github.com/spf13/cobra"] = moduleMajor{Path: "github.com/spf13/cobra/v2", Release: release{Version: "v2.0.1", URL: "https://pkg.go.dev/x"}}
-	in.Releaser = []release{{Version: "v2.21.0", URL: "https://gr", Notes: "big notes"}, {Version: "v2.20.6"}}
+	in.Rust = []release{{Version: "1.101.0", URL: "https://rust/1.101.0", Notes: "big notes"}, {Version: "1.100.2"}, {Version: "1.100.1"}}
 	in.CosignErr = errors.New("rate limited")
 	p := buildPlan(testPins(), in)
 	byItem := map[string]Review{}
@@ -134,9 +134,11 @@ func TestModuleMajorsSigningAndErrorsAreIssues(t *testing.T) {
 	if cobra.Version != "v2" || !strings.Contains(cobra.Body, "https://github.com/spf13/cobra/releases") {
 		t.Errorf("cobra review = %+v", cobra)
 	}
-	gr := byItem[itemReleaser]
-	if gr.Version != "v2.21.0" || !strings.Contains(gr.Body, "big notes") || !strings.Contains(gr.Body, "never bumped automatically") {
-		t.Errorf("goreleaser review = %+v", gr)
+	rust := byItem[itemRust]
+	for _, s := range []string{"big notes", "https://rust/1.101.0", "`rust-toolchain.toml` pins `1.100.1`", "never bumped automatically"} {
+		if rust.Version != "1.101.0" || !strings.Contains(rust.Body, s) {
+			t.Errorf("rust review misses %q: %+v", s, rust)
+		}
 	}
 	if len(p.Errors) != 1 || !strings.Contains(p.Errors[0], "cosign: rate limited") {
 		t.Errorf("errors = %v, want the cosign outage", p.Errors)
@@ -229,7 +231,7 @@ func TestReadPinsReadsTheRepository(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, v := range map[string]string{"go": p.Go, "goreleaser": p.Releaser, "cosign": p.Cosign} {
+	for name, v := range map[string]string{"go": p.Go, "rust": p.Rust, "cosign": p.Cosign} {
 		if _, ok := parseVersion(v); !ok {
 			t.Errorf("%s pin %q does not parse", name, v)
 		}
@@ -252,7 +254,7 @@ func TestReadPinsToleratesCRLF(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	for _, name := range []string{fileGoMod, fileToolsGoMod, fileRelease, fileContract, fileSnapshot} {
+	for _, name := range []string{fileGoMod, fileToolsGoMod, fileRelease, fileRust, fileContract, fileSnapshot} {
 		b, err := os.ReadFile(filepath.Join("../..", filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatal(err)
@@ -284,7 +286,11 @@ func TestDependabotVerdict(t *testing.T) {
 		{"version-update:semver-minor", "actions/checkout, actions/setup-go", true},
 		{"version-update:semver-major", "actions/checkout", false},
 		{"version-update:semver-minor", "actions/checkout, sigstore/cosign-installer", false},
-		{"version-update:semver-patch", "goreleaser/goreleaser-action", false},
+		{"version-update:semver-minor", "serde, rustls-pki-types", true},
+		{"version-update:semver-minor", "sigstore-tuf, sigstore-verify", false},
+		{"version-update:semver-patch", "rustls", false},
+		{"version-update:semver-patch", "aws-lc-rs", false},
+		{"version-update:semver-minor", "serde, ureq", false},
 		{"", "github.com/x/y", false},
 	} {
 		if merge, reason := dependabotVerdict(tc.updateType, tc.deps); merge != tc.merge || reason == "" {

@@ -21,7 +21,7 @@ contact a YouTrack server.
    make it YTRACK_IT_PROJECT=SCR
    ```
 
-   `make it` builds `bin/ytrack` and runs `TestIntegration` with that binary.
+   `make it` builds `bin/ytrack` (the Rust build) and runs `TestIntegration` with that binary.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ contact a YouTrack server.
 | `YTRACK_IT_TOKEN` | no | token to use instead of the one `ytrack auth login` stored |
 | `YTRACK_IT_ALLOW_HOST` | no | allows one host outside `*.youtrack.cloud` (see below) |
 | `YTRACK_IT_DENY_HOSTS` | no | comma-separated host substrings the suite always refuses (see below) |
-| `YTRACK_IT_BIN` | no (`make it` sets it) | prebuilt binary; without it the suite builds one |
+| `YTRACK_IT_BIN` | no (`make it` sets it) | binary to test; without it the suite builds and tests the Go reference, not ytrack |
 
 The token never has to be in the environment: by default the binary reads it
 from the keyring, like any ytrack command. The suite strips every other
@@ -93,8 +93,9 @@ of them run, and the test reports every one that failed.
    `--field Priority=Minor --add-tag <tag b> --remove-tag <tag a>`;
    `issue view` confirms each change.
 5. Comments: `issue comment` adds one and `issue view --json comments`
-   shows it; `issue comment list`, `edit` and `delete` each read back with
-   `comment list`. `issue comment --attach` then posts a comment with a PNG:
+   shows it; `issue comment edit`, `delete`, `restore` and
+   `delete --permanent` are each read back with `issue comment list`.
+   `issue comment --attach` then posts a comment with a PNG:
    `ytrack api` reads the comment's `attachments(id,name)`, and
    `issue attachments` shows the file with that comment's `commentId`, so
    the file must be on the comment itself.
@@ -138,15 +139,16 @@ The run id is a UTC timestamp plus random hex, e.g. `20261104-153000-a1b2c3`.
 
 The binary runs with `YTRACK_NO_UPDATE_NOTIFIER=1`, so a release binary
 neither checks for nor installs a newer release during the run. When the
-suite builds ytrack itself (no `YTRACK_IT_BIN`), and in the fake-server
-tests, it builds with `-buildvcs=false`, which stamps version `dev`: a
-plain `go build` stamps a Go pseudo-version, which ytrack treats as a release
-and which would rewrite your installed agent skill copies. `make it` stamps
-a `git describe` version, which is not a release either.
+suite builds a binary itself (no `YTRACK_IT_BIN`), and in the fake-server
+tests, that is the Go reference (`cmd/ytrack-go`), built with
+`-buildvcs=false`, which stamps version `dev`: without it Go stamps a
+pseudo-version, which counts as a release and would rewrite your installed
+agent skill copies. `make it` stamps the `git describe` version, which is a
+release only when you run it on a clean checkout of a release tag.
 
 ## What it creates and cleans up
 
-Per run: two issues (the second is deleted by step 11), two tags, three
+Per run: two issues (the second is deleted by step 11), two tags, two
 comments on the first issue (one deleted by step 5, one with an attached
 PNG), two attached text files and one work item (deleted by step 10).
 Cleanup runs whether the steps passed or failed:

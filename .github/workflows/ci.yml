@@ -28,7 +28,7 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,12 +36,20 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # The last one makes the cache lint's own: a cache is saved once, by whoever is first.
           cache-dependency-path: |
             go.sum
             tools/go.sum
+            .golangci.yml
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          prefix-key: v1-rust
+          cache-directories: ~/.cache/golangci-lint
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # The whole lint is `make lint`, the same target `workit check lint`
       # runs locally (.workit/checks.json), so the two cannot drift; its tools
-      # come from tools/go.mod. scripts/lintparity_test.go keeps it that way.
+      # come from tools/go.mod and rust-toolchain.toml. scripts/lintparity_test.go keeps it that way.
       - run: make lint
 
   test:
@@ -50,11 +58,18 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      UPGRADE_SUITE: elsewhere # The upgrade job runs it.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - if: runner.os == 'Windows' # As in the rust job.
+        shell: bash
+        run: |
+          fsutil 8dot3name set 1
+          printf '%s\n' 'CARGO_HOME=D:\cargo' 'GOCACHE=D:\go-build' 'GOMODCACHE=D:\go-mod' >>"$GITHUB_ENV"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -62,5 +77,136 @@ jobs:
       - run: go test ./...
         if: runner.os != 'Linux'
       # The race detector needs cgo, which the Windows runner lacks by default.
-      - run: go test -race ./...
+      - run: make test-go
         if: runner.os == 'Linux'
+
+  # ytrack itself, in three jobs side by side so nobody waits for their sum: its
+  # own tests; the same command lines through it and the Go reference
+  # (cmd/ytrack-go), which must match (docs/design/rust-port.md); and upgrades.
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The faster disk. And one without short names (AWS-LC~1): aws-lc-sys watches a
+      # file by such a name, which changes when a cache is restored, so it would be built
+      # again in every run (https://github.com/aws/aws-lc-rs/issues/1401).
+      - if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          fsutil 8dot3name set 1
+          printf '%s\n' 'CARGO_HOME=D:\cargo' 'GOCACHE=D:\go-build' 'GOMODCACHE=D:\go-mod' >>"$GITHUB_ENV"
+      # rustup is on every runner and installs what rust-toolchain.toml names.
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          prefix-key: v1-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # `make lint` has this for Linux; here for the code of this system.
+      - run: cargo clippy --locked --all-targets --manifest-path rust/Cargo.toml -- -D warnings
+        if: runner.os != 'Linux'
+      # What `make test-rust` runs; the Windows runner has no make.
+      - run: cargo test --locked --manifest-path rust/Cargo.toml
+
+  parity:
+    name: parity (${{ matrix.os }}, ${{ matrix.half }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # Two halves that take about as long: the tests these names match, and all others.
+        half: [commands, scenes]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Windows' # As in the rust job.
+        shell: bash
+        run: |
+          fsutil 8dot3name set 1
+          printf '%s\n' 'CARGO_HOME=D:\cargo' 'GOCACHE=D:\go-build' 'GOMODCACHE=D:\go-mod' >>"$GITHUB_ENV"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          prefix-key: v1-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Saved logins must survive the upgrade, so on macOS and Windows this
+      # also swaps tokens between the builds in the runner's own keyring.
+      - name: Compare with the Go build
+        env:
+          PARITY_OS_KEYRING: "1"
+          PARITY_PROFILE: ci
+          HALF: ${{ matrix.half == 'commands' && '-run' || '-skip' }}
+        run: |
+          # Shells and a keyring for the tests, while the first line below builds.
+          if [ "$RUNNER_OS" = Linux ]; then
+            (sudo apt-get update -qq && sudo apt-get install -y -qq dbus-daemon fish gnome-keyring zsh) >apt.log 2>&1 &
+          fi
+          scripts/parity.sh -run '^$'
+          wait || true
+          # The script `make parity` runs.
+          scripts/parity.sh -v -parallel 8 "$HALF" '^Test(Auth|Completion|Skill|Parity($|Doctor|Hooks))' >parity.log ||
+            { grep -vE '^ *(=== |--- (PASS|SKIP))' parity.log; exit 1; }
+          grep -E '^--- PASS' parity.log | sed -E 's/.*: (\w+) \((.*)s\)/\2 s \1/' | sort -rn | head -12
+      # By name, so a skipped test cannot pass for a tested one.
+      - name: Swap logins in the system's keyring
+        if: matrix.half == 'commands'
+        env:
+          PARITY_OS_KEYRING: "1"
+          PARITY_PROFILE: ci
+        run: |
+          scripts/parity.sh -v -run '^TestAuthKeyring$' | tee keyring.log
+          grep -q -- '--- PASS: TestAuthKeyring ' keyring.log
+
+  # Real binaries, from Go to Rust and back, through a fake GitHub.
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Windows' # As in the rust job.
+        shell: bash
+        run: |
+          fsutil 8dot3name set 1
+          printf '%s\n' 'CARGO_HOME=D:\cargo' 'GOCACHE=D:\go-build' 'GOMODCACHE=D:\go-mod' >>"$GITHUB_ENV"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          prefix-key: v1-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: |
+          go test -count=1 -v -timeout 15m ./test/upgrade | tee upgrade.log
+          grep -q -- '--- PASS: TestGoToRustAndBack ' upgrade.log
+

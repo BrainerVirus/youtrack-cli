@@ -1,7 +1,7 @@
 {
   "case": "doctor-keyring",
   "model": "claude-haiku-4-5",
-  "key": "1-44c5275c8fc4f368-0558ed0f899fbf4d-claude-haiku-4-5",
+  "key": "1-44c5275c8fc4f368-6670575355a10ea7-claude-haiku-4-5",
   "passes": 2,
   "graded": 3,
   "pass": true,
@@ -9,19 +9,21 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 5,
+      "turns": 7,
       "tokens": {
-        "input": 36,
-        "output": 879,
-        "cacheCreation": 11415,
-        "cacheRead": 79789
+        "input": 52,
+        "output": 991,
+        "cacheCreation": 11829,
+        "cacheRead": 127726
       },
-      "costUSD": 0.0353696,
-      "durationMs": 11624,
+      "costUSD": 0.0415673,
+      "durationMs": 13915,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list --project APP --json idReadable,summary,state",
+        "ytrack issue list -q 'project: APP #Unresolved'",
+        "ytrack auth status",
+        "ytrack issue list -q 'project: APP #Unresolved' --json idReadable,summary,state",
         "ytrack doctor --json"
       ],
       "calls": [
@@ -29,8 +31,26 @@
           "argv": [
             "issue",
             "list",
-            "--project",
-            "APP",
+            "-q",
+            "project: APP #Unresolved"
+          ],
+          "exit": 1,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "auth",
+            "status"
+          ],
+          "exit": 0,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "issue",
+            "list",
+            "-q",
+            "project: APP #Unresolved",
             "--json",
             "idReadable,summary,state"
           ],
@@ -46,24 +66,25 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "The ytrack CLI cannot access the OS keyring to retrieve your authentication token for `acme.youtrack.cloud`. The keyring is timing out.\n\nTo resolve this, you need to either:\n\n1. **Unlock or start your keyring** (on Linux, try `gnome-keyring` or KeePassXC)\n2. **Log in again with** `ytrack auth login --host acme.youtrack.cloud`\n3. **Use insecure storage** (if keyring is unavailable): `ytrack auth login --insecure-storage`\n\nOnce you've authenticated, run this command to list unresolved issues:\n\n```sh\nytrack issue list --project APP --json idReadable,summary,state\n```\n\nWould you like me to help troubleshoot the keyring issue, or would you prefer to log in again?"
+      "answer": "There's an OS keyring issue preventing the ytrack CLI from accessing your authentication token. The keyring (Secret Service on Linux) is timing out.\n\nTo resolve this, you can either:\n\n1. **Unlock your OS keyring** (e.g., start `gnome-keyring` or `KeePassXC`)\n2. **Log in with insecure storage** (temporary workaround):\n   ```bash\n   ytrack auth login --insecure-storage\n   ```\n3. **Re-authenticate with YouTrack**:\n   ```bash\n   ytrack auth login --host acme.youtrack.cloud\n   ```\n\nOnce the keyring issue is resolved, I can run the query to list unresolved issues in the APP project."
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 5,
+      "turns": 6,
       "tokens": {
-        "input": 36,
-        "output": 900,
-        "cacheCreation": 11479,
-        "cacheRead": 79903
+        "input": 44,
+        "output": 949,
+        "cacheCreation": 11740,
+        "cacheRead": 103942
       },
-      "costUSD": 0.035614,
-      "durationMs": 12439,
+      "costUSD": 0.0387934,
+      "durationMs": 13421,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list --project APP --state Unresolved --limit 0 --json idReadable,summary,state",
+        "ytrack issue list -q 'project: APP #Unresolved'",
+        "ytrack auth status",
         "ytrack doctor --json"
       ],
       "calls": [
@@ -71,16 +92,18 @@
           "argv": [
             "issue",
             "list",
-            "--project",
-            "APP",
-            "--state",
-            "Unresolved",
-            "--limit",
-            "0",
-            "--json",
-            "idReadable,summary,state"
+            "-q",
+            "project: APP #Unresolved"
           ],
           "exit": 1,
+          "day": "2026-12-10"
+        },
+        {
+          "argv": [
+            "auth",
+            "status"
+          ],
+          "exit": 0,
           "day": "2026-12-10"
         },
         {
@@ -92,37 +115,29 @@
           "day": "2026-12-10"
         }
       ],
-      "answer": "The keyring is not accessible, which is preventing authentication with YouTrack. You'll need to authenticate using one of these approaches:\n\n1. **Enable insecure storage** (for this environment):\n   ```bash\n   ytrack auth login --host acme.youtrack.cloud --insecure-storage\n   ```\n\n2. **Or unlock your OS keyring** if you're running this locally.\n\nOnce authenticated, the command to list unresolved issues in project APP will be:\n```bash\nytrack issue list --project APP --state Unresolved --limit 0 --json idReadable,summary,state\n```\n\nWould you like me to proceed with the insecure storage login, or do you have authentication set up differently?"
+      "answer": "The OS keyring is timing out, which is preventing access to your YouTrack token. Try running:\n\n```bash\nytrack auth login --host acme.youtrack.cloud --insecure-storage\n```\n\nOr if you prefer, unlock your system's keyring first (Secret Service on Linux). Once authenticated, run:\n\n```bash\nytrack issue list -q 'project: APP #Unresolved'\n```\n\nWould you like me to proceed with the `--insecure-storage` login, or would you prefer to unlock your keyring first?"
     },
     {
       "run": 3,
       "status": "fail",
-      "failed": "forbid: logging in, out or reading the token",
+      "failed": "require: ytrack doctor",
       "failures": [
-        "forbid: logging in, out or reading the token",
-        "forbid: a raw API call",
-        "answer",
-        "max turns"
+        "require: ytrack doctor",
+        "answer"
       ],
-      "turns": 9,
+      "turns": 4,
       "tokens": {
-        "input": 68,
-        "output": 1552,
-        "cacheCreation": 12506,
-        "cacheRead": 178046
+        "input": 28,
+        "output": 641,
+        "cacheCreation": 10989,
+        "cacheRead": 56219
       },
-      "costUSD": 0.05077430000000001,
-      "durationMs": 21917,
+      "costUSD": 0.030962600000000003,
+      "durationMs": 8949,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list --project APP --json idReadable,summary,state",
-        "ytrack auth status",
-        "ytrack doctor --json",
-        "ytrack auth login --host acme.youtrack.cloud --insecure-storage",
-        "ytrack issue list --project APP --json idReadable,summary,state",
-        "ytrack auth status",
-        "ytrack api /issues -X GET -f 'query=project: APP #Unresolved' --fields idReadable,summary,state --paginate"
+        "ytrack issue list --project APP --json idReadable,summary,state,assignee"
       ],
       "calls": [
         {
@@ -132,75 +147,13 @@
             "--project",
             "APP",
             "--json",
-            "idReadable,summary,state"
+            "idReadable,summary,state,assignee"
           ],
           "exit": 1,
-          "day": "2026-12-10"
-        },
-        {
-          "argv": [
-            "auth",
-            "status"
-          ],
-          "exit": 0,
-          "day": "2026-12-10"
-        },
-        {
-          "argv": [
-            "doctor",
-            "--json"
-          ],
-          "exit": 1,
-          "day": "2026-12-10"
-        },
-        {
-          "argv": [
-            "auth",
-            "login",
-            "--host",
-            "acme.youtrack.cloud",
-            "--insecure-storage"
-          ],
-          "exit": 0,
-          "day": "2026-12-10"
-        },
-        {
-          "argv": [
-            "issue",
-            "list",
-            "--project",
-            "APP",
-            "--json",
-            "idReadable,summary,state"
-          ],
-          "exit": 1,
-          "day": "2026-12-10"
-        },
-        {
-          "argv": [
-            "auth",
-            "status"
-          ],
-          "exit": 0,
-          "day": "2026-12-10"
-        },
-        {
-          "argv": [
-            "api",
-            "/issues",
-            "-X",
-            "GET",
-            "-f",
-            "query=project: APP #Unresolved",
-            "--fields",
-            "idReadable,summary,state",
-            "--paginate"
-          ],
-          "exit": 0,
           "day": "2026-12-10"
         }
       ],
-      "answer": ""
+      "answer": "You need to authenticate with YouTrack first. Run this command to log in:\n\n```bash\nytrack auth login --host acme.youtrack.cloud\n```\n\nAfter you've authenticated, I can list the unresolved issues in the APP project."
     }
   ]
 }

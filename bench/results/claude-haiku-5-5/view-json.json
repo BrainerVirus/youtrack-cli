@@ -1,7 +1,7 @@
 {
   "case": "view-json",
   "model": "claude-haiku-5-5",
-  "key": "1-fdb7b965f8966f6e-48ccf401f04fcecd-claude-haiku-5-5",
+  "key": "2-fdb7b965f8966f6e-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 272,
-        "cacheCreation": 9658,
-        "cacheRead": 47473
+        "output": 226,
+        "cacheCreation": 11379,
+        "cacheRead": 49901
       },
-      "costUSD": 0.0025429299999999997,
-      "durationMs": 4588,
+      "costUSD": 0.00302301,
+      "durationMs": 8591,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue view APP-123 --json state,assignee"
+        "ytrack issue view APP-123 --json summary,state,assignee"
       ],
       "calls": [
         {
@@ -30,13 +30,14 @@
             "view",
             "APP-123",
             "--json",
-            "state,assignee"
+            "summary,state,assignee"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 is **In Progress**, assigned to **Jane Doe** (login `jdoe`)."
+      "answer": "APP-123 (\"Login fails on Safari\") is **In Progress** and assigned to **Jane Doe** (`jdoe`).",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -44,16 +45,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 273,
-        "cacheCreation": 9696,
-        "cacheRead": 47475
+        "output": 199,
+        "cacheCreation": 11436,
+        "cacheRead": 49891
       },
-      "costUSD": 0.00255105,
-      "durationMs": 4823,
+      "costUSD": 0.00302081,
+      "durationMs": 9310,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue view APP-123 --json idReadable,summary,state,assignee"
+        "ytrack issue view APP-123 --json summary,state,assignee"
       ],
       "calls": [
         {
@@ -62,13 +63,14 @@
             "view",
             "APP-123",
             "--json",
-            "idReadable,summary,state,assignee"
+            "summary,state,assignee"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 (\"Login fails on Safari\") is in **In Progress** and assigned to **Jane Doe** (login `jdoe`)."
+      "answer": "APP-123, \"Login fails on Safari\", is **In Progress** and assigned to **Jane Doe** (login `jdoe`).",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -76,16 +78,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 288,
-        "cacheCreation": 9682,
-        "cacheRead": 47461
+        "output": 291,
+        "cacheCreation": 11552,
+        "cacheRead": 49979
       },
-      "costUSD": 0.00255561,
-      "durationMs": 4699,
+      "costUSD": 0.00309089,
+      "durationMs": 9045,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue view APP-123 --json idReadable,summary,state,assignee"
+        "ytrack issue view APP-123 --json summary,state,assignee"
       ],
       "calls": [
         {
@@ -94,13 +96,14 @@
             "view",
             "APP-123",
             "--json",
-            "idReadable,summary,state,assignee"
+            "summary,state,assignee"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 (\"Login fails on Safari\") is **In Progress** and assigned to **Jane Doe** (login `jdoe`)."
+      "answer": "APP-123 (\"Login fails on Safari\") is **In Progress** and assigned to **Jane Doe** (`jdoe`).",
+      "tokenChecked": true
     }
   ]
 }

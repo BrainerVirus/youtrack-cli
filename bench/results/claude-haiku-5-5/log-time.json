@@ -1,7 +1,7 @@
 {
   "case": "log-time",
   "model": "claude-haiku-5-5",
-  "key": "1-fd654376b92f2d39-d299438823837915-claude-haiku-5-5",
+  "key": "2-fd654376b92f2d39-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 626,
-        "cacheCreation": 11543,
-        "cacheRead": 49813
+        "output": 318,
+        "cacheCreation": 11429,
+        "cacheRead": 49900
       },
-      "costUSD": 0.0033238300000000003,
-      "durationMs": 11804,
+      "costUSD": 0.0030764000000000004,
+      "durationMs": 5779,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --type 'Code review' --text 'Code review'"
+        "ytrack work-item add APP-123 --duration 1h30m --text 'Code review'"
       ],
       "calls": [
         {
@@ -31,18 +31,15 @@
             "APP-123",
             "--duration",
             "1h30m",
-            "--date",
-            "2026-12-23",
-            "--type",
-            "Code review",
             "--text",
             "Code review"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "I logged 1h30m on APP-123 for 2026-12-23, with the text \"Code review\" (work item ID 115-3).\n\nI read \"work type code review\" as the work item type and passed `--type 'Code review'`, and the command accepted it. If your instance uses a different type name, say so and I'll fix the entry with `work-item edit`."
+      "answer": "I logged 1h30m on APP-123 for today (2026-12-24) with the text \"Code review\". The work item ID is 115-3.\n\nI didn't set a work item type, so YouTrack's default applies.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -50,16 +47,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 366,
-        "cacheCreation": 11315,
-        "cacheRead": 49831
+        "output": 350,
+        "cacheCreation": 11490,
+        "cacheRead": 50001
       },
-      "costUSD": 0.0030769100000000004,
-      "durationMs": 8339,
+      "costUSD": 0.0031056100000000004,
+      "durationMs": 6810,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --text 'Code review'"
+        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-24 --type \"Code review\" --text \"Code review\""
       ],
       "calls": [
         {
@@ -70,15 +67,18 @@
             "--duration",
             "1h30m",
             "--date",
-            "2026-12-23",
+            "2026-12-24",
+            "--type",
+            "Code review",
             "--text",
             "Code review"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Logged 1h30m (90 minutes) of code review on APP-123, dated 2026-12-23. The work item ID is 115-3.\n\nI left the work item type unset, so YouTrack's default applies. If you want it tagged as Development or similar, I can edit it."
+      "answer": "Logged 1h30m on APP-123 for 2026-12-24 as a \"Code review\" work item, with the text \"Code review\". The work item ID is 115-3.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -86,16 +86,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 300,
-        "cacheCreation": 11286,
-        "cacheRead": 49802
+        "output": 360,
+        "cacheCreation": 11484,
+        "cacheRead": 49999
       },
-      "costUSD": 0.00303782,
-      "durationMs": 8067,
+      "costUSD": 0.0031943899999999996,
+      "durationMs": 15431,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --text 'Code review'"
+        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-24 --text 'Code review'"
       ],
       "calls": [
         {
@@ -106,15 +106,16 @@
             "--duration",
             "1h30m",
             "--date",
-            "2026-12-23",
+            "2026-12-24",
             "--text",
             "Code review"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Logged 1h30m on APP-123 for 2026-12-23, with the text \"Code review\". The work item ID is 115-3."
+      "answer": "I logged 1h30m of code review time on APP-123, dated 2026-12-24, with the text \"Code review\". The work item ID is 115-3: https://acme.youtrack.cloud/issue/APP-123\n\nI didn't set a work type, so YouTrack's default applies.",
+      "tokenChecked": true
     }
   ]
 }

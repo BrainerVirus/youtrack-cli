@@ -1,7 +1,7 @@
 {
   "case": "log-time",
   "model": "claude-haiku-4-5",
-  "key": "1-fd654376b92f2d39-0558ed0f899fbf4d-claude-haiku-4-5",
+  "key": "1-fd654376b92f2d39-d299438823837915-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 626,
-        "cacheCreation": 11045,
-        "cacheRead": 56261
+        "output": 516,
+        "cacheCreation": 11193,
+        "cacheRead": 56325
       },
-      "costUSD": 0.031132200000000002,
-      "durationMs": 9617,
+      "costUSD": 0.030819000000000003,
+      "durationMs": 9775,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1.5h --text 'Code review'"
+        "ytrack work-item add APP-123 --duration 1h30m --text 'Code review'"
       ],
       "calls": [
         {
@@ -30,15 +30,15 @@
             "add",
             "APP-123",
             "--duration",
-            "1.5h",
+            "1h30m",
             "--text",
             "Code review"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "Done! I've logged 1.5 hours on APP-123 for code review today (work item ID: 115-3)."
+      "answer": "Done! I've logged 1 hour 30 minutes of code review time on APP-123 (work item 115-3). The time is now recorded in YouTrack."
     },
     {
       "run": 2,
@@ -46,48 +46,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 597,
-        "cacheCreation": 11019,
-        "cacheRead": 56280
+        "output": 459,
+        "cacheCreation": 11165,
+        "cacheRead": 56357
       },
-      "costUSD": 0.0308096,
-      "durationMs": 9368,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack work-item add APP-123 --duration \"1h 30m\" --date 2026-12-10 --text \"Code review\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "work-item",
-            "add",
-            "APP-123",
-            "--duration",
-            "1h 30m",
-            "--date",
-            "2026-12-10",
-            "--text",
-            "Code review"
-          ],
-          "exit": 0,
-          "day": "2026-12-10"
-        }
-      ],
-      "answer": "Done! I've logged 1 hour 30 minutes on APP-123 for today as \"Code review\" (work item 115-3)."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 28,
-        "output": 599,
-        "cacheCreation": 10992,
-        "cacheRead": 56232
-      },
-      "costUSD": 0.0308433,
-      "durationMs": 8734,
+      "costUSD": 0.0304202,
+      "durationMs": 9458,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -105,10 +69,44 @@
             "Code review"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-23"
         }
       ],
-      "answer": "Done. I've logged 1.5 hours of code review time on APP-123. The work item ID is 115-3, and you can view it at https://acme.youtrack.cloud/issue/APP-123."
+      "answer": "Done! Logged 1.5 hours of code review time to APP-123. Work item ID: 115-3."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 28,
+        "output": 594,
+        "cacheCreation": 11264,
+        "cacheRead": 56361
+      },
+      "costUSD": 0.0312941,
+      "durationMs": 9982,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item add APP-123 --duration 1.5h --text \"Code review\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "APP-123",
+            "--duration",
+            "1.5h",
+            "--text",
+            "Code review"
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        }
+      ],
+      "answer": "Done! I've logged 1.5 hours of code review time on APP-123. The work item (ID: 115-3) is now recorded in YouTrack for today."
     }
   ]
 }

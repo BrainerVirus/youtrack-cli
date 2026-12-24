@@ -1,7 +1,7 @@
 {
   "case": "set-field-es",
   "model": "claude-haiku-4-5",
-  "key": "1-01c86e605c442e01-6670575355a10ea7-claude-haiku-4-5",
+  "key": "2-61c34e00077a1f38-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,21 +9,33 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 4,
+      "turns": 5,
       "tokens": {
-        "input": 28,
-        "output": 407,
-        "cacheCreation": 10836,
-        "cacheRead": 56232
+        "input": 35,
+        "output": 880,
+        "cacheCreation": 11928,
+        "cacheRead": 80780
       },
-      "costUSD": 0.0296007,
-      "durationMs": 6680,
+      "costUSD": 0.0366589,
+      "durationMs": 18695,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
+        "ytrack project fields APP --json name,type | head -20",
         "ytrack issue edit APP-123 --field 'Priority=Critical'"
       ],
       "calls": [
+        {
+          "argv": [
+            "project",
+            "fields",
+            "APP",
+            "--json",
+            "name,type"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
         {
           "argv": [
             "issue",
@@ -33,29 +45,40 @@
             "Priority=Critical"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've set the Priority of issue APP-123 to Critical in your YouTrack instance."
+      "answer": "Done! I've successfully set the Priority of issue APP-123 to Critical. The update was confirmed by YouTrack.",
+      "tokenChecked": true
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 4,
+      "turns": 5,
       "tokens": {
-        "input": 28,
-        "output": 720,
-        "cacheCreation": 11119,
-        "cacheRead": 56353
+        "input": 35,
+        "output": 629,
+        "cacheCreation": 11641,
+        "cacheRead": 80518
       },
-      "costUSD": 0.0317373,
-      "durationMs": 11108,
+      "costUSD": 0.0347862,
+      "durationMs": 11467,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
+        "ytrack project fields APP",
         "ytrack issue edit APP-123 --field 'Priority=Critical'"
       ],
       "calls": [
+        {
+          "argv": [
+            "project",
+            "fields",
+            "APP"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
         {
           "argv": [
             "issue",
@@ -65,23 +88,24 @@
             "Priority=Critical"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've successfully set the Priority of issue APP-123 to Critical. The ytrack CLI handled the Spanish YouTrack instance and updated the field without issues."
+      "answer": "Done! I've set the Priority of issue APP-123 to Critical. The update was successful on your YouTrack instance at https://acme.youtrack.cloud/issue/APP-123.",
+      "tokenChecked": true
     },
     {
       "run": 3,
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 508,
-        "cacheCreation": 10889,
-        "cacheRead": 56200
+        "input": 27,
+        "output": 734,
+        "cacheCreation": 11569,
+        "cacheRead": 56458
       },
-      "costUSD": 0.030272499999999997,
-      "durationMs": 8526,
+      "costUSD": 0.0327352,
+      "durationMs": 16506,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -97,10 +121,11 @@
             "Priority=Critical"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've set the Priority of issue APP-123 to Critical. The ytrack CLI handled the Spanish YouTrack instance without issue—field names work in English regardless of the UI language."
+      "answer": "Done. I've set the Priority of issue APP-123 to Critical. The issue is now updated at https://acme.youtrack.cloud/issue/APP-123.",
+      "tokenChecked": true
     }
   ]
 }

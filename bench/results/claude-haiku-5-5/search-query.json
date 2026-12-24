@@ -1,7 +1,7 @@
 {
   "case": "search-query",
   "model": "claude-haiku-5-5",
-  "key": "1-618b93a1905fddff-48ccf401f04fcecd-claude-haiku-5-5",
+  "key": "2-618b93a1905fddff-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,34 +12,37 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 275,
-        "cacheCreation": 9629,
-        "cacheRead": 47427
+        "output": 448,
+        "cacheCreation": 11446,
+        "cacheRead": 49897
       },
-      "costUSD": 0.0025381700000000006,
-      "durationMs": 4902,
+      "costUSD": 0.0031477700000000003,
+      "durationMs": 8994,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list -q 'project: APP tag: regression #Unresolved' --json idReadable --limit 0"
+        "ytrack issue list --project APP -q 'tag: regression #Unresolved' --limit 0 --json idReadable,summary,state,tags"
       ],
       "calls": [
         {
           "argv": [
             "issue",
             "list",
+            "--project",
+            "APP",
             "-q",
-            "project: APP tag: regression #Unresolved",
-            "--json",
-            "idReadable",
+            "tag: regression #Unresolved",
             "--limit",
-            "0"
+            "0",
+            "--json",
+            "idReadable,summary,state,tags"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- APP-201\n- APP-207\n\nI used the query `project: APP tag: regression #Unresolved` with no result limit."
+      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- **APP-201**: Crash when saving a draft (Open)\n- **APP-207**: Search returns stale results (In Progress)\n\nI filtered with `project: APP tag: regression #Unresolved`. The `tags` field came back null in the output, so I relied on the query filter rather than checking each issue's tags directly.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -47,34 +50,37 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 284,
-        "cacheCreation": 9629,
-        "cacheRead": 47427
+        "output": 317,
+        "cacheCreation": 11455,
+        "cacheRead": 49981
       },
-      "costUSD": 0.0025426700000000003,
-      "durationMs": 5121,
+      "costUSD": 0.00308341,
+      "durationMs": 10225,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list -q 'project: APP tag: regression #Unresolved' --json idReadable --limit 0"
+        "ytrack issue list --project APP -q 'tag: regression #Unresolved' --json idReadable --limit 0"
       ],
       "calls": [
         {
           "argv": [
             "issue",
             "list",
+            "--project",
+            "APP",
             "-q",
-            "project: APP tag: regression #Unresolved",
+            "tag: regression #Unresolved",
             "--json",
             "idReadable",
             "--limit",
             "0"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "There are two unresolved issues in project APP tagged `regression`:\n\n- APP-201\n- APP-207\n\nI used the query `project: APP tag: regression #Unresolved` with `--limit 0` so all matches came back."
+      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- APP-201\n- APP-207\n\nI used the query `project: APP tag: regression #Unresolved`, which covers all unresolved issues, not just the first page.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -82,34 +88,37 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 293,
-        "cacheCreation": 9629,
-        "cacheRead": 47427
+        "output": 313,
+        "cacheCreation": 11460,
+        "cacheRead": 49981
       },
-      "costUSD": 0.0025471700000000005,
-      "durationMs": 5234,
+      "costUSD": 0.0030819100000000006,
+      "durationMs": 9500,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list -q 'project: APP tag: regression #Unresolved' --json idReadable --limit 0"
+        "ytrack issue list --project APP -q 'tag: regression #Unresolved' --json idReadable --limit 0"
       ],
       "calls": [
         {
           "argv": [
             "issue",
             "list",
+            "--project",
+            "APP",
             "-q",
-            "project: APP tag: regression #Unresolved",
+            "tag: regression #Unresolved",
             "--json",
             "idReadable",
             "--limit",
             "0"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- APP-201\n- APP-207\n\nI ran `ytrack issue list -q 'project: APP tag: regression #Unresolved'` with no result limit, so this is the full set."
+      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- APP-201\n- APP-207\n\nI used the query `project: APP tag: regression #Unresolved` with no result limit, so this is the full set.",
+      "tokenChecked": true
     }
   ]
 }

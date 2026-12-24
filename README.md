@@ -3,7 +3,7 @@
 [![CI](https://github.com/BrainerVirus/youtrack-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/BrainerVirus/youtrack-cli/actions/workflows/ci.yml)
 [![Vulnerabilities](https://github.com/BrainerVirus/youtrack-cli/actions/workflows/vulncheck.yml/badge.svg)](https://github.com/BrainerVirus/youtrack-cli/actions/workflows/vulncheck.yml)
 [![Release](https://img.shields.io/github/v/release/BrainerVirus/youtrack-cli?sort=semver)](https://github.com/BrainerVirus/youtrack-cli/releases/latest)
-[![Go](https://img.shields.io/github/go-mod/go-version/BrainerVirus/youtrack-cli)](go.mod)
+[![Rust](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FBrainerVirus%2Fyoutrack-cli%2Fmain%2Frust-toolchain.toml&query=%24.toolchain.channel&label=rust)](rust-toolchain.toml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/banner-dark.svg"><img src="docs/img/banner.svg" alt="ytrack, YouTrack from your terminal for people and coding agents: a departure board of commands, the host each goes to and its status" width="100%"></picture></p>
@@ -15,7 +15,8 @@ JetBrains.
 It reads, searches, creates and edits issues, comments with attachments,
 links issues, applies YouTrack commands, tracks time, calls the raw REST API,
 and ships an [agent skill](#agent-skill) that teaches coding agents to do the
-same. It keeps itself up to date with signed releases.
+same. It is one small, fast binary with no runtime to install, and it keeps
+itself up to date with signed releases.
 
 [How it works](https://brainervirus.github.io/youtrack-cli/): an animated,
 illustrated tour of which host answers, how `--field` resolves, retries,
@@ -37,12 +38,13 @@ Windows (PowerShell; installs to `%LOCALAPPDATA%\Programs\ytrack`):
 irm https://raw.githubusercontent.com/BrainerVirus/youtrack-cli/main/install.ps1 | iex
 ```
 
-Or `brew install brainervirus/tap/ytrack`, or
-`go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest`.
+Or `go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest`.
 
 The scripts check the archive's SHA-256 against the release's checksums file
-(and that file's cosign signature when `cosign` is installed) and install
-shell completions. Options, archives, verifying a download and upgrades:
+(and that file's cosign signature when `cosign` is installed). `install.sh`
+also installs shell completions; `install.ps1` prints the line that turns them
+on. `go install` fetches the release on ytrack's first run.
+Options, archives, verifying a download and upgrades:
 [docs/install.md](docs/install.md).
 
 ## Log in
@@ -134,8 +136,10 @@ Upgrades check a cosign signature pinned to this repository's release
 workflow and the archive's SHA-256 before replacing anything. ytrack also
 upgrades itself in the background once a newer release is a day old; turn
 that off with `auto_upgrade: false` in `config.yml` or
-`YTRACK_NO_AUTO_UPGRADE=1`. Homebrew, Scoop and WinGet installs are left to
-their package manager. See [docs/install.md](docs/install.md#upgrades).
+`YTRACK_NO_AUTO_UPGRADE=1`. See [docs/install.md](docs/install.md#upgrades).
+
+ytrack was written in Go up to 0.10; an upgrade from there keeps your logins
+and settings. What changes: [docs/install.md](docs/install.md#coming-from-the-go-version).
 
 ## Troubleshooting
 
@@ -167,10 +171,11 @@ Exit codes: 0 success, 1 failure (including usage errors), 2 cancelled,
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to build, test and release,
-[AGENTS.md](AGENTS.md) for layout and conventions, and
+[AGENTS.md](AGENTS.md) for what lives where and the rules a change keeps, and
 [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 
-MIT. Parts are adapted from [GitHub CLI](https://github.com/cli/cli) (MIT);
-see [NOTICE](NOTICE).
+MIT. Parts are adapted from [GitHub CLI](https://github.com/cli/cli) and
+[gojq](https://github.com/itchyny/gojq) (MIT) and Go (BSD-3-Clause); see
+[NOTICE](NOTICE).

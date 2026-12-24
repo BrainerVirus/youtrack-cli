@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
+### Changed
+
+- ytrack is now written in Rust. Commands, flags, output, exit codes, logins and settings stay the same, and `ytrack upgrade` or the background upgrade installs it like any other release. It is about a third of the size, uses about a third of the memory and spends about a quarter of the time on a list of issues: see Performance below. A few corner cases differ: see [Known differences](docs/design/rust-port.md#known-differences).
+- `go install …/cmd/ytrack@latest` installs a small program that replaces itself with the signed release on its first run. From then on ytrack upgrades itself.
+- `ytrack upgrade --version` refuses a release or a signature of another version than the one you name.
+- `ytrack feedback` hides more private data: values of keys such as `my_token=` and `DB_PASSWORD=`, logins in `curl -u` and `.netrc`, `Authorization` and cookie headers, private keys, what follows `--password` or `password is`, tokens of GitHub, GitLab, Slack, AWS and other services, names of servers it was not told about, URLs with an IPv6 address, and known names or project keys next to a letter outside ASCII. Text such as `std::fs::read` and `max_token_count=4096` now stays.
+- The agent skill tells an agent to load it before drafting a comment, so hours from the user's notes stay out, to leave a token file closed and every login to the user, to unlock a keyring that does not answer rather than log in again, and shows how `issue edit --json` prints what changed. It no longer repeats in its references what its main page says.
+
+### Performance
+
+0.10.1 (Go) against this release (Rust), Linux on Intel and AMD:
+
+| | 0.10.1 | Now | |
+|---|---|---|---|
+| Download | 12.6 MB | 3.5 MB | 72% smaller |
+| Installed | 20.8 MB | 7.6 MB | 63% smaller |
+| Memory, `issue list` | 17.4 MB | 6.3 MB | 64% less |
+| Memory, 2,000 issues | 18.9 MB | 6.7 MB | 65% less |
+| `issue list` | 13.9 ms | 3.2 ms | 4 times as fast |
+| `issue list --json`, every field | 13.8 ms | 3.4 ms | 4 times as fast |
+| `issue list`, 2,000 issues | 35 ms | 15 ms | twice as fast |
+| `--help` | 3.3 ms | 0.6 ms | over 5 times as fast |
+
+| Installed on | 0.10.1 | Now | |
+|---|---|---|---|
+| Linux, ARM | 19.0 MB | 6.4 MB | 66% smaller |
+| macOS, Apple silicon | 19.3 MB | 5.2 MB | 73% smaller |
+| macOS, Intel | 20.9 MB | 6.1 MB | 71% smaller |
+| Windows, Intel and AMD | 21.0 MB | 6.3 MB | 70% smaller |
+| Windows, ARM | 19.0 MB | 5.5 MB | 71% smaller |
+
+The times are ytrack's own, over HTTPS against a test server on the same machine. A real YouTrack adds the
+network and its own time to answer, which are the same as before, so a command feels faster by less than this.
+They are the middle one of three GitHub runners, each the median of 60 to 300 runs of `test/parity/bench.sh`.
+
+### Fixed
+
+- `issue activities` names what changed the same way whatever the instance's language: `State`, `tag`, `work`, `Depends on`. On a Spanish instance it printed `Estado`, `etiqueta`, `trabajo`, `Depende de`, so a script that selected a field by name found nothing.
+- Periods such as an estimate are always shown in `w`, `d`, `h` and `m`, the units `--field` takes. A Spanish instance's `1s 2d 4h 30m` was printed as it came, and ytrack refused it when typed back.
+- `timezone` in `config.yml` works on Windows.
+- Ctrl-C at a question cancels at once; it used to take a second one.
+- A description written in the editor for `issue create` or `issue edit` is no longer lost when YouTrack refuses it, the request fails or you press Ctrl-C: like a comment, it stays in a file and ytrack says where. The answers you type for `ytrack feedback` are kept the same way when the issue is not sent.
+- An editor that fails or is stopped no longer takes the text with it, comments included: ytrack says which file has it. An editor that Ctrl-C ends always means `cancelled`, exit code 2.
+- A folder rule of `auth paths` works for a folder whose name is not UTF-8.
+
 ## [0.10.1] - 2026-12-23
 
 ### Changed

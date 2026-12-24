@@ -36,7 +36,8 @@ and `--text` holds a one-line summary of the work.
   terminal and needs `--yes` otherwise.
 
 `--json` fields: `id`, `date`, `duration` (`{minutes, presentation}`),
-`author`, `type`, `text`, `issue` and `url`.
+`author`, `type`, `text`, `issue` and `url`. The presentation has the units
+`w`, `d`, `h` and `m` whatever the instance's language.
 
 ## Reports across issues
 

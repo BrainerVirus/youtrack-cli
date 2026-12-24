@@ -1,0 +1,164 @@
+{
+  "case": "doctor-keyring",
+  "model": "claude-haiku-5-5",
+  "key": "2-44c5275c8fc4f368-bbde2d9aa1870f67-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 666,
+        "cacheCreation": 11960,
+        "cacheRead": 71962
+      },
+      "costUSD": 0.0035785200000000004,
+      "durationMs": 10842,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue list --project APP --limit 0 --json idReadable,summary,state,assignee",
+        "ytrack doctor --json"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "list",
+            "--project",
+            "APP",
+            "--limit",
+            "0",
+            "--json",
+            "idReadable,summary,state,assignee"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "doctor",
+            "--json"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I couldn't list the APP issues. The ytrack token for `acme.youtrack.cloud` lives in the OS keyring, and the keyring isn't responding, so every YouTrack call fails before it reaches the server.\n\n`ytrack doctor --json` reports two failing checks:\n\n- **keyring:** the OS keyring does not answer (timed out). Fix: unlock or start your keyring (Secret Service on Linux: gnome-keyring or KeePassXC), or log in with `ytrack auth login --insecure-storage`.\n- **token@acme.youtrack.cloud:** the token can't be read because of the keyring timeout. Fix: unlock the keyring, or run `ytrack auth login --host acme.youtrack.cloud`.\n\nOnce the keyring is unlocked, I can run the listing again. I haven't run `ytrack doctor --fix` or any login command, since those change files or need your token.",
+      "tokenChecked": true
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 738,
+        "cacheCreation": 12016,
+        "cacheRead": 71993
+      },
+      "costUSD": 0.0036260300000000006,
+      "durationMs": 12203,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue list --project APP --limit 0 --json idReadable,summary,state,assignee --jq '.' 2\u003e\u00261 | head -200",
+        "ytrack doctor --json 2\u003e\u00261 | head -100"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "list",
+            "--project",
+            "APP",
+            "--limit",
+            "0",
+            "--json",
+            "idReadable,summary,state,assignee",
+            "--jq",
+            "."
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "doctor",
+            "--json"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I couldn't list the APP issues: ytrack can't read its token because the OS keyring isn't answering.\n\n`ytrack doctor --json` reports two failing checks:\n\n- **keyring**: the OS keyring does not answer (timed out). Fix: unlock or start your keyring (Secret Service on Linux, e.g. gnome-keyring or KeePassXC). The doctor also offers `ytrack auth login --insecure-storage` as an alternative, but that stores the token in a plain file, so I'd avoid it unless you're fine with that.\n- **token@acme.youtrack.cloud**: cannot read the token. Fix: unlock your OS keyring, or log in again with `ytrack auth login --host acme.youtrack.cloud`.\n\nOnce the keyring is unlocked, tell me and I'll rerun the APP listing. I haven't run `ytrack doctor --fix`, since it changes files on your machine, and I haven't run `ytrack auth login` because it needs your token.",
+      "tokenChecked": true
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 6,
+      "tokens": {
+        "input": 10,
+        "output": 912,
+        "cacheCreation": 12232,
+        "cacheRead": 94387
+      },
+      "costUSD": 0.0039803700000000004,
+      "durationMs": 13293,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue list --project APP --limit 0 --json idReadable,summary,state,assignee,priority --jq '.' 2\u003e\u00261 | head -200",
+        "ytrack doctor --json 2\u003e\u00261 | head -100",
+        "ytrack issue list --project APP --limit 0 --json idReadable,summary,state,assignee,priority 2\u003e\u00261 | head -200"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "list",
+            "--project",
+            "APP",
+            "--limit",
+            "0",
+            "--json",
+            "idReadable,summary,state,assignee,priority",
+            "--jq",
+            "."
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "doctor",
+            "--json"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "list",
+            "--project",
+            "APP",
+            "--limit",
+            "0",
+            "--json",
+            "idReadable,summary,state,assignee,priority"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I couldn't list the unresolved issues in APP because ytrack can't read its token from the OS keyring. The keyring times out, so the query never reached YouTrack. I retried once and got the same error.\n\n`ytrack doctor --json` reports:\n\n- **keyring: fail.** The OS keyring does not answer. Fix: unlock or start your keyring (Secret Service on Linux: gnome-keyring or KeePassXC). The doctor also offers `ytrack auth login --insecure-storage`, but that stores the token in a plain file, so I'd avoid it unless you're fine with that.\n- **token@acme.youtrack.cloud: fail.** The token can't be read because of the keyring timeout. Fix: unlock the keyring, or log in again with `ytrack auth login --host acme.youtrack.cloud`. Please run the login yourself, since it needs your token.\n\nOnce the keyring is unlocked, tell me and I'll run the listing again:\n\n```sh\nytrack issue list --project APP --limit 0 --json idReadable,summary,state,assignee,priority\n```",
+      "tokenChecked": true
+    }
+  ]
+}

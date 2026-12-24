@@ -1,17 +1,20 @@
-# Keep the SHA-pinned GitHub Actions and the Go modules current. A release
-# must be a week old first (cooldown): compromised releases are usually
-# caught and pulled within days. Security updates skip the cooldown (it
+# Keep the SHA-pinned GitHub Actions, the crates and the Go modules current. A
+# release must be a week old first (cooldown): compromised releases are
+# usually caught and pulled within days. Security updates skip the cooldown (it
 # applies to version updates only) and come as their own PRs.
 #
 # Minor and patch updates come grouped per ecosystem and merge themselves
-# once CI passes (dependabot-automerge.yml); majors and the release-signing
-# actions come one PR each and wait for a human (label needs-review).
+# once CI passes (dependabot-automerge.yml). Majors come one PR each and wait
+# for a human (label needs-review), and so does every update of what signs
+# releases, checks their signatures or carries the requests. The list is
+# `reviewed` in scripts/upstream/publish.go; a test keeps the two the same.
 # docs/automation.md describes the whole pipeline.
 #
 # The PR title is the squash commit subject and the release-notes line, so
-# each ecosystem gets a Conventional Commit prefix: ytrack's own modules ship
-# in the binary (`fix(deps)`, listed under "Bug fixes"); the dev tools and the
-# actions ship nothing (`build(deps)`, `ci(deps)`).
+# each ecosystem gets a Conventional Commit prefix: the crates ship in the
+# binary (`fix(deps)`, listed under "Bug fixes"); the Go modules serve the
+# parity reference, the tests and the program `go install` builds, and with
+# the dev tools they are `build(deps)`; the actions are `ci(deps)`.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -29,8 +32,29 @@ updates:
         update-types: [minor, patch]
         # The release-signing path gets its own PRs, always reviewed.
         exclude-patterns:
-          - goreleaser/goreleaser-action
           - sigstore/cosign-installer
+  - package-ecosystem: cargo
+    directory: /rust
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: fix
+      include: scope
+    groups:
+      # Pinned with = to one version, so they only build together.
+      sigstore:
+        patterns: ["sigstore-*"]
+      crates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+        # The TLS and HTTP path gets its own PRs, always reviewed.
+        exclude-patterns:
+          - sigstore-*
+          - rustls
+          - aws-lc-rs
+          - ureq
   - package-ecosystem: gomod
     directory: /
     schedule:
@@ -38,7 +62,7 @@ updates:
     cooldown:
       default-days: 7
     commit-message:
-      prefix: fix
+      prefix: build
       include: scope
     groups:
       go-modules:

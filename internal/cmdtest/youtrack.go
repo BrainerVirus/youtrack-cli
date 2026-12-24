@@ -157,9 +157,11 @@ type FakeYouTrack struct {
 	// ForbidSilentCommands answers a command with "silent": true with a
 	// 403, as for a user without Apply Commands Silently.
 	ForbidSilentCommands bool
-	// Localized makes the search keyword "for:" match nothing, as on a
-	// non-English instance, where keywords are translated but field names
-	// such as Assignee are not.
+	// Localized answers as a Spanish instance: the search keyword "for:"
+	// matches nothing, because keywords are translated but field names such
+	// as Assignee are not; fields, values and link types have localized
+	// names; and activity fields and periods are named in Spanish only (see
+	// localizeTexts).
 	Localized bool
 	// KnownUsers, when set, are the only logins an "Assignee:" search term
 	// may name besides Login; any other is a 400 invalid_query, as YouTrack
@@ -434,6 +436,10 @@ func onlyCustomFields(issue map[string]any, names []string) map[string]any {
 // writeProjected writes v keeping only the attributes in the request's
 // fields= projection, as YouTrack does.
 func writeProjected(w http.ResponseWriter, r *http.Request, status int, v any) {
+	if yt, ok := r.Context().Value(fakeKey{}).(*FakeYouTrack); ok && yt.Localized {
+		v = normalize(v)
+		localizeTexts(v)
+	}
 	if fields := r.URL.Query().Get("fields"); fields != "" {
 		tree, err := ParseProjection(fields)
 		if err != nil {

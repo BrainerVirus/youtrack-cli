@@ -219,6 +219,14 @@ func TestScrubLeaks(t *testing.T) {
 	})
 }
 
+// "pc" is too short to go by itself, so only the whole name does.
+func TestScrubMachineWithAShortLabel(t *testing.T) {
+	sc := Scrubber{Machine: "pc.corp.example"}
+	if got, want := sc.Scrub("on PC.corp.example, a pc."), "on <machine>, a pc."; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestProjectDirs(t *testing.T) {
 	home := filepath.Join(string(filepath.Separator)+"home", "alex")
 	for _, tc := range []struct {
@@ -249,6 +257,7 @@ func TestScrubPatternsCompile(t *testing.T) {
 	for _, re := range []func() *regexp.Regexp{
 		tokenRe, bearerRe, secretKV, longRe, urlRe, queryRe, cloudRe, emailRe, remoteRe,
 		mangledRe, homesRe, ipv4Re, ipv6Re, tokenSep, issueIDRe,
+		smallRe, pathRe, gluedHomeRe, bareHostRe, lookupRe, hostValueRe,
 	} {
 		if re().String() == "" {
 			t.Error("a pattern is empty")

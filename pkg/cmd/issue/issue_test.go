@@ -30,8 +30,12 @@ func TestMain(m *testing.M) {
 		if text == "fail" {
 			os.Exit(3)
 		}
+		text, fails := strings.CutPrefix(text, "fail after ")
 		if err := os.WriteFile(os.Args[len(os.Args)-1], []byte(text), 0o600); err != nil {
 			os.Exit(2)
+		}
+		if fails {
+			os.Exit(3)
 		}
 		os.Exit(0)
 	}
@@ -321,7 +325,7 @@ func TestIssueList(t *testing.T) {
 		env, yt := loggedIn(t, "")
 		mustRun(t, env, "issue", "list", "--json", "customFields,state", "--limit", "1")
 		q := query(t, yt.LastRequest(t))
-		if got, want := q.Get("fields"), "customFields(name,projectCustomField(field(fieldType(id))),value(name,login,fullName,minutes,presentation,text))"; got != want {
+		if got, want := q.Get("fields"), "customFields(name,projectCustomField(field(fieldType(id))),value(name,login,fullName,id,minutes,presentation,text))"; got != want {
 			t.Errorf("fields = %q, want %q", got, want)
 		}
 		if _, ok := q["customFields"]; ok {
@@ -478,7 +482,7 @@ func TestIssueView(t *testing.T) {
 		if len(reqs) != 1 {
 			t.Fatalf("requests = %v", reqs)
 		}
-		if got, want := query(t, reqs[0]).Get("fields"), "idReadable,summary,description,project(shortName,name),reporter(login,fullName),created,updated,resolved,tags(name),commentsCount,customFields(name,projectCustomField(field(fieldType(id))),value(name,login,fullName,minutes,presentation,text))"; got != want {
+		if got, want := query(t, reqs[0]).Get("fields"), "idReadable,summary,description,project(shortName,name),reporter(login,fullName),created,updated,resolved,tags(name),commentsCount,customFields(name,projectCustomField(field(fieldType(id))),value(name,login,fullName,id,minutes,presentation,text))"; got != want {
 			t.Errorf("fields = %q\nwant     %q", got, want)
 		}
 		want := `NSR-40: Login redirect drops the return URL

@@ -5,14 +5,14 @@ import (
 	"strings"
 )
 
-// version is a dotted numeric version: 1.27.5, v2.20.6, 2026.3. Missing
+// version is a dotted numeric version: 1.27.5, v3.1.6, 2026.3. Missing
 // parts are zero.
 type version struct {
 	parts [3]int
 	raw   string
 }
 
-// parseVersion reads "1.27.5", "go1.27.5", "v2.20.6" or "2026.3"; a
+// parseVersion reads "1.27.5", "go1.27.5", "v3.1.6" or "2026.3"; a
 // pre-release ("go1.28rc1", "v3.0.0-rc.1") or anything else is not ok.
 func parseVersion(s string) (version, bool) {
 	raw := s

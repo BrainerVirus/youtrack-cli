@@ -3,11 +3,11 @@ name: Upstream
 # Daily: checks what ytrack depends on beyond Dependabot's reach (the Go
 # toolchain, the next majors of key modules, YouTrack releases, the REST API
 # description of youtrack.jetbrains.com against api/contract/openapi-snapshot.json,
-# and the GoReleaser and cosign versions release.yml pins). Safe changes (a Go
-# patch, an additive snapshot refresh) become one PR each on an upstream/*
-# branch that merges itself once CI passes; everything else opens one issue
-# per signal, never twice. The logic is scripts/upstream, unit-tested; see
-# docs/automation.md.
+# the Rust compiler rust-toolchain.toml pins and the cosign version release.yml
+# pins). Safe changes (a Go patch, an additive snapshot refresh) become one PR
+# each on an upstream/* branch that merges itself once CI passes; everything
+# else opens one issue per signal, never twice. The logic is scripts/upstream,
+# unit-tested; see docs/automation.md.
 on:
   schedule:
     - cron: "37 5 * * *" # daily 05:37 UTC

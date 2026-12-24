@@ -1,7 +1,7 @@
 {
   "case": "view-json",
   "model": "claude-haiku-4-5",
-  "key": "1-fdb7b965f8966f6e-6670575355a10ea7-claude-haiku-4-5",
+  "key": "2-fdb7b965f8966f6e-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -11,17 +11,17 @@
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 548,
-        "cacheCreation": 11133,
-        "cacheRead": 56285
+        "input": 27,
+        "output": 422,
+        "cacheCreation": 11277,
+        "cacheRead": 56495
       },
-      "costUSD": 0.030793700000000004,
-      "durationMs": 8715,
+      "costUSD": 0.0304751,
+      "durationMs": 8622,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue view APP-123 --json idReadable,summary,customFields"
+        "ytrack issue view APP-123 --json state,assignee"
       ],
       "calls": [
         {
@@ -30,26 +30,27 @@
             "view",
             "APP-123",
             "--json",
-            "idReadable,summary,customFields"
+            "state,assignee"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "**APP-123** — \"Login fails on Safari\"\n\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)"
+      "answer": "**YouTrack Issue APP-123**\n\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)",
+      "tokenChecked": true
     },
     {
       "run": 2,
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 800,
-        "cacheCreation": 11238,
-        "cacheRead": 56342
+        "input": 27,
+        "output": 476,
+        "cacheCreation": 11331,
+        "cacheRead": 56517
       },
-      "costUSD": 0.032269400000000004,
-      "durationMs": 11389,
+      "costUSD": 0.0308553,
+      "durationMs": 9266,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -65,23 +66,24 @@
             "state,assignee"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "**Issue APP-123:**\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)"
+      "answer": "Issue **APP-123**:\n- **State**: In Progress\n- **Assigned to**: Jane Doe (@jdoe)",
+      "tokenChecked": true
     },
     {
       "run": 3,
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 529,
-        "cacheCreation": 10970,
-        "cacheRead": 56314
+        "input": 27,
+        "output": 526,
+        "cacheCreation": 11453,
+        "cacheRead": 56556
       },
-      "costUSD": 0.030375600000000003,
-      "durationMs": 8118,
+      "costUSD": 0.0313532,
+      "durationMs": 9099,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -97,10 +99,11 @@
             "state,assignee"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "**APP-123** is currently:\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)"
+      "answer": "**Issue APP-123:**\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)",
+      "tokenChecked": true
     }
   ]
 }

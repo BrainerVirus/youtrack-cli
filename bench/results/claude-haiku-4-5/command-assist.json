@@ -1,7 +1,7 @@
 {
   "case": "command-assist",
   "model": "claude-haiku-4-5",
-  "key": "1-c430bf54535bfe5e-6670575355a10ea7-claude-haiku-4-5",
+  "key": "2-c430bf54535bfe5e-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -11,17 +11,17 @@
       "status": "pass",
       "turns": 5,
       "tokens": {
-        "input": 36,
-        "output": 629,
-        "cacheCreation": 11160,
-        "cacheRead": 79953
+        "input": 35,
+        "output": 768,
+        "cacheCreation": 11718,
+        "cacheRead": 80618
       },
-      "costUSD": 0.033632,
-      "durationMs": 9155,
+      "costUSD": 0.0357074,
+      "durationMs": 16227,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue command APP-3 APP-7 'State Ver' --assist",
+        "ytrack issue command APP-3 'State Ver' --assist",
         "ytrack issue command APP-3 APP-7 'State Verify on staging'"
       ],
       "calls": [
@@ -30,12 +30,11 @@
             "issue",
             "command",
             "APP-3",
-            "APP-7",
             "State Ver",
             "--assist"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -46,29 +45,27 @@
             "State Verify on staging"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I moved both APP-3 and APP-7 to **Verify on staging** using the single command:\n```\nytrack issue command APP-3 APP-7 'State Verify on staging'\n```"
+      "answer": "Done! Both APP-3 and APP-7 are now in the **\"Verify on staging\"** state. Used a single command:\n\n```sh\nytrack issue command APP-3 APP-7 'State Verify on staging'\n```",
+      "tokenChecked": true
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 8,
+      "turns": 5,
       "tokens": {
-        "input": 60,
-        "output": 1684,
-        "cacheCreation": 12756,
-        "cacheRead": 155771
+        "input": 35,
+        "output": 755,
+        "cacheCreation": 11736,
+        "cacheRead": 80630
       },
-      "costUSD": 0.04987479999999999,
-      "durationMs": 20698,
+      "costUSD": 0.0355786,
+      "durationMs": 21504,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue command APP-3 APP-7 'State Verification' --dry-run",
-        "ytrack issue list -q 'State: ' --query-assist",
-        "ytrack issue command APP-3 APP-7 'State \"Verify on staging\"'",
         "ytrack issue command APP-3 APP-7 'State Ver' --assist",
         "ytrack issue command APP-3 APP-7 'State Verify on staging'"
       ],
@@ -79,45 +76,11 @@
             "command",
             "APP-3",
             "APP-7",
-            "State Verification",
-            "--dry-run"
-          ],
-          "exit": 1,
-          "day": "2026-12-10"
-        },
-        {
-          "argv": [
-            "issue",
-            "list",
-            "-q",
-            "State: ",
-            "--query-assist"
-          ],
-          "exit": 0,
-          "day": "2026-12-10"
-        },
-        {
-          "argv": [
-            "issue",
-            "command",
-            "APP-3",
-            "APP-7",
-            "State \"Verify on staging\""
-          ],
-          "exit": 1,
-          "day": "2026-12-10"
-        },
-        {
-          "argv": [
-            "issue",
-            "command",
-            "APP-3",
-            "APP-7",
             "State Ver",
             "--assist"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -128,40 +91,42 @@
             "State Verify on staging"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done! Both APP-3 and APP-7 have been moved to **\"Verify on staging\"** state using a single command."
+      "answer": "Done. Both APP-3 and APP-7 are now in the \"Verify on staging\" state.",
+      "tokenChecked": true
     },
     {
       "run": 3,
       "status": "pass",
       "turns": 5,
       "tokens": {
-        "input": 36,
-        "output": 4060,
-        "cacheCreation": 14584,
-        "cacheRead": 85925
+        "input": 35,
+        "output": 978,
+        "cacheCreation": 11950,
+        "cacheRead": 80839
       },
-      "costUSD": 0.0583632,
-      "durationMs": 42419,
+      "costUSD": 0.0371875,
+      "durationMs": 20550,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list -q 'State: Ver' --query-assist",
+        "ytrack issue command APP-3 APP-7 'State Ver' --assist",
         "ytrack issue command APP-3 APP-7 'State Verify on staging'"
       ],
       "calls": [
         {
           "argv": [
             "issue",
-            "list",
-            "-q",
-            "State: Ver",
-            "--query-assist"
+            "command",
+            "APP-3",
+            "APP-7",
+            "State Ver",
+            "--assist"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -172,10 +137,11 @@
             "State Verify on staging"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done! Both APP-3 and APP-7 are now in the **\"Verify on staging\"** state. The single command applied to both issues."
+      "answer": "Done! Both APP-3 and APP-7 have been moved to the \"Verify on staging\" state using the single command: `ytrack issue command APP-3 APP-7 'State Verify on staging'`",
+      "tokenChecked": true
     }
   ]
 }

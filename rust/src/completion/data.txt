@@ -1,0 +1,140 @@
+args	completion	4	4	4
+args	completion bash	4	4	4
+args	completion fish	4	4	4
+args	completion powershell	4	4	4
+args	completion zsh	4	4	4
+args	issue activities	issues	4	4
+args	issue attach	issues	0	0
+args	issue attachments	issues	4	4
+args	issue command	issues	issues	issues
+args	issue comment	issues	4	4
+args	issue comment add	issues	4	4
+args	issue comment delete	issues	4	4
+args	issue comment edit	issues	4	4
+args	issue comment list	issues	4	4
+args	issue comment restore	issues	4	4
+args	issue delete	issues	4	4
+args	issue download	issues	4	4
+args	issue edit	issues	4	4
+args	issue link	issues	issues	issues
+args	issue unlink	issues	issues	issues
+args	issue unvote	issues	4	4
+args	issue unwatch	issues	4	4
+args	issue view	issues	4	4
+args	issue vote	issues	4	4
+args	issue watch	issues	4	4
+args	issue watchers	issues	4	4
+args	work-item add	issues	4	4
+args	work-item delete	issues	4	4
+args	work-item edit	issues	4	4
+args	work-item list	issues	4	4
+exclusive	upgrade	auto check
+exclusive	upgrade	auto version
+exclusive	upgrade	refresh auto check version
+usage	actual	What happened (for a question or idea: the question or idea)
+usage	add	Add a folder `glob` to the host's paths (repeatable)
+usage	add-tag	Add a tag by `name` (repeatable)
+usage	all	Include resolved issues (no implicit #Unresolved)
+usage	all-hosts	Also check hosts tied to other folders by auth paths
+usage	allow-insecure-http	Allow changing a saved https host to plain http
+usage	assignee	Assignee `login`, "me", or "" to unassign
+usage	assignee	Assignee `login`, or "me"	issue create
+usage	assignee	Only issues assigned to this `login` ("me" for yourself)	issue list
+usage	assist	Like --dry-run, and also show YouTrack's completions
+usage	attach	Attach a `file` to the comment (repeatable)
+usage	author	Only work items by this `login` ("me" for yourself)
+usage	author	Whose work items to sum: a `login`, or me	work-item report
+usage	auto	Upgrade in the background to a release at least a day old
+usage	body	Comment `text`
+usage	body-file	Read the comment from `file` ("-" for standard input)
+usage	category	Only changes of this `kind` (repeatable)
+usage	check	Only report whether a newer release exists
+usage	clobber	Overwrite existing files
+usage	command	The failing ytrack `command line`; its arguments are scrubbed
+usage	comment	Add a comment `text` with the change
+usage	comment	Only the attachments of the comment with this `id`	issue download
+usage	comments	Show the latest comments; --comments N shows the latest N (0 for none)
+usage	comments-limit	Number of latest comments --comments shows
+usage	date	Day of the work: auto (today) or YYYY-MM-DD
+usage	date	New day: auto (today) or YYYY-MM-DD	work-item edit
+usage	debug	Log HTTP requests to stderr with credentials redacted
+usage	description	Issue description `text`
+usage	description-file	Read the description from `file` ("-" for standard input)
+usage	dir	Agent skills `directory` to install into, e.g. ~/.claude/skills (default ~/.agents/skills and ~/.claude/skills)
+usage	dir	Agent skills `directory` to remove the skill from	skill uninstall
+usage	dir	Save the files in this `directory`	issue download
+usage	dry-run	Only print the scrubbed issue
+usage	dry-run	Show how YouTrack parses the command without applying it	issue command
+usage	duration	New time spent, e.g. 1h30m, 90m or 1.5h
+usage	duration	Time spent, e.g. 1h30m, 90m or 1.5h	work-item add
+usage	editor	Write the comment in your editor
+usage	editor	Write the description in your editor	issue create
+usage	editor	Write the description in your editor	issue edit
+usage	expected	What you expected (for a question or idea: the context)
+usage	field	Add a typed parameter in `key=value` format	api
+usage	field	Set a custom field: "Name=Value" (repeatable)
+usage	fields	Set YouTrack's fields= query parameter to this `projection`
+usage	fix	Apply safe local repairs after confirmation
+usage	force	Also rewrite copies a newer ytrack installed
+usage	header	Add a request header in `key:value` format
+usage	host	YouTrack `host` or service URL to use
+usage	include	Print the HTTP status and response headers before the body
+usage	input	The `file` to use as the request body ("-" for stdin)
+usage	insecure-storage	Save the token in a plain-text file instead of the OS keyring
+usage	jq	Filter JSON output using a jq `expression`
+usage	jq	Filter the response with a jq `expression`	api
+usage	json	Output JSON with the specified `fields`
+usage	json	Print the checks as JSON	doctor
+usage	json	Print the copies as a JSON array	skill list
+usage	json	Print {path, version} as JSON, one object per line	skill install
+usage	kind	Kind of feedback: bug, question or idea (security: how to report privately)
+usage	limit	Maximum number of changes to show (0 for all)
+usage	limit	Maximum number of issues to list (0 for all)	issue list
+usage	limit	Number of latest comments to list (0 for all)	issue comment list
+usage	list	List the issue's links
+usage	list-types	List the link types
+usage	meeting	Log meeting time (text defaults to "Meetings")
+usage	method	HTTP `method` for the request
+usage	no-color	Disable color output
+usage	no-descriptions	disable completion descriptions
+usage	paginate	Fetch all pages with $skip/$top and print one JSON array
+usage	permanent	Remove the comment for good instead of hiding it (cannot be undone)
+usage	project	Only issues in this `project` (short name or name)
+usage	project	Project short name or name	issue create
+usage	query	YouTrack search `query` ("for:" is sent as "Assignee:")
+usage	query-assist	Print YouTrack's completions for --query instead of issues
+usage	raw-field	Add a string parameter in `key=value` format
+usage	refresh	Refresh the cached latest release in the background
+usage	remove	Remove a folder `glob` from the host's paths (repeatable)
+usage	remove-tag	Remove a tag by `name` (repeatable)
+usage	silent	Apply without sending notifications
+usage	silent	Do not print the response body	api
+usage	since	Only work items on or after this `day` (YYYY-MM-DD)
+usage	slurp	With --paginate, print one JSON array (the default; for gh compatibility)
+usage	sort	Sort by an `attribute`, optionally followed by asc or desc
+usage	state	Only issues in this `state`
+usage	summary	Issue summary (title)
+usage	summary	New summary (title)	issue edit
+usage	tag	Add a tag by `name` (repeatable)
+usage	template	Format JSON output using a Go `template`
+usage	template	Format the response with a Go `template`	api
+usage	text	Description of the work
+usage	text	New description	work-item edit
+usage	title	Issue `title`
+usage	type	Link `phrase`, e.g. 'depends on' (see --list-types)
+usage	type	Link `phrase`, e.g. 'depends on' (see `issue link --list-types`)	issue unlink
+usage	type	New work item type `name` or id	work-item edit
+usage	type	Work item type `name` or id, e.g. Development or 117-0	work-item add
+usage	until	Only work items on or before this `day` (YYYY-MM-DD)
+usage	version	Install this release `tag` instead of the latest
+usage	version	version for ytrack	
+usage	web	Log in with the browser (not yet supported)
+usage	web	Open the issue in the browser	issue view
+usage	with-token	Read the token from standard input
+usage	yes	Apply the --fix repairs without asking	doctor
+usage	yes	Delete without asking for confirmation
+usage	yes	Send without asking	feedback
+value	issue activities	category	created,resolved,summary,description,fields,comments,attachments,links,tags,work,project,visibility,votes
+value	issue create	project	projects
+value	issue list	project	projects
+value	work-item report	project	projects

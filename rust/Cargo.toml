@@ -1,0 +1,63 @@
+[package]
+name = "ytrack"
+version = "0.10.1"
+edition = "2024"
+description = "Unofficial command-line interface for JetBrains YouTrack"
+publish = false
+
+[dependencies]
+base64 = "0.23.1"
+flate2 = "1.1.11"
+idna = "1.1.0"
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
+libm = "0.2.16"
+rpassword = "7.5.5"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+saphyr = "0.4.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+sha2 = "0.11.3"
+sigstore-trust-root = { version = "=0.18.0", default-features = false, features = ["aws-lc-rs"] }
+sigstore-tuf = { version = "=0.18.0", default-features = false, features = ["aws-lc-rs"] }
+sigstore-types = "=0.18.0"
+sigstore-verify = { version = "=0.18.0", default-features = false, features = ["aws-lc-rs"] }
+terminal_size = "0.4.4"
+unicode-width = "0.2.3"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider"] }
+
+[dev-dependencies]
+tar = "0.4.47"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+
+[profile.release]
+# A third smaller than 3, and as fast within the noise: every command waits for the network or the
+# disk, and --jq over 20,000 issues takes up to 8% longer. "z" makes that 25%.
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# A release that builds fast, for the parity suite in CI: it behaves the same, only bigger and slower.
+[profile.ci]
+inherits = "release"
+opt-level = 1
+lto = false
+codegen-units = 16
+
+[profile.ci.package.ytrack]
+opt-level = 0
+
+[target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]
+rustls-platform-verifier = "0.7.1"
+
+[target."cfg(windows)".dependencies]
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_Console", "Win32_System_Registry"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+futures-core = { version = "0.3", default-features = false }
+zbus = "6.8.0"
+
+[target.'cfg(not(windows))'.dependencies]
+tar = "0.4.47"

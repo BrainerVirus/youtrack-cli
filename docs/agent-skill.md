@@ -3,13 +3,12 @@
 No coding agent was trained on ytrack, so agents guess `gh` habits
 (`gh auth status --hostname` instead of `--host`, `gh issue create --title`
 instead of `--summary`) or scrape the YouTrack web page. The `ytrack`
-[agent skill](../skills/ytrack/SKILL.md) teaches them the real commands:
-hosts and auth, issue queries, create, edit and comment, attachments, links,
-YouTrack commands (`--dry-run` first, locale-proof field names), work items,
-`--json`/`--jq`, `ytrack api` as the escape hatch, and what to tell you on
-exit code 4. It leads with "never guess a flag: run `--help` first" and never
-has an agent handle your token. Rare detail lives in `references/`, which the
-agent reads only when it needs it.
+[agent skill](../skills/ytrack/SKILL.md) teaches them the real commands, sends
+them to `--help` for any flag it does not show, and says what they cannot see
+from the commands: which host answers, what cannot be undone, what to leave to
+you (your token, a login, a public bug report) and that hours go in a work item,
+never in a comment. Rare detail lives in `references/`, which the agent reads
+only when it needs it.
 
 ## Install
 
@@ -89,8 +88,9 @@ ytrack left on your `PATH` therefore never rewrites a newer copy;
 
 ## How it is kept honest
 
-A test checks every `ytrack` command and flag the skill names against the
-command tree, so the skill cannot drift from the binary; the same test covers
-this repository's README and `docs/`. A local bench runs the skill on small
+Tests check every `ytrack` command and flag that the skill, the README and
+`docs/` name against the command tree, so they cannot name one that does not
+exist. A local bench runs the skill on small
 models against a fake ytrack and grades what they do; see
-[bench/README.md](../bench/README.md).
+[bench/README.md](../bench/README.md). An instruction stays when the bench or
+the harm of breaking it earns its place, and says why it is there.

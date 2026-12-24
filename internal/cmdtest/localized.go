@@ -1,5 +1,7 @@
 package cmdtest
 
+import "strings"
+
 // spanish holds the names a Spanish YouTrack instance shows for the sample
 // built-in fields, values and link types, as its REST API returns them in
 // localizedName (the name attributes stay English). Normal has none, as on
@@ -15,6 +17,13 @@ var spanish = map[string]string{
 	"Depend": "Dependencia", "is required for": "se necesita para", "depends on": "depende de",
 	"Duplicate": "Duplicado", "is duplicated by": "es duplicado de", "duplicates": "duplicados",
 	"Subtask": "Subtarea", "parent for": "primario de", "subtask of": "subtarea de",
+	// what an activity's field is called, and the tag behind a star
+	"created": "creado", "summary": "resumen", "description": "descripción",
+	"resolved date": "fecha de resolución", "comments": "comentarios",
+	"attachments": "archivos adjuntos", "tag": "etiqueta", "work": "trabajo",
+	"visible to": "visible para", "star": "estrella", "Relates to": "Se refiere a",
+	"Depends on": "Depende de", "Parent for": "Primario de",
+	"Star": "Marcar con estrella",
 }
 
 // localizedValueTypes are the bundle elements that have a localizedName
@@ -60,6 +69,42 @@ func (yt *FakeYouTrack) localizeLinkType(t map[string]any) map[string]any {
 	setLocalized(m, "localizedSourceToTarget", m["sourceToTarget"])
 	setLocalized(m, "localizedTargetToSource", m["targetToSource"])
 	return m
+}
+
+// localizeTexts translates, in an answer about to be sent, the attributes
+// that YouTrack has only in the instance's language: the name of an
+// activity's field (and, for work items, its id), the name of the star and
+// the presentation of a period (measured on Cloud 2026.3, Spanish).
+func localizeTexts(v any) {
+	switch t := v.(type) {
+	case []any:
+		for _, e := range t {
+			localizeTexts(e)
+		}
+	case map[string]any:
+		translate := func(attrs ...string) {
+			for _, a := range attrs {
+				if l, ok := spanish[asString(t[a])]; ok {
+					t[a] = l
+				}
+			}
+		}
+		switch asString(t["$type"]) {
+		case "WorkItemFilterField":
+			translate("id", "name", "presentation")
+		case "CustomFilterField", "PredefinedFilterField", "LinkTypeFilterField":
+			translate("name", "presentation")
+		case "StarWatchFolder":
+			translate("name")
+		case "PeriodValue", "DurationValue":
+			if p, ok := t["presentation"].(string); ok {
+				t["presentation"] = strings.ReplaceAll(p, "w", "s") // semanas
+			}
+		}
+		for _, e := range t {
+			localizeTexts(e)
+		}
+	}
 }
 
 func setLocalized(m map[string]any, attr string, name any) {

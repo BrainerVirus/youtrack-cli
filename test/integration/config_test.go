@@ -33,7 +33,7 @@ type itConfig struct {
 	Host    hosts.Host
 	Token   string // "" means the token ytrack auth login stored for Host
 	Project string
-	Bin     string // "" means build ytrack from this module
+	Bin     string // "" means build the Go reference (cmd/ytrack-go)
 	// AllowHost is the key of the host YTRACK_IT_ALLOW_HOST names, or "".
 	AllowHost string
 	// DenyHosts are the lower-cased substrings YTRACK_IT_DENY_HOSTS lists;

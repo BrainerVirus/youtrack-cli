@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 
+	"github.com/BrainerVirus/youtrack-cli/internal/worktime"
 	"github.com/BrainerVirus/youtrack-cli/internal/youtrack/transport"
 )
 
@@ -200,8 +204,11 @@ type Activity struct {
 	Author    *User
 	// Category is YouTrack's category ID, e.g. CustomFieldCategory.
 	Category string
-	// Field names what changed: a custom field, "summary", "comments"...
+	// Field names what changed: a custom field, "summary", "comments"... It
+	// is the same in every language; for a link see NameLinks.
 	Field string
+	// link is the link type end that changed, such as "$l1t".
+	link string
 	// Added and Removed are the values as text, each entity by its name,
 	// login, readable ID, presentation or text.
 	Added, Removed []string
@@ -212,8 +219,40 @@ type Activity struct {
 // issue (idReadable), a period (presentation), a comment or text (text).
 const activityValueFields = "name,login,idReadable,presentation,text"
 
-const activityFields = "id,timestamp,author(login,fullName),category(id),field(name)," +
-	"added(" + activityValueFields + "),removed(" + activityValueFields + ")"
+// activityPeriodFields are what else PlainPeriod needs.
+const activityPeriodFields = ",id,minutes"
+
+const activityFields = "id,timestamp,author(login,fullName),category(id),field(id,name,customField(name))," +
+	"added(" + activityValueFields + activityPeriodFields + "),removed(" + activityValueFields + activityPeriodFields + ")"
+
+// wireFilterField is what an activity changed. YouTrack translates its name.
+type wireFilterField struct {
+	Type        string `json:"$type"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	CustomField *struct {
+		Name string `json:"name"`
+	} `json:"customField"`
+}
+
+// canonical is the field's name on an English instance.
+func (f wireFilterField) canonical() string {
+	own := ""
+	switch f.Type {
+	case "CustomFilterField":
+		if f.CustomField != nil {
+			own = f.CustomField.Name
+		}
+	case "PredefinedFilterField":
+		own = f.ID
+	case "WorkItemFilterField": // even its id is translated
+		own = "work"
+	}
+	if own == "" {
+		return f.Name
+	}
+	return own
+}
 
 type wireActivity struct {
 	ID        string    `json:"id"`
@@ -222,11 +261,9 @@ type wireActivity struct {
 	Category  *struct {
 		ID string `json:"id"`
 	} `json:"category"`
-	Field *struct {
-		Name string `json:"name"`
-	} `json:"field"`
-	Added   any `json:"added"`
-	Removed any `json:"removed"`
+	Field   *wireFilterField `json:"field"`
+	Added   any              `json:"added"`
+	Removed any              `json:"removed"`
 }
 
 // ActivityQuery selects an issue's activities.
@@ -256,11 +293,42 @@ func ListActivities(ctx context.Context, c *transport.Client, issueID string, q 
 			a.Category = w.Category.ID
 		}
 		if w.Field != nil {
-			a.Field = w.Field.Name
+			a.Field = w.Field.canonical()
+			if w.Field.Type == "LinkTypeFilterField" {
+				a.link = w.Field.ID
+			}
 		}
 		out[i] = a
 	}
 	return out, nil
+}
+
+// NameLinks gives the activities that changed a link the phrase of its type,
+// which their own answer has only in the instance's language. The first
+// letter is a capital, as English instances show it. It reads the link types
+// only when there is such an activity.
+func NameLinks(ctx context.Context, c *transport.Client, list []Activity) error {
+	if !slices.ContainsFunc(list, func(a Activity) bool { return a.link != "" }) {
+		return nil
+	}
+	types, err := ListLinkTypes(ctx, c)
+	if err != nil {
+		return err
+	}
+	phrases := map[string]string{}
+	for _, t := range types {
+		for _, e := range t.Ends() {
+			// The end 173-1t is $l1t.
+			_, id, _ := strings.Cut(e.LinkID, "-")
+			phrases["$l"+id] = e.Phrase
+		}
+	}
+	for i, a := range list {
+		if first, size := utf8.DecodeRuneInString(phrases[a.link]); size > 0 {
+			list[i].Field = string(unicode.ToUpper(first)) + phrases[a.link][size:]
+		}
+	}
+	return nil
 }
 
 // valueTexts renders an activity's added or removed value as text: a scalar
@@ -277,6 +345,16 @@ func valueTexts(v any) []string {
 		}
 		return out
 	case map[string]any:
+		switch t["$type"] {
+		case "StarWatchFolder": // the tag behind a star
+			return []string{"Star"}
+		case "PeriodValue", "DurationValue":
+			id, _ := t["id"].(string)
+			shown, _ := t["presentation"].(string)
+			if minutes, ok := t["minutes"].(float64); ok {
+				t["presentation"] = worktime.PlainPeriod(id, shown, int(minutes))
+			}
+		}
 		for _, k := range strings.Split(activityValueFields, ",") {
 			if s, ok := t[k].(string); ok && s != "" {
 				return []string{s}

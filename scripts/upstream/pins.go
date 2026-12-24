@@ -14,6 +14,7 @@ const (
 	fileGoMod      = "go.mod"
 	fileToolsGoMod = "tools/go.mod"
 	fileRelease    = ".github/workflows/release.yml"
+	fileRust       = "rust-toolchain.toml"
 	fileContract   = "api/contract/youtrack-contract.json"
 	fileSnapshot   = "api/contract/openapi-snapshot.json"
 )
@@ -32,12 +33,12 @@ var keyModules = []struct{ path, file string }{
 
 // Pins is what the repository pins today.
 type Pins struct {
-	// Go is the toolchain release builds use: go.mod's toolchain line, or
-	// its go line when there is none.
+	// Go is the toolchain CI uses: go.mod's toolchain line, or its go line
+	// when there is none.
 	Go       string            `json:"go"`
 	GoMod    string            `json:"-"`
 	Modules  map[string]string `json:"modules"` // key module path -> version
-	Releaser string            `json:"goreleaser"`
+	Rust     string            `json:"rust"`
 	Cosign   string            `json:"cosign"`
 	Snapshot []byte            `json:"-"`
 	Contract []byte            `json:"-"`
@@ -46,10 +47,9 @@ type Pins struct {
 var (
 	reToolchain = regexp.MustCompile(`(?m)^toolchain go(\S+)[ \t]*$`)
 	reGoLine    = regexp.MustCompile(`(?m)^go (\S+)[ \t]*$`)
-	// release.yml: goreleaser-action's `version: v2.20.6 # exact …` and
-	// cosign-installer's `cosign-release: v3.1.6`.
-	reReleaser = regexp.MustCompile(`(?m)^\s+version: (v\d+\.\d+\.\d+)\s+#`)
-	reCosign   = regexp.MustCompile(`(?m)^\s+cosign-release: (v\d+\.\d+\.\d+)[ \t]*$`)
+	reRust      = regexp.MustCompile(`(?m)^channel = "(\d+\.\d+\.\d+)"[ \t]*$`)
+	// release.yml: cosign-installer's `cosign-release: v3.1.6`.
+	reCosign = regexp.MustCompile(`(?m)^\s+cosign-release: (v\d+\.\d+\.\d+)[ \t]*$`)
 )
 
 func readPins(root string) (Pins, error) {
@@ -88,14 +88,19 @@ func readPins(root string) (Pins, error) {
 	if err != nil {
 		return p, err
 	}
-	if m := reReleaser.FindStringSubmatch(rel); m != nil {
-		p.Releaser = m[1]
-	}
 	if m := reCosign.FindStringSubmatch(rel); m != nil {
 		p.Cosign = m[1]
+	} else {
+		return p, fmt.Errorf("%s: cannot find the cosign version", fileRelease)
 	}
-	if p.Releaser == "" || p.Cosign == "" {
-		return p, fmt.Errorf("%s: cannot find the goreleaser or cosign version", fileRelease)
+	rust, err := read(fileRust)
+	if err != nil {
+		return p, err
+	}
+	if m := reRust.FindStringSubmatch(rust); m != nil {
+		p.Rust = m[1]
+	} else {
+		return p, fmt.Errorf("%s: cannot find the exact Rust version", fileRust)
 	}
 	s, err := read(fileSnapshot)
 	if err != nil {
