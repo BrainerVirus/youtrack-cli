@@ -2,7 +2,6 @@
 
 pub mod copy;
 pub mod registry;
-mod version;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

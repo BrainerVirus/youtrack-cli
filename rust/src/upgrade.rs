@@ -8,9 +8,6 @@ pub mod download;
 #[allow(unexpected_cfgs)]
 pub mod files;
 mod interrupt;
-// main.rs calls `notice::start` and `Notice::finish` around a command; until it does, they are
-// unused outside the tests.
-#[allow(dead_code)]
 pub mod notice;
 mod process;
 mod release;

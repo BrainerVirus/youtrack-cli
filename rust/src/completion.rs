@@ -13,7 +13,7 @@ use serde::de::DeserializeOwned;
 use crate::config::{App, env};
 use crate::fault::{Fault, Result, quoted};
 use crate::flags::{CmdSpec, Parsed, command_path, load_spec};
-use crate::http::{Client, escape};
+use crate::http::{Client, decode, escape};
 use crate::output::{Io, Style, paint, print};
 use crate::spec::spec_json;
 
@@ -535,24 +535,16 @@ fn ask(app: &App, p: &Parsed, path: String, limit: usize) -> Vec<Found> {
     }
 }
 
-/// Up to `limit` items, page by page. A server may cap $top, so a short first page does not end
-/// the walk.
+/// Up to `limit` items; see `Client::pages`.
 fn pages<T: DeserializeOwned>(client: &Client, path: &str, limit: usize) -> Result<Vec<T>> {
-    let (mut all, mut full) = (vec![], None);
-    loop {
-        let (skip, top) = (all.len(), 100.min(limit - all.len()));
-        let page: Vec<T> = client.json("GET", &format!("{path}&$skip={skip}&$top={top}"), None)?;
+    let mut all = vec![];
+    client.pages(path, 0, limit, |path, body, wanted| {
+        let page: Vec<T> = decode(path, body, &mut vec![])?;
         let n = page.len();
-        all.extend(page);
-        if all.len() >= limit {
-            all.truncate(limit);
-            return Ok(all);
-        }
-        if n == 0 || full.is_some_and(|full| n < top.min(full)) {
-            return Ok(all);
-        }
-        full.get_or_insert(n);
-    }
+        all.extend(page.into_iter().take(wanted));
+        Ok(n)
+    })?;
+    Ok(all)
 }
 
 #[cfg(test)]

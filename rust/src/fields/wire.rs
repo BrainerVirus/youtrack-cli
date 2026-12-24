@@ -1,11 +1,9 @@
 //! Reading and writing YouTrack's JSON with Go's error messages.
 
-use std::time::Instant;
-
 use serde::de::{Deserialize, DeserializeOwned, Deserializer};
 
 use crate::fault::{Fault, Result};
-use crate::http::{Client, go_duration};
+use crate::http::Client;
 use crate::jq::{Escape, Json, Reader, quote};
 
 /// A value where null means the default, as for Go.
@@ -102,27 +100,16 @@ pub fn send(c: &Client, method: &str, path: &str, body: Option<&str>) -> Result<
     c.check(&c.send(method, path, &headers, body.map(str::as_bytes))?)
 }
 
-/// Every item of a $skip/$top collection. `base` ends in the fields= projection. A server may cap
-/// $top, so a short first page does not end the walk.
+/// Every item of a collection; `base` ends in the fields= projection. See `Client::pages`.
 pub fn pages<T: DeserializeOwned>(c: &Client, base: &str, go: &str) -> Result<Vec<T>> {
-    const TOP: usize = 100;
-    let (started, mut all, mut cap) = (Instant::now(), vec![], None);
-    loop {
-        if started.elapsed() > c.timeout * 10 {
-            let after = go_duration(c.timeout * 10);
-            return Err(Fault::Other(format!(
-                "paginated request stopped after {after} (10 times the request timeout)"
-            )));
-        }
-        let path = format!("{base}&$skip={}&$top={TOP}", all.len());
-        let page: Vec<T> = get(c, &path, go)?;
+    let mut all = vec![];
+    c.pages(base, 0, 0, |path, body, _| {
+        let page: Vec<T> = decode(path, body, go)?;
         let n = page.len();
         all.extend(page);
-        if n == 0 || cap.is_some_and(|cap| n < cap) {
-            return Ok(all);
-        }
-        cap.get_or_insert(TOP.min(n));
-    }
+        Ok(n)
+    })?;
+    Ok(all)
 }
 
 /// Appends a string as Go's json.Marshal writes it in a request.

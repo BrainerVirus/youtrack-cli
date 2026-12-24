@@ -144,7 +144,7 @@ fn run(app: &mut App, spec: CmdSpec, words: &[String], notice: &mut Notice) -> R
             )
         }
         _ => Err(Fault::Other(format!(
-            "`{}` is not ported to Rust yet",
+            "`{}` has no code",
             command_path(&path)
         ))),
     }

@@ -10,8 +10,8 @@ use super::copy::{
     ENTRY, NAME, Taken, Trouble, absolute, clean, entries, follow, install, parse_meta, resolve,
     scalar, try_lock,
 };
-use super::version::{is_release, newer};
 use crate::config::{env, os_error, write_file_atomic};
+use crate::upgrade::version::{is_release, newer};
 
 const HEADER: &str = "# The skills directories ytrack installed its agent skill into. Managed by
 # ytrack skill install, uninstall and sync; see ytrack skill list.

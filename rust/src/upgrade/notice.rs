@@ -247,7 +247,7 @@ fn start_auto_upgrade(state: &mut Cached, now: Stamp, out: &mut Outside) {
         return;
     }
     state.update(|s| s.auto.started_at = now.local());
-    let log = state.path.with_file_name("auto-upgrade.log");
+    let log = state.path.with_file_name(AUTO_LOG);
     (out.spawn)(&resolved, &["upgrade", "--auto"], &log);
 }
 
