@@ -255,7 +255,7 @@ func attachFlow(name, body string, setup func(*cmdtest.FakeYouTrack), files map[
 func TestParityReadUploads(t *testing.T) {
 	two := map[string]string{"a.png": "a", "b.png": "b"}
 	names := []string{
-		"a.sql", "b.sh", "notes.html", "UPPER.HTML", "x.JSON", "Makefile", "empty", "a.md", "a.rs", "a.C", "a.c", "a.tar.gz", "a.unknownext", "dot.", ".hidden",
+		"a.sql", "b.sh", "notes.html", "UPPER.HTML", "x.JSON", "Makefile", "empty", "a.md", "a.rs", "b.C", "a.c", "a.tar.gz", "a.unknownext", "dot.", ".hidden",
 		"with space.txt", `quote".txt`, `back\slash.txt`, "año 😀.txt", "semi;colon=1.txt", "tab\tname.txt", "100%.txt", "star*'.txt", "(1).go", "shot", "page", "bin",
 	}
 	contents := map[string]string{"shot": pngHead + strings.Repeat("\x00", 600), "page": "\n <!DOCTYPE html>", "bin": "a\x00b", "empty": "", "Makefile": strings.Repeat("all:\n", 200)}
