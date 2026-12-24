@@ -35,11 +35,12 @@ jobs:
           cache-dependency-path: |
             go.sum
             tools/go.sum
-            .github/workflows/vulncheck.yml
+            rust/deny.toml
       # Keeps cargo-deny, which `make vulncheck` builds at the version the Makefile pins.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
+          prefix-key: v1-rust
           key: ${{ hashFiles('Makefile') }}
           cache-targets: false
           cache-directories: bin/tools

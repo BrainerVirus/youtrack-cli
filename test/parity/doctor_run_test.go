@@ -557,11 +557,16 @@ func compareDoctor(t *testing.T, groups ...doctorGroup) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads and writes anywhere")
 	}
-	l := newDoctorLab(t)
 	for _, group := range groups {
-		for _, c := range group.cases {
-			t.Run(group.name+"/"+c.name, func(t *testing.T) { l.both(t, c) })
-		}
+		t.Run(group.name, func(t *testing.T) {
+			if len(groups) > 1 {
+				t.Parallel()
+			}
+			l := newDoctorLab(t)
+			for _, c := range group.cases {
+				t.Run(c.name, func(t *testing.T) { l.both(t, c) })
+			}
+		})
 	}
 }
 
