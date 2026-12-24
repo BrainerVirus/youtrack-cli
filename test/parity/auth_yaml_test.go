@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,10 +15,24 @@ import (
 
 // yamlHosts is hosts.yml as a third party reads it.
 type yamlHosts struct {
-	Hosts map[string]struct {
-		User  string   `yaml:"user"`
-		Paths []string `yaml:"paths"`
-	} `yaml:"hosts"`
+	Hosts map[string]yamlHost `yaml:"hosts"`
+}
+
+type yamlHost struct {
+	User  string   `yaml:"user"`
+	Paths []string `yaml:"paths"`
+}
+
+// goReads tells whether yaml.v3 reads s back from what it writes itself. It
+// does not for some strings that start with a line break.
+func goReads(s string) bool {
+	in := yamlHosts{Hosts: map[string]yamlHost{"a": {User: s, Paths: []string{s, "/" + s}}, "b": {User: "x", Paths: []string{"x"}}}}
+	text, err := yaml.Marshal(in)
+	if err != nil {
+		return false
+	}
+	var out yamlHosts
+	return yaml.Unmarshal(text, &out) == nil && reflect.DeepEqual(in, out)
 }
 
 // yamlAtoms are what the generated strings are made of: YAML's own characters,
@@ -76,14 +91,29 @@ func TestAuthYAML(t *testing.T) {
 		for _, breaks := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/line breaks %t", name, breaks), func(t *testing.T) {
 				want := yamlStrings(breaks)
-				var text strings.Builder
+				var text, readable strings.Builder
 				text.WriteString("hosts:\n")
+				readable.WriteString("hosts:\n")
+				skipped := map[int]bool{}
 				for i, s := range want {
 					var q strings.Builder
 					for _, c := range s {
 						fmt.Fprintf(&q, `\U%08X`, c)
 					}
-					fmt.Fprintf(&text, "  h%05d: {url: \"https://h\", user: \"%s\", paths: [\"%s\", \"/%s\"]}\n", i, q.String(), q.String(), q.String())
+					line := fmt.Sprintf("  h%05d: {url: \"https://h\", user: \"%s\", paths: [\"%s\", \"/%s\"]}\n", i, q.String(), q.String(), q.String())
+					text.WriteString(line)
+					if skipped[i] = breaks && !goReads(s); !skipped[i] {
+						readable.WriteString(line)
+					}
+				}
+				lost := 0
+				for _, s := range skipped {
+					if s {
+						lost++
+					}
+				}
+				if lost > len(want)/10 {
+					t.Fatalf("yaml.v3 does not read %d of %d strings", lost, len(want))
 				}
 				rewrite := func(bin, text string) string {
 					e := newAuthEnv(t, a, b, "unix:path=/nonexistent/bus")
@@ -112,14 +142,8 @@ func TestAuthYAML(t *testing.T) {
 				}
 				ours := rewrite(bin, text.String())
 				got := load(ours)
-				// yaml.v3 cannot read every block it writes for a line break,
-				// so Go's own file is no use then.
-				var theirs string
-				back := got
-				if !breaks {
-					theirs = rewrite(goBin, text.String())
-					back = load(rewrite(bin, theirs))
-				}
+				theirs := rewrite(goBin, readable.String())
+				back := load(rewrite(bin, theirs))
 				bad := 0
 				for i, s := range want {
 					key := fmt.Sprintf("h%05d", i)
@@ -131,7 +155,7 @@ func TestAuthYAML(t *testing.T) {
 						bad++
 						t.Errorf("%q written by %s reads as %+q", s, name, got.Hosts[key])
 					}
-					if !same(back) {
+					if !skipped[i] && !same(back) {
 						bad++
 						t.Errorf("%q written by Go reads as %+q in %s", s, back.Hosts[key], name)
 					}

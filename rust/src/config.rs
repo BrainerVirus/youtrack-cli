@@ -1,6 +1,7 @@
 //! hosts.yml, config.yml, credentials.yml and the project cache, and which host and token a
 //! command uses. Every file is one the Go build reads and writes too (docs/design/rust-port.md).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
@@ -162,6 +163,72 @@ pub fn cache_dir() -> Option<PathBuf> {
     })
 }
 
+/// Stands before a line break that is only there because of a separator; see `break_lines`.
+const NO_BREAK: &str = "\u{fdd1}\u{fdd2}";
+
+/// `text` with the line and paragraph separators (U+2028, U+2029) as the parser needs them. They end
+/// a line for the Go build, which writes one as it is and indents what follows; for this parser
+/// they are ordinary characters, and the blanks after them would be part of the string.
+fn break_lines(text: &str) -> Cow<'_, str> {
+    let separators = ['\u{2028}', '\u{2029}'];
+    if !text.contains(separators) {
+        return text.into();
+    }
+    let mut out = String::with_capacity(text.len());
+    // The indentation of the block scalar (| or >) the line is in; 0 before its first line.
+    let mut block = None;
+    // Whether the line follows a separator that is folded, as in quotes.
+    let mut folded = false;
+    for line in text.split_inclusive(['\n', separators[0], separators[1]]) {
+        let end = line
+            .trim_end_matches(['\n', '\r', separators[0], separators[1]])
+            .len();
+        let (body, end) = line.split_at(end);
+        let separated = end.ends_with(separators);
+        let content = body.trim_start_matches(' ');
+        let blanks = body.len() - content.len();
+        if !content.is_empty() {
+            block = match block {
+                Some(0) if blanks > 0 => Some(blanks),
+                Some(indent) if blanks >= indent && indent > 0 => block,
+                _ => None,
+            };
+        }
+        if let Some(indent) = block {
+            if content.is_empty() && separated {
+                out += &" ".repeat(indent);
+            } else {
+                out += body;
+            }
+            out += end;
+            if separated {
+                out += NO_BREAK;
+                out.push('\n');
+            }
+        } else {
+            // The blanks around a folded separator do not count.
+            let body = if folded {
+                body.trim_start_matches([' ', '\t'])
+            } else {
+                body
+            };
+            out += if separated {
+                body.trim_end_matches([' ', '\t'])
+            } else {
+                body
+            };
+            out += end;
+            let head = body.trim_end_matches(|c: char| c.is_ascii_digit() || "+-".contains(c));
+            let head = head.strip_suffix(['|', '>']).unwrap_or_default();
+            if !separated && (head.ends_with(": ") || head.trim() == "-") {
+                block = Some(0);
+            }
+        }
+        folded = separated && block.is_none();
+    }
+    out.into()
+}
+
 /// Reads a YAML file; a missing one is empty. `read` returns None for a document of another shape,
 /// which is an error: taking it as empty would lose it on the next save.
 fn read_yaml<T: Default>(path: &Path, read: impl FnOnce(&Value) -> Option<T>) -> Result<T> {
@@ -170,6 +237,7 @@ fn read_yaml<T: Default>(path: &Path, read: impl FnOnce(&Value) -> Option<T>) ->
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(T::default()),
         Err(e) => return other(format!("open {}: {}", path.display(), os_error(&e))),
     };
+    let text = break_lines(&text);
     // Neither message quotes the file: credentials.yml holds tokens.
     let docs = MarkedYaml::load_from_str(&text)
         .map_err(|_| Fault::Other(format!("invalid {}: not valid YAML", path.display())))?;
@@ -220,7 +288,9 @@ impl Value {
     fn from(node: &MarkedYaml, source: &str) -> Value {
         match &node.data {
             YamlData::Value(Scalar::Null) => Value::Null,
-            YamlData::Value(Scalar::String(s)) => Value::Text(s.to_string()),
+            YamlData::Value(Scalar::String(s)) => {
+                Value::Text(s.replace(&format!("{NO_BREAK}\n"), ""))
+            }
             YamlData::Value(number) => {
                 as_written(node, number, source).map_or(Value::Bad, Value::Text)
             }
@@ -1869,6 +1939,51 @@ mod tests {
             let value = Value::from(&docs[0], &text);
             assert_eq!(value.entries().unwrap()[0].1.text().as_deref(), Some(s));
         }
+    }
+
+    #[test]
+    fn given_line_separators_as_go_writes_them_it_reads_the_same_string() {
+        // The right side is yaml.v3's output for each string, in a mapping in a mapping.
+        for (s, want) in [
+            ("a\u{2028}b", "'a\u{2028}        b'"),
+            ("a\u{2028}\u{2029}b", "'a\u{2028}\u{2029}        b'"),
+            ("\u{2028}it's", "'\u{2028}        it''s'"),
+            ("a\u{2029}", "'a\u{2029}'"),
+            ("a\u{2028} b", r#""a\L b""#),
+            ("a\u{85}b", r#""a\Nb""#),
+            ("a\u{2028}\nb", "|-\n        a\u{2028}\n        b"),
+            ("a\n\u{2028}b", "|-\n        a\n\u{2028}        b"),
+            (
+                "a\n  b\u{2028}  c",
+                "|-\n        a\n          b\u{2028}          c",
+            ),
+            ("a\u{2028}b\n", "|\n        a\u{2028}        b"),
+        ] {
+            let text = format!("k:\n    j: {want}\n    l: x\n");
+            let text = break_lines(&text);
+            let docs = MarkedYaml::load_from_str(&text).unwrap();
+            let value = Value::from(&docs[0], &text);
+            let inner = value.entries().unwrap()[0].1.entries().unwrap();
+            assert_eq!(inner[0].1.text().as_deref(), Some(s), "{want:?}");
+            assert_eq!(inner[1].1.text().as_deref(), Some("x"), "{want:?}");
+        }
+        // Ends in a separator, so the next key follows on the same line.
+        let text = break_lines("z:\n  k: |+\n    a\n\u{2028}  l: x\n");
+        let docs = MarkedYaml::load_from_str(&text).unwrap();
+        let value = Value::from(&docs[0], &text);
+        let entries = value.entries().unwrap()[0].1.entries().unwrap();
+        assert_eq!(entries[0].1.text().as_deref(), Some("a\n\u{2028}"));
+        assert_eq!(entries[1].1.text().as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn given_a_failed_save_no_temporary_file_is_left() {
+        let dir = temp_dir("failed-save");
+        // A folder with something in it cannot be replaced by a file.
+        std::fs::create_dir_all(dir.join("hosts.yml/x")).unwrap();
+        assert!(write_file_atomic(&dir.join("hosts.yml"), b"new").is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
