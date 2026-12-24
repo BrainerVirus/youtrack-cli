@@ -36,7 +36,7 @@ pub fn base_name(path: &str) -> &str {
         return ".";
     }
     match path.trim_end_matches(separator) {
-        "" => "/",
+        "" => std::path::MAIN_SEPARATOR_STR,
         p => p.rsplit(separator).next().unwrap_or(p),
     }
 }
@@ -71,7 +71,13 @@ fn is_pipe(_: std::fs::FileType) -> bool {
 
 fn check_file(path: &str, name: &str) -> std::result::Result<LocalFile, String> {
     let failed = |step: &str, e: &Error| format!("{step} {path}: {}", os_error(e));
-    let found = std::fs::metadata(path).map_err(|e| failed("stat", &e))?;
+    // Go names the call that failed.
+    let step = if cfg!(windows) {
+        "GetFileAttributesEx"
+    } else {
+        "stat"
+    };
+    let found = std::fs::metadata(path).map_err(|e| failed(step, &e))?;
     let pipe = is_pipe(found.file_type());
     if !found.is_file() && !pipe {
         return Err("not a regular file".into());
@@ -521,7 +527,14 @@ pub fn extension(name: &str) -> &str {
 /// `dir` and `name` as one clean path, as Go's filepath.Join.
 pub fn join(dir: &str, name: &str) -> String {
     let path = Path::new(dir).join(name);
-    crate::config::clean(&path.to_string_lossy())
+    let path = path.to_string_lossy();
+    if !cfg!(windows) {
+        return crate::config::clean(&path);
+    }
+    let path = path.replace('\\', "/");
+    // The path of a share starts with two separators.
+    let share = if path.starts_with("//") { "\\" } else { "" };
+    share.to_string() + &crate::config::clean(&path).replace('/', "\\")
 }
 
 #[cfg(test)]
