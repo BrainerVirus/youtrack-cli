@@ -2,6 +2,7 @@
 
 mod api;
 mod auth;
+mod completion;
 mod config;
 mod fault;
 mod flags;
@@ -10,6 +11,7 @@ mod issues;
 mod jq;
 mod keyring;
 mod output;
+mod skill;
 #[rustfmt::skip]
 mod spec;
 mod template;
@@ -111,6 +113,8 @@ fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
         },
         "api" => api::run(app, &p),
         path if path.starts_with("auth ") => auth::run(app, path, &p),
+        path if path.starts_with("completion ") => completion::run(app, path, &p),
+        path if path.starts_with("skill ") => skill::run(app, path, &p),
         "upgrade" => upgrade::run(app, &p),
         "version" => print(format!("ytrack version {VERSION}\n").as_bytes()),
         _ => Err(Fault::Other(format!(
@@ -192,6 +196,15 @@ fn main() -> ExitCode {
         debug: false,
     };
     let mut ran = String::new();
+    let asked = match words.split_first() {
+        Some((w, rest)) if w == "__complete" => Some((rest, true)),
+        Some((w, rest)) if w == "__completeNoDesc" => Some((rest, false)),
+        _ => None,
+    };
+    if let Some((rest, descriptions)) = asked {
+        let done = completion::complete(&app, rest, descriptions);
+        return ExitCode::from(done.map_or_else(|f| f.exit_code(), |()| 0));
+    }
     let done = resolve(words).and_then(|(spec, words)| {
         ran.clone_from(&spec.path);
         run(&mut app, spec, &words)

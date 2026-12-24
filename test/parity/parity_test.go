@@ -101,7 +101,7 @@ func TestParity(t *testing.T) {
 	if goBin == "" || ports == "" {
 		t.Skip("set PARITY_GO=<path> and PARITY_PORTS=<name>=<path>,...")
 	}
-	for _, args := range slices.Concat(readCases, apiCases, authCases, upgradeCases) {
+	for _, args := range slices.Concat(readCases, apiCases, authCases, completionCases, skillCases, upgradeCases) {
 		want := run(t, goBin, args)
 		for port := range strings.SplitSeq(ports, ",") {
 			name, bin, _ := strings.Cut(port, "=")
