@@ -130,7 +130,10 @@ func buildAll() (*binaries, error) {
 	go func() {
 		var err error
 		for _, g := range [][2]string{{b.goOld, oldVersion}, {b.goDev, devVersion}} {
-			if err == nil && (g[0] != b.goDev || devBuilds) {
+			if g[0] == b.goDev && !devBuilds {
+				continue
+			}
+			if err == nil {
 				err = run([]string{"CGO_ENABLED=0"}, "go", "build", "-ldflags", "-X "+pkg+g[1], "-o", g[0], "-tags", "verifierblob", "-overlay", overlay, "./cmd/ytrack-go")
 			}
 			if err == nil {
