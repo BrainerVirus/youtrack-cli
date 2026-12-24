@@ -94,6 +94,39 @@ func TestParityPaths(t *testing.T) {
 	each(t, "dots", rec, invocation{url: srv.URL, args: []string{"api", "/x/../%2e/y"}})
 }
 
+// TestParityDottedService has a service URL with ".." in its path, which is
+// sent as it is. What follows it may still not leave the service.
+func TestParityDottedService(t *testing.T) {
+	b := builds(t)
+	rec := &recorder{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.add(received(r))
+		if strings.HasSuffix(r.URL.Path, "/away") {
+			w.Header().Set("Location", "/a/../yt/%2e%2e/other")
+			w.WriteHeader(http.StatusFound)
+		}
+	}))
+	defer srv.Close()
+	for _, path := range []string{"/a/../yt", "/a/%2e%2e/yt", "/./yt", "/yt/.."} {
+		in := invocation{url: srv.URL + path, args: []string{"api", "/x"}}
+		each(t, path, rec, in)
+		rec.take()
+		if o := runAt(t, b.rust, in); o.code != 0 || len(rec.take()) != 1 {
+			t.Errorf("%s: exit %d, stderr: %s", path, o.code, o.stderr)
+		}
+		for _, bad := range []string{"/../x", "/%2e%2e/x", "/x/..;/..;/y"} {
+			o := runAt(t, b.rust, invocation{url: in.url, args: []string{"api", bad}})
+			if got := rec.take(); len(got) != 0 || o.code != 1 || !strings.Contains(o.stderr, "may lead outside") {
+				t.Errorf("%s then %s: exit %d, %d requests, stderr: %s", path, bad, o.code, len(got), o.stderr)
+			}
+		}
+		o := runAt(t, b.rust, invocation{url: in.url, args: []string{"api", "/away"}})
+		if got := rec.take(); len(got) != 1 || o.code != 1 || !strings.Contains(o.stderr, "refusing redirect to") {
+			t.Errorf("%s redirects: exit %d, %d requests, stderr: %s", path, o.code, len(got), o.stderr)
+		}
+	}
+}
+
 // TestParityProxyValues tries values of HTTP_PROXY and NO_PROXY. A proxy that
 // is used answers; without one the name does not resolve.
 func TestParityProxyValues(t *testing.T) {
@@ -295,7 +328,7 @@ func TestParityIssuedCA(t *testing.T) {
 		}
 	})
 
-	// An issuer with name constraints: Go checks them, ytrack refuses it.
+	// An issuer with name constraints for another kind of name.
 	root, limited := signed(t, with(ca("root"), func(c *x509.Certificate) { c.PermittedDNSDomains = []string{"example.org"} }), nil)
 	leaf, _ := signed(t, server(), &root)
 	url, asked := secure(t, tls.Certificate{Certificate: [][]byte{leaf.cert.Raw}, PrivateKey: leaf.key}, 0)
@@ -303,9 +336,11 @@ func TestParityIssuedCA(t *testing.T) {
 	if err := os.WriteFile(file, limited, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	o := runAt(t, b.rust, invocation{url: url, env: []string{"SSL_CERT_FILE=" + file, "SSL_CERT_DIR=" + t.TempDir()}, args: []string{"api", "/x"}})
-	if o.code != 1 || asked.Load() > 0 {
-		t.Errorf("name constraints: exit %d, %d requests", o.code, asked.Load())
+	in := invocation{url: url, env: []string{"SSL_CERT_FILE=" + file, "SSL_CERT_DIR=" + t.TempDir()}, args: []string{"api", "/x"}}
+	got := runAt(t, b.rust, in)
+	compare(t, got, runAt(t, b.golang, in))
+	if got.code != 0 || asked.Load() != 2 {
+		t.Errorf("name constraints: exit %d, %d requests", got.code, asked.Load())
 	}
 }
 
@@ -441,9 +476,10 @@ func TestParityHeads(t *testing.T) {
 }
 
 // TestParityRetryAfter gives dates in the three forms HTTP allows, all too far
-// away to wait for, and some that are no date. Go tries again only then.
+// away to wait for, and some that are no date. Go tries again only then. The
+// longest wait is 30 seconds.
 func TestParityRetryAfter(t *testing.T) {
-	for _, v := range []string{"Friday, 01-Jan-60 00:00:00 GMT", "Fri Jan  1 00:00:00 2100", "Fri, 01 Jan 2100 00:00:00 GMT", "Fri, 01 Jan 99999999999999999 00:00:00 GMT", "Fri, 99999999999999999 Jan 2030 00:00:00 GMT", "Fri, 01 Jan 2100 00:00:00 UTC"} {
+	for _, v := range []string{"Friday, 01-Jan-60 00:00:00 GMT", "Fri Jan  1 00:00:00 2100", "Fri, 01 Jan 2100 00:00:00 GMT", "Fri, 01 Jan 99999999999999999 00:00:00 GMT", "Fri, 99999999999999999 Jan 2030 00:00:00 GMT", "Fri, 01 Jan 2100 00:00:00 UTC", "31", "1"} {
 		t.Run(v, func(t *testing.T) {
 			t.Parallel()
 			rec := &recorder{}
