@@ -1227,6 +1227,15 @@ fn shown(v: &Value) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The text html, js and urlquery escape. Unlike print, they name a missing value as an action does.
+fn escapable(args: &[Value]) -> String {
+    let named = |v: &Value| match v {
+        Null => Str("<no value>".into()),
+        v => v.clone(),
+    };
+    sprint(&args.iter().map(named).collect::<Vec<_>>())
+}
+
 /// fmt.Sprint: a space between two values when neither is a string.
 fn sprint(args: &[Value]) -> String {
     let mut out = String::new();
@@ -1240,51 +1249,141 @@ fn sprint(args: &[Value]) -> String {
     out
 }
 
+/// The flags, width and precision of one verb of a format, as Go's fmt keeps them.
+#[derive(Clone, Default)]
+struct Verb {
+    width: Option<usize>,
+    precision: Option<usize>,
+    minus: bool,
+    plus: bool,
+    sharp: bool,
+    space: bool,
+    zero: bool,
+    /// %#v: Go syntax.
+    go: bool,
+}
+
+/// Digits at `at`. Like Go's parsenum, a number past a million ends the format.
+fn read_size(format: &[u8], at: &mut usize) -> Option<usize> {
+    let mut n = None;
+    while let Some(d) = format.get(*at).filter(|b| b.is_ascii_digit()) {
+        if n > Some(1_000_000) {
+            *at = format.len();
+            return None;
+        }
+        n = Some(n.unwrap_or(0) * 10 + usize::from(d - b'0'));
+        *at += 1;
+    }
+    n
+}
+
+/// The argument of a "*". One past a million is not taken.
+fn size_argument(args: &[Value], next: &mut usize) -> Option<i64> {
+    let v = args.get(*next)?;
+    *next += 1;
+    match v {
+        Int(n) if (-1_000_000..=1_000_000).contains(n) => Some(*n),
+        _ => None,
+    }
+}
+
+/// An explicit argument index such as [2]: whether there was one, and whether it is good.
+fn argument_index(format: &[u8], at: &mut usize, next: &mut usize, count: usize) -> (bool, bool) {
+    if format.get(*at) != Some(&b'[') {
+        return (false, true);
+    }
+    let rest = &format[*at..];
+    let Some(end) = rest.iter().position(|b| *b == b']') else {
+        *at += 1;
+        return (false, false);
+    };
+    let mut digits = 1;
+    let n = read_size(&rest[..end], &mut digits).filter(|_| digits == end);
+    *at += end + 1;
+    match n {
+        Some(n) if (1..=count).contains(&n) => {
+            *next = n - 1;
+            (true, true)
+        }
+        n => (n.is_some(), false),
+    }
+}
+
 /// fmt.Sprintf for the values a template can have.
 fn sprintf(format: &str, args: &[Value]) -> String {
+    let b = format.as_bytes();
     let mut out = String::new();
-    let mut next = 0;
-    let mut chars = format.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '%' {
-            out.push(c);
-            continue;
-        }
-        let mut flags = String::new();
-        while let Some(f) = chars.next_if(|c| "+-# 0".contains(*c)) {
-            flags.push(f);
-        }
-        let size = |chars: &mut std::iter::Peekable<std::str::Chars>, next: &mut usize| {
-            if chars.next_if_eq(&'*').is_some() {
-                let n = match args.get(*next) {
-                    Some(Int(n)) => Some(*n),
-                    _ => None,
-                };
-                *next += 1;
-                return n;
+    let (mut next, mut at, mut reordered) = (0, 0, false);
+    while let Some(i) = format[at..].find('%') {
+        out += &format[at..at + i];
+        at += i + 1;
+        let mut f = Verb::default();
+        while let Some(c) = b.get(at) {
+            match c {
+                b'-' => f.minus = true,
+                b'+' => f.plus = true,
+                b'#' => f.sharp = true,
+                b' ' => f.space = true,
+                b'0' => f.zero = true,
+                _ => break,
             }
-            let mut text = String::new();
-            while let Some(d) = chars.next_if(char::is_ascii_digit) {
-                text.push(d);
-            }
-            text.parse().ok()
+            at += 1;
+        }
+        let mut good = true;
+        let mut index = |at: &mut usize, next: &mut usize, good: &mut bool| {
+            reordered |= b.get(*at) == Some(&b'[');
+            let (found, fine) = argument_index(b, at, next, args.len());
+            *good &= fine;
+            found
         };
-        let mut width = size(&mut chars, &mut next);
-        if width.is_some_and(|w| w < 0) {
-            flags.push('-');
-            width = width.map(i64::abs);
-        }
-        let precision = if chars.next_if_eq(&'.').is_some() {
-            Some(size(&mut chars, &mut next).unwrap_or(0).max(0) as usize)
+        let mut indexed = index(&mut at, &mut next, &mut good);
+        if b.get(at) == Some(&b'*') {
+            at += 1;
+            let n = size_argument(args, &mut next);
+            if n.is_none() {
+                out += "%!(BADWIDTH)";
+            }
+            if n < Some(0) && n.is_some() {
+                f.minus = true;
+                f.zero = false;
+            }
+            f.width = n.map(|n| n.unsigned_abs() as usize);
+            indexed = false;
         } else {
-            None
-        };
-        let Some(verb) = chars.next() else {
+            f.width = read_size(b, &mut at);
+            good &= !(indexed && f.width.is_some());
+        }
+        if b.get(at) == Some(&b'.') && at + 1 < b.len() {
+            at += 1;
+            good &= !indexed;
+            indexed = index(&mut at, &mut next, &mut good);
+            if b.get(at) == Some(&b'*') {
+                at += 1;
+                let n = size_argument(args, &mut next).filter(|n| *n >= 0);
+                if n.is_none() {
+                    out += "%!(BADPREC)";
+                }
+                f.precision = n.map(|n| n as usize);
+                indexed = false;
+            } else {
+                f.precision = Some(read_size(b, &mut at).unwrap_or(0));
+            }
+        }
+        if !indexed {
+            index(&mut at, &mut next, &mut good);
+        }
+        let Some(verb) = format.get(at..).and_then(|rest| rest.chars().next()) else {
             out += "%!(NOVERB)";
+            at = b.len();
             break;
         };
+        at += verb.len_utf8();
         if verb == '%' {
             out.push('%');
+            continue;
+        }
+        if !good {
+            out += &format!("%!{verb}(BADINDEX)");
             continue;
         }
         let Some(v) = args.get(next) else {
@@ -1292,23 +1391,14 @@ fn sprintf(format: &str, args: &[Value]) -> String {
             continue;
         };
         next += 1;
-        let text = verbatim(v, verb, &flags, precision);
-        let numeric = matches!(v, Int(_) | Float(_));
-        let missing = (width.unwrap_or(0) as usize).saturating_sub(text.chars().count());
-        if flags.contains('-') {
-            out += &text;
-            out += &" ".repeat(missing);
-        } else if flags.contains('0') && (numeric || !text.starts_with("%!")) {
-            let sign = usize::from(numeric && text.starts_with(['-', '+']));
-            out += &text[..sign];
-            out += &"0".repeat(missing);
-            out += &text[sign..];
-        } else {
-            out += &" ".repeat(missing);
-            out += &text;
+        if verb == 'v' {
+            f.go = std::mem::take(&mut f.sharp);
+            f.plus = false;
         }
+        f.value(&mut out, v, verb, true);
     }
-    if next < args.len() {
+    out += &format[at..];
+    if !reordered && next < args.len() {
         let extra: Vec<String> = args[next..]
             .iter()
             .map(|v| match v {
@@ -1321,101 +1411,364 @@ fn sprintf(format: &str, args: &[Value]) -> String {
     out
 }
 
-/// One value under one verb, before padding.
-fn verbatim(v: &Value, verb: char, flags: &str, precision: Option<usize>) -> String {
-    let plus = |text: String| {
-        if text.starts_with('-') {
-            text
-        } else if flags.contains('+') {
-            format!("+{text}")
-        } else if flags.contains(' ') {
-            format!(" {text}")
+impl Verb {
+    /// Pads to the width; zeros only go to the left.
+    fn pad(&self, out: &mut String, text: &str, zero: bool) {
+        let missing = self.width.unwrap_or(0);
+        let missing = missing.saturating_sub(text.chars().count());
+        let fill = if zero && self.zero && !self.minus {
+            '0'
         } else {
-            text
+            ' '
+        };
+        let fill = std::iter::repeat_n(fill, missing);
+        if self.minus {
+            out.push_str(text);
+            out.extend(fill);
+        } else {
+            out.extend(fill);
+            out.push_str(text);
         }
-    };
-    let bad = || match v {
-        Null => format!("%!{verb}(<nil>)"),
-        v => format!("%!{verb}({}={})", type_name(v), shown(v)),
-    };
-    let exponent = |f: f64, digits: usize| {
-        let text = format!("{f:.digits$e}");
-        let (digits, n) = text.split_once('e').unwrap_or((&text, "0"));
-        let n: i32 = n.parse().unwrap_or(0);
-        format!("{digits}e{}{:02}", if n < 0 { '-' } else { '+' }, n.abs())
-    };
-    match (v, verb) {
-        (Null, 'v') => "<nil>".into(),
-        (_, 'T') => match v {
-            Null => "<nil>".into(),
-            v => type_name(v).into(),
-        },
-        (Null, _) => bad(),
-        (Str(s), 's' | 'v') if verb == 's' || !flags.contains('#') => match precision {
-            Some(n) => s.chars().take(n).collect(),
-            None => s.to_string(),
-        },
-        (Str(s), 'q' | 'v') => quoted(s),
-        (Str(s), 'x') => s.bytes().map(|b| format!("{b:02x}")).collect(),
-        (Str(s), 'X') => s.bytes().map(|b| format!("{b:02X}")).collect(),
-        (Bool(b), 't' | 'v') => b.to_string(),
-        (Int(n), 'd' | 'v') => plus(n.to_string()),
-        (Int(n), 'x') => plus(format!("{}{:x}", if *n < 0 { "-" } else { "" }, n.abs())),
-        (Int(n), 'X') => plus(format!("{}{:X}", if *n < 0 { "-" } else { "" }, n.abs())),
-        (Int(n), 'o') => plus(format!("{}{:o}", if *n < 0 { "-" } else { "" }, n.abs())),
-        (Int(n), 'b') => plus(format!("{}{:b}", if *n < 0 { "-" } else { "" }, n.abs())),
-        (Int(n), 'c') => u32::try_from(*n)
+    }
+
+    /// One value. `outer` is false for the items of a list or a map.
+    fn value(&self, out: &mut String, v: &Value, verb: char, outer: bool) {
+        match (v, verb) {
+            (Null, 'v' | 'T') if outer => return self.pad(out, "<nil>", true),
+            (Null, _) if outer => return *out += &format!("%!{verb}(<nil>)"),
+            (Null, _) if self.go => return *out += "interface {}(nil)",
+            (Null, _) => return *out += "<nil>",
+            (_, 'T') if outer => {
+                let name = type_name(v);
+                let end = self.precision.unwrap_or(name.len()).min(name.len());
+                return self.pad(out, &name[..end], true);
+            }
+            (Bool(b), 't' | 'v') => return self.pad(out, &b.to_string(), true),
+            (Int(n), _) if self.integer(out, *n, verb) => return,
+            (Float(f), _) if self.float(out, *f, verb) => return,
+            (Str(s), _) if self.string(out, s, verb) => return,
+            (Arr(items), _) => {
+                let (open, comma, close) = match self.go {
+                    true => ("[]interface {}{", ", ", '}'),
+                    false => ("[", " ", ']'),
+                };
+                *out += open;
+                for (i, v) in items.iter().enumerate() {
+                    if i > 0 {
+                        *out += comma;
+                    }
+                    self.value(out, v, verb, false);
+                }
+                return out.push(close);
+            }
+            (Obj(m), _) => {
+                let (open, comma, close) = match self.go {
+                    true => ("map[string]interface {}{", ", ", '}'),
+                    false => ("map[", " ", ']'),
+                };
+                *out += open;
+                for (i, (k, v)) in m.iter().enumerate() {
+                    if i > 0 {
+                        *out += comma;
+                    }
+                    self.value(out, &Str(k.clone()), verb, false);
+                    out.push(':');
+                    self.value(out, v, verb, false);
+                }
+                return out.push(close);
+            }
+            _ => {}
+        }
+        *out += &format!("%!{verb}({}=", type_name(v));
+        self.value(out, v, 'v', false);
+        out.push(')');
+    }
+
+    /// Whether `verb` is one for integers.
+    fn integer(&self, out: &mut String, n: i64, verb: char) -> bool {
+        let size = n.unsigned_abs();
+        let character = u32::try_from(n)
             .ok()
             .and_then(char::from_u32)
-            .unwrap_or('\u{FFFD}')
-            .into(),
-        (Float(f), 'f' | 'F') => plus(format!("{f:.*}", precision.unwrap_or(6))),
-        (Float(f), 'e') => plus(exponent(*f, precision.unwrap_or(6))),
-        (Float(f), 'g' | 'v') => match precision {
-            None => plus(go_float(*f)),
-            Some(n) => {
-                let n = n.max(1);
-                let text = exponent(*f, n - 1);
-                let (digits, power) = text.split_once('e').unwrap_or((&text, "0"));
-                let power: i32 = power.parse().unwrap_or(0);
-                if (-4..n as i32).contains(&power) {
-                    let places = (n as i32 - 1 - power).max(0) as usize;
-                    let text = format!("{f:.places$}");
-                    if text.contains('.') {
-                        plus(text.trim_end_matches('0').trim_end_matches('.').into())
-                    } else {
-                        plus(text)
-                    }
-                } else {
-                    let digits = if digits.contains('.') {
-                        digits.trim_end_matches('0').trim_end_matches('.')
-                    } else {
-                        digits
-                    };
-                    let sign = if power < 0 { '-' } else { '+' };
-                    plus(format!("{digits}e{sign}{:02}", power.abs()))
-                }
+            .unwrap_or('\u{FFFD}');
+        let mut digits = match verb {
+            'v' | 'd' => size.to_string(),
+            'b' => format!("{size:b}"),
+            'o' | 'O' => format!("{size:o}"),
+            'x' => format!("{size:x}"),
+            'X' => format!("{size:X}"),
+            'c' => {
+                self.pad(out, &character.to_string(), true);
+                return true;
             }
-        },
-        (Arr(items), _) => {
-            let items: Vec<String> = items
-                .iter()
-                .map(|v| verbatim(v, verb, flags, precision))
-                .collect();
-            format!("[{}]", items.join(" "))
-        }
-        (Obj(m), _) => {
-            let entries: Vec<String> = m
-                .iter()
-                .map(|(k, v)| {
-                    let key = verbatim(&Str(k.clone()), verb, flags, precision);
-                    format!("{key}:{}", verbatim(v, verb, flags, precision))
-                })
-                .collect();
-            format!("map[{}]", entries.join(" "))
-        }
-        _ => bad(),
+            'q' => {
+                let text = match character {
+                    '\'' => r"'\''".into(),
+                    '"' => "'\"'".into(),
+                    c => format!("'{}'", quoted(&c.to_string()).trim_matches('"')),
+                };
+                self.pad(out, &if self.plus { ascii(&text) } else { text }, true);
+                return true;
+            }
+            'U' => {
+                let places = self.precision.unwrap_or(0).max(4);
+                let mut text = format!("{:X}", n as u64);
+                text.insert_str(0, &"0".repeat(places.saturating_sub(text.len())));
+                text.insert_str(0, "U+");
+                let visible = !quoted(&character.to_string()).starts_with("\"\\");
+                let known = u32::try_from(n).is_ok_and(|n| char::from_u32(n).is_some());
+                if self.sharp && known && (visible || matches!(character, '"' | '\\')) {
+                    text += &format!(" '{character}'");
+                }
+                self.pad(out, &text, false);
+                return true;
+            }
+            _ => return false,
+        };
+        let signed = n < 0 || self.plus || self.space;
+        let least = match (self.precision, self.width) {
+            (Some(0), _) if n == 0 => {
+                self.pad(out, "", false);
+                return true;
+            }
+            (Some(p), _) => p,
+            (None, Some(w)) if self.zero && !self.minus => w - usize::from(signed && w > 0),
+            _ => 0,
+        };
+        digits.insert_str(0, &"0".repeat(least.saturating_sub(digits.len())));
+        let octal = self.sharp && !digits.starts_with('0');
+        let base = match verb {
+            'O' if octal => "0o0",
+            'O' => "0o",
+            'b' if self.sharp => "0b",
+            'o' if octal => "0",
+            'x' if self.sharp => "0x",
+            'X' if self.sharp => "0X",
+            _ => "",
+        };
+        let sign = match n < 0 {
+            true => "-",
+            false if self.plus => "+",
+            false if self.space => " ",
+            false => "",
+        };
+        self.pad(out, &format!("{sign}{base}{digits}"), false);
+        true
     }
+
+    /// Whether `verb` is one for floats.
+    fn float(&self, out: &mut String, f: f64, verb: char) -> bool {
+        let digits = self.precision;
+        let size = f.abs();
+        let mut text = match verb {
+            _ if !f.is_finite() && "vgGeEfFxXb".contains(verb) => {
+                if f.is_nan() { "NaN" } else { "Inf" }.into()
+            }
+            'v' | 'g' | 'G' => match digits {
+                None => go_float(size),
+                Some(n) => general(size, n.max(1)),
+            },
+            'e' | 'E' => scientific(size, digits.unwrap_or(6)),
+            'f' | 'F' => fixed(size, digits.unwrap_or(6)),
+            'x' | 'X' => hexadecimal(size, digits),
+            'b' => {
+                let (mantissa, power) = parts(size);
+                format!("{mantissa}p{:+}", power - 52)
+            }
+            _ => return false,
+        };
+        if self.sharp && f.is_finite() && verb != 'b' {
+            let fill = matches!(verb, 'v' | 'g' | 'G' | 'x');
+            text = with_point(&text, if fill { digits.unwrap_or(6) } else { 0 });
+        }
+        if matches!(verb, 'G' | 'E' | 'X') && f.is_finite() {
+            text = text.to_uppercase();
+        }
+        let sign = match f.is_sign_negative() && !f.is_nan() {
+            true => "-",
+            false if self.plus || f == f64::INFINITY && !self.space => "+",
+            false if self.space => " ",
+            false => "",
+        };
+        if !f.is_finite() || sign.is_empty() || !self.zero || self.minus {
+            self.pad(out, &format!("{sign}{text}"), f.is_finite());
+            return true;
+        }
+        // Zeros go after the sign.
+        *out += sign;
+        let width = self.width.map(|w| w.saturating_sub(1));
+        Verb {
+            width,
+            ..self.clone()
+        }
+        .pad(out, &text, true);
+        true
+    }
+
+    /// Whether `verb` is one for strings.
+    fn string(&self, out: &mut String, s: &str, verb: char) -> bool {
+        let cut: String = match self.precision {
+            Some(n) => s.chars().take(n).collect(),
+            None => s.into(),
+        };
+        match verb {
+            'v' | 'q' if self.go || verb == 'q' => {
+                let plain = |c: char| (c == '\t' || !c.is_control()) && c != '`' && c != '\u{FEFF}';
+                let text = if self.sharp && cut.chars().all(plain) {
+                    format!("`{cut}`")
+                } else if self.plus {
+                    ascii(&quoted(&cut))
+                } else {
+                    quoted(&cut)
+                };
+                self.pad(out, &text, true);
+            }
+            'v' | 's' => self.pad(out, &cut, true),
+            'x' | 'X' => {
+                let bytes = to_bytes(s);
+                let bytes = &bytes[..self.precision.unwrap_or(usize::MAX).min(bytes.len())];
+                let before = if self.sharp { "0x" } else { "" };
+                let mut text = String::from(if bytes.is_empty() { "" } else { before });
+                for (i, b) in bytes.iter().enumerate() {
+                    if self.space && i > 0 {
+                        text.push(' ');
+                        text += before;
+                    }
+                    text += &format!("{b:02x}");
+                }
+                if verb == 'X' {
+                    text = text.to_uppercase();
+                }
+                self.pad(out, &text, true);
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+/// A quoted string with everything past ASCII escaped, as %+q.
+fn ascii(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        match c as u32 {
+            0..=0x7F => out.push(c),
+            n @ ..=0xFFFF => out += &format!("\\u{n:04x}"),
+            n => out += &format!("\\U{n:08x}"),
+        }
+    }
+    out
+}
+
+/// No float has more digits than this after its point; Rust itself formats at most 65,535.
+const PLACES: usize = 1100;
+
+fn fixed(f: f64, places: usize) -> String {
+    let text = format!("{f:.*}", places.min(PLACES));
+    text + &"0".repeat(places.saturating_sub(PLACES))
+}
+
+fn scientific(f: f64, places: usize) -> String {
+    let text = format!("{f:.*e}", places.min(PLACES));
+    let (digits, n) = text.split_once('e').unwrap_or((&text, "0"));
+    let n: i32 = n.parse().unwrap_or(0);
+    let more = "0".repeat(places.saturating_sub(PLACES));
+    let sign = if n < 0 { '-' } else { '+' };
+    format!("{digits}{more}e{sign}{:02}", n.abs())
+}
+
+/// %.<n>g: `n` significant digits, without zeros at the end.
+fn general(f: f64, n: usize) -> String {
+    let text = scientific(f, (n - 1).min(PLACES));
+    let (digits, power) = text.split_once('e').unwrap_or((&text, "0"));
+    let trim = |s: &str| match s.contains('.') {
+        true => s.trim_end_matches('0').trim_end_matches('.').to_string(),
+        false => s.to_string(),
+    };
+    let digits = trim(digits);
+    let power: i64 = power.parse().unwrap_or(0);
+    // With digits to spare Go decides by how many the number has.
+    let own = digits.len() - usize::from(digits.contains('.'));
+    let limit = if n > own && own as i64 > power {
+        own
+    } else {
+        n
+    };
+    if power < -4 || power >= limit as i64 {
+        let sign = if power < 0 { '-' } else { '+' };
+        return format!("{digits}e{sign}{:02}", power.abs());
+    }
+    trim(&fixed(
+        f,
+        usize::try_from(n as i64 - 1 - power)
+            .unwrap_or(0)
+            .min(PLACES),
+    ))
+}
+
+/// A float as mantissa * 2^(power - 52), the mantissa with its leading bit unless it is subnormal.
+fn parts(f: f64) -> (u64, i64) {
+    let bits = f.to_bits();
+    let (mantissa, power) = (bits & ((1 << 52) - 1), (bits >> 52 & 0x7FF) as i64);
+    match power {
+        0 => (mantissa, -1022),
+        _ => (mantissa | 1 << 52, power - 1023),
+    }
+}
+
+/// %x of a float, as strconv writes it: 0x1.4p+01.
+fn hexadecimal(f: f64, places: Option<usize>) -> String {
+    let (mut mantissa, mut power) = parts(f);
+    if mantissa == 0 {
+        power = 0;
+    } else {
+        // The leading bit goes to bit 60, so that each next digit is the four bits below it.
+        let up = mantissa.leading_zeros() - 3;
+        mantissa <<= up;
+        power -= i64::from(up) - 8;
+    }
+    if let Some(n) = places.filter(|n| *n < 15) {
+        let below = 60 - 4 * n;
+        let extra = mantissa & ((1 << below) - 1);
+        mantissa >>= below;
+        if extra | (mantissa & 1) > 1 << (below - 1) {
+            mantissa += 1;
+        }
+        mantissa <<= below;
+        if mantissa >> 61 != 0 {
+            mantissa >>= 1;
+            power += 1;
+        }
+    }
+    let digits = format!("{:015x}", mantissa & ((1 << 60) - 1));
+    let digits = match places {
+        None => digits.trim_end_matches('0').to_string(),
+        Some(n) if n <= 15 => digits[..n].into(),
+        Some(n) => digits + &"0".repeat(n - 15),
+    };
+    let point = if digits.is_empty() { "" } else { "." };
+    let sign = if power < 0 { '-' } else { '+' };
+    format!(
+        "0x{}{point}{digits}p{sign}{:02}",
+        mantissa >> 60,
+        power.abs()
+    )
+}
+
+/// What the "#" flag adds: a decimal point, and zeros up to `digits` significant digits. The "x" of
+/// a hexadecimal number counts as one, as in Go.
+fn with_point(text: &str, digits: usize) -> String {
+    let tail = if text.starts_with("0x") { 'p' } else { 'e' };
+    let (number, power) = text.split_at(text.find(tail).unwrap_or(text.len()));
+    let mut out = number.to_string();
+    let significant = number.trim_start_matches(['0', '.']);
+    let mut used = significant.chars().filter(|c| *c != '.').count();
+    if !number.contains('.') {
+        used += usize::from(number == "0");
+        out.push('.');
+    }
+    out += &"0".repeat(digits.saturating_sub(used));
+    out + power
 }
 
 /// The type of a parameter.
@@ -1593,32 +1946,34 @@ impl<'a> Run<'a> {
         other: Option<&'a List>,
     ) -> Eval<()> {
         let v = self.pipeline(dot, p)?;
-        let items: Vec<(Seen, Seen)> = match &v {
-            Plain(Arr(items)) => items
-                .iter()
-                .enumerate()
-                .map(|(i, v)| (Plain(Int(i as i64)), Boxed(v.clone())))
-                .collect(),
-            Plain(Obj(m)) => m
-                .iter()
-                .map(|(k, v)| (Plain(Str(k.clone())), Boxed(v.clone())))
-                .collect(),
+        // One by one, because a number can be a huge count.
+        let items: Box<dyn Iterator<Item = (Seen, Seen)>> = match &v {
+            Plain(Arr(items)) => Box::new(
+                items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, v)| (Plain(Int(i as i64)), Boxed(v.clone()))),
+            ),
+            Plain(Obj(m)) => Box::new(
+                m.iter()
+                    .map(|(k, v)| (Plain(Str(k.clone())), Boxed(v.clone()))),
+            ),
             Plain(Int(n)) => {
                 if p.variables.len() > 1 {
                     return self.fail(format!(
                         "can't use {n} to iterate over more than one variable"
                     ));
                 }
-                (0..*n).map(|i| (Nothing, Plain(Int(i)))).collect()
+                Box::new((0..*n).map(|i| (Nothing, Plain(Int(i)))))
             }
-            Nothing => vec![],
+            Byte(n) if p.variables.len() < 2 => Box::new((0..*n).map(|i| (Nothing, Byte(i)))),
+            Nothing => Box::new(std::iter::empty()),
             v => return self.fail(format!("range can't iterate over {}", shown(&v.any()))),
         };
-        if items.is_empty() {
-            return other.map_or(Ok(()), |o| self.walk(dot, o));
-        }
         let mark = self.variables.len();
+        let mut none = true;
         for (key, item) in items {
+            none = false;
             let values = match p.variables.len() {
                 0 => vec![],
                 1 => vec![item.clone()],
@@ -1638,7 +1993,10 @@ impl<'a> Run<'a> {
             }
             self.variables.truncate(mark);
         }
-        Ok(())
+        match other {
+            Some(other) if none => self.walk(dot, other),
+            _ => Ok(()),
+        }
     }
 
     fn assign(&mut self, name: &str, v: Seen) -> Eval<()> {
@@ -1939,7 +2297,7 @@ impl<'a> Run<'a> {
             "printf" => text(sprintf(&s(0), &all()[1..])),
             "html" => {
                 let mut out = String::new();
-                for c in sprint(&all()).chars() {
+                for c in escapable(&all()).chars() {
                     match c {
                         '\0' => out.push('\u{FFFD}'),
                         '"' => out += "&#34;",
@@ -1954,7 +2312,7 @@ impl<'a> Run<'a> {
             }
             "js" => {
                 let mut out = String::new();
-                for c in sprint(&all()).chars() {
+                for c in escapable(&all()).chars() {
                     match c {
                         '\\' => out += r"\\",
                         '\'' => out += r"\'",
@@ -1968,7 +2326,7 @@ impl<'a> Run<'a> {
                 }
                 text(out)
             }
-            "urlquery" => text(crate::http::escape(&sprint(&all())).replace("%20", "+")),
+            "urlquery" => text(crate::http::escape(&escapable(&all())).replace("%20", "+")),
             "color" | "autocolor" => {
                 let s1 = scalar(&a[1].any())?;
                 if name == "autocolor" && !self.io.color || s(0).is_empty() {
@@ -2244,14 +2602,14 @@ fn relation(name: &str, a: &[Seen]) -> Outcome<bool> {
             (Nothing, _) | (_, Nothing) => Ok(false),
             (a, b) if a.type_name() != b.type_name() => Err(format!(
                 "non-comparable types {}: {}, {}: {}",
-                verbatim(&a.any(), 's', "", None),
+                sprintf("%s", &[a.any()]),
                 a.type_name(),
                 b.type_name(),
                 shown(&b.any())
             )),
             (_, b) => Err(format!(
                 "non-comparable type {}: {}",
-                verbatim(&b.any(), 's', "", None),
+                sprintf("%s", &[b.any()]),
                 b.type_name()
             )),
         }

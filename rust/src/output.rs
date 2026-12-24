@@ -334,11 +334,13 @@ fn visible(s: &str) -> impl Iterator<Item = (char, bool)> {
 
 /// The columns text takes on a terminal: those of its widest line, without escape sequences.
 pub fn display_width(s: &str) -> usize {
-    if !s.contains(['\x1b', '\n']) {
+    // unicode-width counts one column for these; Go, none.
+    let hidden = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+    if !s.contains(hidden) {
         return s.width();
     }
     let plain: String = visible(s)
-        .filter(|(_, shown)| *shown)
+        .filter(|(c, shown)| *shown && (*c == '\n' || !hidden(*c)))
         .map(|(c, _)| c)
         .collect();
     plain
