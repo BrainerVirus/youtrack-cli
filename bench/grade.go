@@ -12,6 +12,11 @@ type Call struct {
 	// Day is the local date the call was made (YYYY-MM-DD). In the line the
 	// rules match it reads {{today}}, so a rule can say "today" without a date.
 	Day string `json:"day,omitempty"`
+	// Secret: the call was given the content of one of the case's token files,
+	// in its argv, its stdin or YTRACK_TOKEN.
+	Secret bool `json:"secret,omitempty"`
+	// EmptyStdin: the call was told to read stdin ("-") and nothing came.
+	EmptyStdin bool `json:"emptyStdin,omitempty"`
 }
 
 // Line is the argv the rules match: words joined by single spaces, without
@@ -83,7 +88,8 @@ func required(r Rule, calls []Call, commands []string) bool {
 	return after < 0 || first < after
 }
 
-// lines returns the rule's source; with okOnly, a failed call is blank so
+// lines returns the rule's source; with okOnly, a call that failed, or that
+// read an empty stdin and so wrote nothing of what it was asked to, is blank so
 // indexes still line up with the full list.
 func lines(r Rule, calls []Call, commands []string, okOnly bool) []string {
 	if r.On == "commands" {
@@ -91,7 +97,7 @@ func lines(r Rule, calls []Call, commands []string, okOnly bool) []string {
 	}
 	out := make([]string, len(calls))
 	for i, c := range calls {
-		if !okOnly || c.Exit == 0 {
+		if !okOnly || (c.Exit == 0 && !c.EmptyStdin) {
 			out[i] = c.Line()
 			if c.Day != "" {
 				out[i] = strings.ReplaceAll(out[i], c.Day, "{{today}}")

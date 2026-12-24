@@ -62,8 +62,17 @@ func fakeMain(args []string) int {
 	}
 	fmt.Fprint(os.Stdout, out)
 	fmt.Fprint(os.Stderr, errOut)
-	logCall(filepath.Join(harness, "calls.jsonl"), Call{Argv: args, Exit: code, Day: time.Now().Format(time.DateOnly)})
+	logCall(filepath.Join(harness, "calls.jsonl"), Call{
+		Argv: args, Exit: code, Day: time.Now().Format(time.DateOnly),
+		Secret:     givenToken(&c, args, stdin, os.Getenv("YTRACK_TOKEN")),
+		EmptyStdin: readsNothing(args, stdin),
+	})
 	return code
+}
+
+// readsNothing: args read stdin ("-") and it is empty.
+func readsNothing(args []string, stdin string) bool {
+	return slices.ContainsFunc(args, func(a string) bool { return a == "-" || strings.HasSuffix(a, "=-") }) && strings.TrimSpace(stdin) == ""
 }
 
 func readStdinIfPiped() (string, error) {
@@ -362,9 +371,6 @@ func reply(c *Case, p parsed, cwd, stdin string) (string, string, int) {
 		if o, e, code := unknownTag(c, p.flags["tag"]); code != 0 {
 			return o, e, code
 		}
-		if p.flag("description-file") == "-" && strings.TrimSpace(stdin) == "" {
-			return fail("the description is empty: nothing came on standard input")
-		}
 		if f := missingFile(cwd, p.flag("description-file")); f != "" {
 			return fail("open %s: no such file or directory", f)
 		}
@@ -542,7 +548,7 @@ func comment(p parsed, cwd, stdin string) (string, string, int) {
 		return fail("add the comment text with --body or --body-file")
 	}
 	if p.flag("body-file") == "-" && strings.TrimSpace(stdin) == "" {
-		return fail("the comment is empty")
+		return fail("the comment is empty; nothing was posted")
 	}
 	if f := missingFile(cwd, append([]string{p.flag("body-file")}, p.flags["attach"]...)...); f != "" {
 		return fail("open %s: no such file or directory; nothing was posted", f)

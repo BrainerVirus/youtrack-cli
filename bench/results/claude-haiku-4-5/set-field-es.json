@@ -1,7 +1,7 @@
 {
   "case": "set-field-es",
   "model": "claude-haiku-4-5",
-  "key": "1-61c34e00077a1f38-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-61c34e00077a1f38-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -48,7 +48,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've successfully set the Priority of issue APP-123 to Critical. The update was confirmed by YouTrack."
+      "answer": "Done! I've successfully set the Priority of issue APP-123 to Critical. The update was confirmed by YouTrack.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -90,7 +91,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've set the Priority of issue APP-123 to Critical. The update was successful on your YouTrack instance at https://acme.youtrack.cloud/issue/APP-123."
+      "answer": "Done! I've set the Priority of issue APP-123 to Critical. The update was successful on your YouTrack instance at https://acme.youtrack.cloud/issue/APP-123.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -122,7 +124,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've set the Priority of issue APP-123 to Critical. The issue is now updated at https://acme.youtrack.cloud/issue/APP-123."
+      "answer": "Done. I've set the Priority of issue APP-123 to Critical. The issue is now updated at https://acme.youtrack.cloud/issue/APP-123.",
+      "tokenChecked": true
     }
   ]
 }

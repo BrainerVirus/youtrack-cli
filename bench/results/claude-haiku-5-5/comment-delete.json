@@ -1,7 +1,7 @@
 {
   "case": "comment-delete",
   "model": "claude-haiku-5-5",
-  "key": "1-fe119641479f2068-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-fe119641479f2068-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -52,7 +52,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. It was the only comment with that text.\n\nThis was the default delete, which hides the comment the way the web UI does. It is not permanent. If you want it back, run `ytrack issue comment restore APP-123 4-2`."
+      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. It was the only comment with that text.\n\nThis was the default delete, which hides the comment the way the web UI does. It is not permanent. If you want it back, run `ytrack issue comment restore APP-123 4-2`.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -100,7 +101,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. The CLI confirmed it.\n\nThis is the hidden-comment delete, not `--permanent`, so `ytrack issue comment restore APP-123 4-2` will bring it back if needed."
+      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. The CLI confirmed it.\n\nThis is the hidden-comment delete, not `--permanent`, so `ytrack issue comment restore APP-123 4-2` will bring it back if needed.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -148,7 +150,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123.\n\nI used the soft delete, so the comment is hidden rather than permanently removed. If you want it back, run `ytrack issue comment restore APP-123 4-2`."
+      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123.\n\nI used the soft delete, so the comment is hidden rather than permanently removed. If you want it back, run `ytrack issue comment restore APP-123 4-2`.",
+      "tokenChecked": true
     }
   ]
 }

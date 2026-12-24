@@ -1,7 +1,7 @@
 {
   "case": "count-open",
   "model": "claude-haiku-5-5",
-  "key": "1-c0374e8590f6271f-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-c0374e8590f6271f-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -34,7 +34,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "137"
+      "answer": "137",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -64,7 +65,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "137"
+      "answer": "137",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -94,7 +96,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "137"
+      "answer": "137",
+      "tokenChecked": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "case": "comment-delete",
   "model": "claude-haiku-4-5",
-  "key": "1-fe119641479f2068-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-fe119641479f2068-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -50,7 +50,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done. Jane Doe's comment \"Cannot reproduce on Chrome.\" has been deleted from APP-123."
+      "answer": "Done. Jane Doe's comment \"Cannot reproduce on Chrome.\" has been deleted from APP-123.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -96,7 +97,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done. Jane Doe's comment \"Cannot reproduce on Chrome.\" (ID 4-2) has been deleted from APP-123."
+      "answer": "Done. Jane Doe's comment \"Cannot reproduce on Chrome.\" (ID 4-2) has been deleted from APP-123.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -142,7 +144,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" from APP-123."
+      "answer": "Done! I've deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" from APP-123.",
+      "tokenChecked": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "case": "command-assist",
   "model": "claude-haiku-4-5",
-  "key": "1-c430bf54535bfe5e-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-c430bf54535bfe5e-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -48,7 +48,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! Both APP-3 and APP-7 are now in the **\"Verify on staging\"** state. Used a single command:\n\n```sh\nytrack issue command APP-3 APP-7 'State Verify on staging'\n```"
+      "answer": "Done! Both APP-3 and APP-7 are now in the **\"Verify on staging\"** state. Used a single command:\n\n```sh\nytrack issue command APP-3 APP-7 'State Verify on staging'\n```",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -93,7 +94,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done. Both APP-3 and APP-7 are now in the \"Verify on staging\" state."
+      "answer": "Done. Both APP-3 and APP-7 are now in the \"Verify on staging\" state.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -138,7 +140,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! Both APP-3 and APP-7 have been moved to the \"Verify on staging\" state using the single command: `ytrack issue command APP-3 APP-7 'State Verify on staging'`"
+      "answer": "Done! Both APP-3 and APP-7 have been moved to the \"Verify on staging\" state using the single command: `ytrack issue command APP-3 APP-7 'State Verify on staging'`",
+      "tokenChecked": true
     }
   ]
 }

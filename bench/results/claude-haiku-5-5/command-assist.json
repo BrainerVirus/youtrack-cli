@@ -1,7 +1,7 @@
 {
   "case": "command-assist",
   "model": "claude-haiku-5-5",
-  "key": "1-c430bf54535bfe5e-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-c430bf54535bfe5e-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -59,7 +59,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-3 and APP-7 are now in \"Verify on staging\". I used one command, `ytrack issue command APP-3 APP-7 'State Verify on staging'`, and YouTrack confirmed it applied to both.\n\nThe only APP state starting with \"Ver\" is \"Verify on staging\". The other APP states are Open, In Progress and Fixed. I ran a dry run before applying it."
+      "answer": "APP-3 and APP-7 are now in \"Verify on staging\". I used one command, `ytrack issue command APP-3 APP-7 'State Verify on staging'`, and YouTrack confirmed it applied to both.\n\nThe only APP state starting with \"Ver\" is \"Verify on staging\". The other APP states are Open, In Progress and Fixed. I ran a dry run before applying it.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -117,7 +118,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-3 and APP-7 are now in \"Verify on staging\". I ran one YouTrack command for both issues: `State Verify on staging`.\n\nThe only state starting with \"Ver\" was \"Verify on staging\", so I picked that one."
+      "answer": "APP-3 and APP-7 are now in \"Verify on staging\". I ran one YouTrack command for both issues: `State Verify on staging`.\n\nThe only state starting with \"Ver\" was \"Verify on staging\", so I picked that one.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -172,7 +174,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-3 and APP-7 are now in \"Verify on staging\". I applied it with one command, `ytrack issue command APP-3 APP-7 'State Verify on staging'`, after a dry run.\n\nThe project's states are Open, In Progress, Verify on staging, and Fixed, so \"Verify on staging\" was the only match for \"Ver\"."
+      "answer": "APP-3 and APP-7 are now in \"Verify on staging\". I applied it with one command, `ytrack issue command APP-3 APP-7 'State Verify on staging'`, after a dry run.\n\nThe project's states are Open, In Progress, Verify on staging, and Fixed, so \"Verify on staging\" was the only match for \"Ver\".",
+      "tokenChecked": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "case": "log-time",
   "model": "claude-haiku-4-5",
-  "key": "1-fd654376b92f2d39-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-fd654376b92f2d39-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -38,7 +38,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've logged 1 hour 30 minutes of code review time to APP-123 for today. The time entry (ID: 115-3) has been recorded."
+      "answer": "Done! I've logged 1 hour 30 minutes of code review time to APP-123 for today. The time entry (ID: 115-3) has been recorded.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -72,7 +73,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've logged 1 hour and 30 minutes of code review time on APP-123. The work item was created with ID 115-3."
+      "answer": "Done! I've logged 1 hour and 30 minutes of code review time on APP-123. The work item was created with ID 115-3.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -106,7 +108,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've logged 1h30m of code review time on APP-123. The work item was created successfully (ID: 115-3)."
+      "answer": "Done! I've logged 1h30m of code review time on APP-123. The work item was created successfully (ID: 115-3).",
+      "tokenChecked": true
     }
   ]
 }

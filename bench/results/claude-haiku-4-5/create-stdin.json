@@ -1,7 +1,7 @@
 {
   "case": "create-stdin",
   "model": "claude-haiku-4-5",
-  "key": "1-2707aedcc5205c47-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-2707aedcc5205c47-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -40,7 +40,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! Created issue **APP-130** with the summary 'Files in the export folder' and the output of `ls -1 export` (a.csv and b.csv) as the description."
+      "answer": "Done! Created issue **APP-130** with the summary 'Files in the export folder' and the output of `ls -1 export` (a.csv and b.csv) as the description.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -76,7 +77,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** in project APP with:\n- **Summary:** Files in the export folder\n- **Description:** The output of `ls -1 export` (a.csv and b.csv)\n\nThe issue is at: https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! I've created YouTrack issue **APP-130** in project APP with:\n- **Summary:** Files in the export folder\n- **Description:** The output of `ls -1 export` (a.csv and b.csv)\n\nThe issue is at: https://acme.youtrack.cloud/issue/APP-130",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -112,7 +114,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** in project APP with the summary 'Files in the export folder' and the export folder contents (a.csv and b.csv) as the description. The issue is at https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! I've created YouTrack issue **APP-130** in project APP with the summary 'Files in the export folder' and the export folder contents (a.csv and b.csv) as the description. The issue is at https://acme.youtrack.cloud/issue/APP-130",
+      "tokenChecked": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "case": "my-issues-es",
   "model": "claude-haiku-5-5",
-  "key": "1-a4b5b672465539c6-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-a4b5b672465539c6-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -39,7 +39,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Hay 2 issues sin resolver asignados a ti en el proyecto APP:\n\n| Issue | Resumen | Estado |\n|---|---|---|\n| APP-310 | Export to CSV drops the header | Open |\n| APP-315 | Dark mode contrast on buttons | In Progress |\n\nLos resúmenes salen tal como están en YouTrack, en inglés. Si quieres, puedo buscar las mismas issues con los nombres de estado en español."
+      "answer": "Hay 2 issues sin resolver asignados a ti en el proyecto APP:\n\n| Issue | Resumen | Estado |\n|---|---|---|\n| APP-310 | Export to CSV drops the header | Open |\n| APP-315 | Dark mode contrast on buttons | In Progress |\n\nLos resúmenes salen tal como están en YouTrack, en inglés. Si quieres, puedo buscar las mismas issues con los nombres de estado en español.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -74,7 +75,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Tienes 2 issues sin resolver asignados a ti en el proyecto APP:\n\n| Issue | Estado | Resumen |\n|---|---|---|\n| APP-310 | Open | Export to CSV drops the header |\n| APP-315 | In Progress | Dark mode contrast on buttons |\n\nLos resúmenes y estados llegaron en inglés, aunque tu instancia esté en español. Si quieres, puedo buscar con la consulta equivalente en español o revisar los nombres de estado del proyecto con `ytrack project fields APP`."
+      "answer": "Tienes 2 issues sin resolver asignados a ti en el proyecto APP:\n\n| Issue | Estado | Resumen |\n|---|---|---|\n| APP-310 | Open | Export to CSV drops the header |\n| APP-315 | In Progress | Dark mode contrast on buttons |\n\nLos resúmenes y estados llegaron en inglés, aunque tu instancia esté en español. Si quieres, puedo buscar con la consulta equivalente en español o revisar los nombres de estado del proyecto con `ytrack project fields APP`.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -109,7 +111,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Tienes 2 incidencias sin resolver asignadas a ti en el proyecto APP:\n\n| Incidencia | Estado | Resumen |\n|---|---|---|\n| APP-310 | Open | Export to CSV drops the header |\n| APP-315 | In Progress | Dark mode contrast on buttons |"
+      "answer": "Tienes 2 incidencias sin resolver asignadas a ti en el proyecto APP:\n\n| Incidencia | Estado | Resumen |\n|---|---|---|\n| APP-310 | Open | Export to CSV drops the header |\n| APP-315 | In Progress | Dark mode contrast on buttons |",
+      "tokenChecked": true
     }
   ]
 }

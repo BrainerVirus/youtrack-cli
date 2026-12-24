@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The agent skill tells an agent to load it before drafting a comment, so hours from the user's notes stay out, to leave a token file closed and every login to the user, to unlock a keyring that does not answer rather than log in again, and shows how `issue edit --json` prints what changed. It no longer repeats in its references what its main page says.
 - ytrack is now written in Rust. Commands, flags, output, exit codes, logins and settings stay the same, and `ytrack upgrade` or the background upgrade installs it like any other release. The Linux binary is about a third of the size, a command uses about a third of the memory, and `issue list` over HTTPS takes about half of ytrack's own time; how long YouTrack takes to answer stays the same. A few corner cases differ: see [Known differences](docs/design/rust-port.md#known-differences).
 - `go install …/cmd/ytrack@latest` installs a small program that replaces itself with the signed release on its first run. From then on ytrack upgrades itself.
 - `ytrack upgrade --version` refuses a release or a signature of another version than the one you name.

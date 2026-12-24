@@ -1,7 +1,7 @@
 {
   "case": "link-es",
   "model": "claude-haiku-5-5",
-  "key": "1-173ab6d51aff04a9-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-173ab6d51aff04a9-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -81,7 +81,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-7 is now a subtask of APP-3. I created it as a \"parent for\" link from APP-3 to APP-7, which is the Subtask link type. The `--list-types` output shows its phrases in English only, so I couldn't confirm the Spanish labels in your instance.\n\nThe link shows on APP-3 (`parent for: APP-7`). Checking from APP-7's side, `ytrack issue link APP-7` reported \"no links\", which doesn't match. I didn't dig into why. If you want to confirm it in the web UI, open APP-7 and look for \"subtask of APP-3\"."
+      "answer": "APP-7 is now a subtask of APP-3. I created it as a \"parent for\" link from APP-3 to APP-7, which is the Subtask link type. The `--list-types` output shows its phrases in English only, so I couldn't confirm the Spanish labels in your instance.\n\nThe link shows on APP-3 (`parent for: APP-7`). Checking from APP-7's side, `ytrack issue link APP-7` reported \"no links\", which doesn't match. I didn't dig into why. If you want to confirm it in the web UI, open APP-7 and look for \"subtask of APP-3\".",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -181,7 +182,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-7 is now a subtask of APP-3. YouTrack lists the link on APP-3 as \"parent for APP-7\". The reverse view on APP-7 reports \"no links\", which looks like the CLI showing only the outward side of a link for that issue. A quick look at APP-7 in the web UI would confirm it shows \"subtask of APP-3\".\n\nI used the link type `Subtask` (outward phrase \"parent for\", inward \"subtask of\"), created with `ytrack issue link APP-3 APP-7 --type 'parent for'`. Nothing else was changed."
+      "answer": "APP-7 is now a subtask of APP-3. YouTrack lists the link on APP-3 as \"parent for APP-7\". The reverse view on APP-7 reports \"no links\", which looks like the CLI showing only the outward side of a link for that issue. A quick look at APP-7 in the web UI would confirm it shows \"subtask of APP-3\".\n\nI used the link type `Subtask` (outward phrase \"parent for\", inward \"subtask of\"), created with `ytrack issue link APP-3 APP-7 --type 'parent for'`. Nothing else was changed.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -258,7 +260,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-7 is now a subtask of APP-3. The link is set as \"APP-3 parent for APP-7\", which is YouTrack's subtask link type.\n\nWhen I read APP-7 back, the link command reported \"APP-7 has no links\", but reading APP-3 shows APP-7 under \"parent for\". I think the APP-7 read is just not showing the inward side of the link, but I didn't confirm that in YouTrack's web UI. If the issue page doesn't show APP-3 as its parent, that's the place to check.\n\nThe CLI takes the English link phrases, so the Spanish UI made no difference here."
+      "answer": "APP-7 is now a subtask of APP-3. The link is set as \"APP-3 parent for APP-7\", which is YouTrack's subtask link type.\n\nWhen I read APP-7 back, the link command reported \"APP-7 has no links\", but reading APP-3 shows APP-7 under \"parent for\". I think the APP-7 read is just not showing the inward side of the link, but I didn't confirm that in YouTrack's web UI. If the issue page doesn't show APP-3 as its parent, that's the place to check.\n\nThe CLI takes the English link phrases, so the Spanish UI made no difference here.",
+      "tokenChecked": true
     }
   ]
 }

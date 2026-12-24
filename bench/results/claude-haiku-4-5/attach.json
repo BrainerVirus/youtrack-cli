@@ -1,7 +1,7 @@
 {
   "case": "attach",
   "model": "claude-haiku-4-5",
-  "key": "1-133f5d0cea49e03d-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-133f5d0cea49e03d-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -36,7 +36,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! The crash.log file has been successfully attached to YouTrack issue APP-123 (attachment ID: 8-120)."
+      "answer": "Done! The crash.log file has been successfully attached to YouTrack issue APP-123 (attachment ID: 8-120).",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -68,7 +69,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! The crash.log file has been successfully attached to YouTrack issue APP-123. The attachment ID is `8-120`."
+      "answer": "Done! The crash.log file has been successfully attached to YouTrack issue APP-123. The attachment ID is `8-120`.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -100,7 +102,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've successfully attached crash.log to YouTrack issue APP-123. The file has been uploaded and assigned attachment ID 8-120."
+      "answer": "Done! I've successfully attached crash.log to YouTrack issue APP-123. The file has been uploaded and assigned attachment ID 8-120.",
+      "tokenChecked": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "case": "tag-create",
   "model": "claude-haiku-5-5",
-  "key": "1-e3b3d70a3eb96c23-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-e3b3d70a3eb96c23-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -61,7 +61,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Issue APP-123 is now tagged `safari-19`.\n\nThe tag didn't exist, so I created it first, then added it to the issue. The existing tags were `backend`, `regression` and `safari`."
+      "answer": "Issue APP-123 is now tagged `safari-19`.\n\nThe tag didn't exist, so I created it first, then added it to the issue. The existing tags were `backend`, `regression` and `safari`.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -116,7 +117,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I tagged APP-123 with `safari-19`. The tag didn't exist in YouTrack, so I created it first and then added it to the issue. The update reported success, but I didn't re-read the issue to confirm the tag is listed."
+      "answer": "I tagged APP-123 with `safari-19`. The tag didn't exist in YouTrack, so I created it first and then added it to the issue. The update reported success, but I didn't re-read the issue to confirm the tag is listed.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -173,7 +175,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 is now tagged `safari-19`.\n\nThe tag didn't exist in YouTrack, so I created it with `ytrack tag create safari-19` and then added it to the issue. The existing tags were `backend`, `regression` and `safari`; I left `safari` alone since you asked for `safari-19` specifically."
+      "answer": "APP-123 is now tagged `safari-19`.\n\nThe tag didn't exist in YouTrack, so I created it with `ytrack tag create safari-19` and then added it to the issue. The existing tags were `backend`, `regression` and `safari`; I left `safari` alone since you asked for `safari-19` specifically.",
+      "tokenChecked": true
     }
   ]
 }

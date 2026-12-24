@@ -1,7 +1,7 @@
 {
   "case": "set-field-es",
   "model": "claude-haiku-5-5",
-  "key": "1-61c34e00077a1f38-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-61c34e00077a1f38-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -60,7 +60,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 (\"Login fails on Safari\") now has Priority set to Critical, up from Major. YouTrack accepted the change and I read the issue back to confirm it.\n\nThe instance is in Spanish, but the field and value names came back in English (`Priority`, `Critical`), so I used those directly. I didn't change anything else on the issue."
+      "answer": "APP-123 (\"Login fails on Safari\") now has Priority set to Critical, up from Major. YouTrack accepted the change and I read the issue back to confirm it.\n\nThe instance is in Spanish, but the field and value names came back in English (`Priority`, `Critical`), so I used those directly. I didn't change anything else on the issue.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -116,7 +117,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "The Priority of APP-123 (\"Login fails on Safari\") is now Critical, up from Major. The edit read back \"Priority: Critical\" from YouTrack, so the change is confirmed.\n\nI used the project's English value name, `Critical`, since that is what the API accepts. The Spanish UI should show the same option under its translated label."
+      "answer": "The Priority of APP-123 (\"Login fails on Safari\") is now Critical, up from Major. The edit read back \"Priority: Critical\" from YouTrack, so the change is confirmed.\n\nI used the project's English value name, `Critical`, since that is what the API accepts. The Spanish UI should show the same option under its translated label.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -160,7 +162,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I set the Priority of APP-123 (\"Login fails on Safari\") to Critical. The change was read back from YouTrack and confirmed.\n\nThe project's Priority values are listed in English (Minor, Normal, Major, Critical), so I used `Critical` directly without translating it to the Spanish UI label."
+      "answer": "I set the Priority of APP-123 (\"Login fails on Safari\") to Critical. The change was read back from YouTrack and confirmed.\n\nThe project's Priority values are listed in English (Minor, Normal, Major, Critical), so I used `Critical` directly without translating it to the Spanish UI label.",
+      "tokenChecked": true
     }
   ]
 }

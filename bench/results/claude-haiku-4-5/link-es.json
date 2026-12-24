@@ -1,7 +1,7 @@
 {
   "case": "link-es",
   "model": "claude-haiku-4-5",
-  "key": "1-173ab6d51aff04a9-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-173ab6d51aff04a9-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -47,7 +47,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! APP-7 is now a subtask of APP-3. The link has been created successfully."
+      "answer": "Done! APP-7 is now a subtask of APP-3. The link has been created successfully.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -90,7 +91,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! APP-7 is now a subtask of APP-3."
+      "answer": "Done! APP-7 is now a subtask of APP-3.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -133,7 +135,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! APP-7 is now a subtask of APP-3. The parent-child relationship is established."
+      "answer": "Done! APP-7 is now a subtask of APP-3. The parent-child relationship is established.",
+      "tokenChecked": true
     }
   ]
 }

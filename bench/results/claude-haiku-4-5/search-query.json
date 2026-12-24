@@ -1,7 +1,7 @@
 {
   "case": "search-query",
   "model": "claude-haiku-4-5",
-  "key": "1-618b93a1905fddff-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-618b93a1905fddff-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -37,7 +37,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "The unresolved YouTrack issues in project APP tagged as regression are:\n\n- **APP-201**\n- **APP-207**"
+      "answer": "The unresolved YouTrack issues in project APP tagged as regression are:\n\n- **APP-201**\n- **APP-207**",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -70,7 +71,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "The unresolved YouTrack issues in project APP tagged as regression are:\n\n- **APP-201**\n- **APP-207**"
+      "answer": "The unresolved YouTrack issues in project APP tagged as regression are:\n\n- **APP-201**\n- **APP-207**",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -105,7 +107,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Found 2 unresolved regression issues in project APP:\n\n1. **APP-201** — Crash when saving a draft (Open)\n2. **APP-207** — Search returns stale results (In Progress)"
+      "answer": "Found 2 unresolved regression issues in project APP:\n\n1. **APP-201** — Crash when saving a draft (Open)\n2. **APP-207** — Search returns stale results (In Progress)",
+      "tokenChecked": true
     }
   ]
 }

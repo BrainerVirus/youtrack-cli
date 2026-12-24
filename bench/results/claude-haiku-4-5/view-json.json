@@ -1,7 +1,7 @@
 {
   "case": "view-json",
   "model": "claude-haiku-4-5",
-  "key": "1-fdb7b965f8966f6e-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-fdb7b965f8966f6e-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -36,7 +36,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "**YouTrack Issue APP-123**\n\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)"
+      "answer": "**YouTrack Issue APP-123**\n\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -68,7 +69,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Issue **APP-123**:\n- **State**: In Progress\n- **Assigned to**: Jane Doe (@jdoe)"
+      "answer": "Issue **APP-123**:\n- **State**: In Progress\n- **Assigned to**: Jane Doe (@jdoe)",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -100,7 +102,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "**Issue APP-123:**\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)"
+      "answer": "**Issue APP-123:**\n- **State:** In Progress\n- **Assigned to:** Jane Doe (jdoe)",
+      "tokenChecked": true
     }
   ]
 }

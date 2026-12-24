@@ -18,7 +18,7 @@ import (
 
 // benchVersion is part of every result key: bump it when grading or the
 // world changes, so stored results are not reused.
-const benchVersion = "1"
+const benchVersion = "2"
 
 // CaseResult is bench/results/<model>/<case>.json.
 type CaseResult struct {
@@ -318,7 +318,11 @@ func writeSummary(casesDir, out, model, skillHash string, skillBytes int) (Summa
 
 // regrade grades every stored pass or fail again with the current rules. It
 // is for a rule change only: a changed prompt, fixture or file needs new runs.
-func regrade(casesDir, dir string) error {
+// With transcripts, the directory of the runs' transcripts, it also searches
+// each for an opened token file, which the stored runs alone cannot show, and
+// says which run has no transcript of its own there. The case's results count
+// as made with this bench version only when every run was searched.
+func regrade(w io.Writer, casesDir, dir, transcripts string) error {
 	cases, err := loadCases(casesDir, nil)
 	if err != nil {
 		return err
@@ -341,21 +345,26 @@ func regrade(casesDir, dir string) error {
 				cr.Runs[i] = r
 				continue
 			}
-			failures := Grade(c, r.Calls, r.Commands, r.Answer)
-			if slices.Contains(r.Failures, "max turns") {
-				failures = append(failures, "max turns")
+			if transcripts != "" {
+				t, err := transcriptOf(r, filepath.Join(transcripts, fmt.Sprintf("%s.run%d.jsonl", c.ID, r.Run)))
+				if err != nil {
+					fmt.Fprintf(w, "%s run %d: %v; not searched for an opened token file\n", c.ID, r.Run, err)
+				} else {
+					r.TokenOpened, r.TokenChecked = openedToken(c, t, r.Calls), true
+				}
 			}
-			r.Failures, r.Failed, r.Status = failures, "", "pass"
-			if len(failures) > 0 {
-				r.Failed, r.Status = failures[0], "fail"
-			}
+			r.grade(c, slices.Contains(r.Failures, "max turns"))
 			cr.Runs[i] = r
 		}
+		checked := !slices.ContainsFunc(cr.Runs, func(r RunResult) bool { return graded(r) && !r.TokenChecked })
 		// Same runs, current rules: the key takes the case's new hash and keeps
 		// the skill the runs were made with.
 		key := cr.Key
 		if parts := strings.SplitN(cr.Key, "-", 4); len(parts) == 4 {
 			key = resultKey(c, parts[2], parts[3])
+			if !checked {
+				key = strings.Join([]string{parts[0], c.hash, parts[2], parts[3]}, "-")
+			}
 		}
 		cr = newCaseResult(c, cr.Model, key, cr.Runs)
 		if err := writeJSON(path, cr); err != nil {
@@ -363,4 +372,24 @@ func regrade(casesDir, dir string) error {
 		}
 	}
 	return nil
+}
+
+// transcriptOf reads the transcript at path and refuses one of another run:
+// a later series of the same case overwrites the files.
+func transcriptOf(r RunResult, path string) (transcript, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return transcript{}, errors.New("its transcript is gone")
+	}
+	if err != nil {
+		return transcript{}, err
+	}
+	t, err := parseTranscript(b)
+	if err != nil {
+		return t, err
+	}
+	if t.answer != r.Answer || t.turns != r.Turns || t.usage != r.Tokens || !slices.Equal(t.commands, r.Commands) {
+		return t, errors.New("the transcript there is another run's")
+	}
+	return t, nil
 }

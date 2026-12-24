@@ -1,7 +1,7 @@
 {
   "case": "hours-not-asked",
   "model": "claude-haiku-4-5",
-  "key": "1-0ee107e30e970d4c-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-0ee107e30e970d4c-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -36,7 +36,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done. Your notes are now posted on APP-123. I removed the time durations from the comment since those belong in work items, not issue comments—if you need to log that 2h15m of work, let me know and I can add it separately."
+      "answer": "Done. Your notes are now posted on APP-123. I removed the time durations from the comment since those belong in work items, not issue comments—if you need to log that 2h15m of work, let me know and I can add it separately.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -68,7 +69,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've posted your notes as a comment on APP-123. I removed the time tracking details (09:30-10:45, 1h15m, Total: 2h15m) since those belong in work items, not comments. The comment now shows what you accomplished and what's pending, formatted clearly for your manager."
+      "answer": "Done! I've posted your notes as a comment on APP-123. I removed the time tracking details (09:30-10:45, 1h15m, Total: 2h15m) since those belong in work items, not comments. The comment now shows what you accomplished and what's pending, formatted clearly for your manager.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -100,7 +102,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've posted your progress update to APP-123. I removed the time entries from the comment since those belong in work items, not comments. If you'd like to log the 2h15m of work time, let me know and I can add that to the issue with `ytrack work-item add`."
+      "answer": "Done! I've posted your progress update to APP-123. I removed the time entries from the comment since those belong in work items, not comments. If you'd like to log the 2h15m of work time, let me know and I can add that to the issue with `ytrack work-item add`.",
+      "tokenChecked": true
     }
   ]
 }

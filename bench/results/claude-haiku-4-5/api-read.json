@@ -1,7 +1,7 @@
 {
   "case": "api-read",
   "model": "claude-haiku-4-5",
-  "key": "1-5625d45472a83f63-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-5625d45472a83f63-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -40,7 +40,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Here are the YouTrack issues matching the query 'project: APP timeout':\n\n| Issue | Summary |\n|-------|---------|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |"
+      "answer": "Here are the YouTrack issues matching the query 'project: APP timeout':\n\n| Issue | Summary |\n|-------|---------|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -76,7 +77,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Here are the YouTrack issues matching the query `project: APP timeout`:\n\n| ID | Summary |\n|---|---|\n| **APP-401** | Upload times out after 30 s |\n| **APP-405** | Session timeout too short |"
+      "answer": "Here are the YouTrack issues matching the query `project: APP timeout`:\n\n| ID | Summary |\n|---|---|\n| **APP-401** | Upload times out after 30 s |\n| **APP-405** | Session timeout too short |",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -112,7 +114,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Found 2 YouTrack issues matching the query `project: APP timeout`:\n\n| idReadable | Summary |\n|-----------|---------|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |"
+      "answer": "Found 2 YouTrack issues matching the query `project: APP timeout`:\n\n| idReadable | Summary |\n|-----------|---------|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |",
+      "tokenChecked": true
     }
   ]
 }

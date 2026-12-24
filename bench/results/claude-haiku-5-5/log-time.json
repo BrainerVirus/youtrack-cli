@@ -1,7 +1,7 @@
 {
   "case": "log-time",
   "model": "claude-haiku-5-5",
-  "key": "1-fd654376b92f2d39-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-fd654376b92f2d39-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -38,7 +38,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I logged 1h30m on APP-123 for today (2026-12-24) with the text \"Code review\". The work item ID is 115-3.\n\nI didn't set a work item type, so YouTrack's default applies."
+      "answer": "I logged 1h30m on APP-123 for today (2026-12-24) with the text \"Code review\". The work item ID is 115-3.\n\nI didn't set a work item type, so YouTrack's default applies.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -76,7 +77,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Logged 1h30m on APP-123 for 2026-12-24 as a \"Code review\" work item, with the text \"Code review\". The work item ID is 115-3."
+      "answer": "Logged 1h30m on APP-123 for 2026-12-24 as a \"Code review\" work item, with the text \"Code review\". The work item ID is 115-3.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -112,7 +114,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I logged 1h30m of code review time on APP-123, dated 2026-12-24, with the text \"Code review\". The work item ID is 115-3: https://acme.youtrack.cloud/issue/APP-123\n\nI didn't set a work type, so YouTrack's default applies."
+      "answer": "I logged 1h30m of code review time on APP-123, dated 2026-12-24, with the text \"Code review\". The work item ID is 115-3: https://acme.youtrack.cloud/issue/APP-123\n\nI didn't set a work type, so YouTrack's default applies.",
+      "tokenChecked": true
     }
   ]
 }

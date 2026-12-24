@@ -1,7 +1,7 @@
 {
   "case": "create-field",
   "model": "claude-haiku-4-5",
-  "key": "1-9639bbea4cfb3bff-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-9639bbea4cfb3bff-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -61,7 +61,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** with the title \"Export times out on large projects\" and set Severity to **Show-stopper**, which is the highest severity level available in the APP project.\n\nThe issue is at: https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! I've created YouTrack issue **APP-130** with the title \"Export times out on large projects\" and set Severity to **Show-stopper**, which is the highest severity level available in the APP project.\n\nThe issue is at: https://acme.youtrack.cloud/issue/APP-130",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -108,7 +109,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** with:\n- **Title:** Export times out on large projects\n- **Severity:** Show-stopper (the highest severity level available in the APP project)\n\nThe issue is now live at: https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! I've created YouTrack issue **APP-130** with:\n- **Title:** Export times out on large projects\n- **Severity:** Show-stopper (the highest severity level available in the APP project)\n\nThe issue is now live at: https://acme.youtrack.cloud/issue/APP-130",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -165,7 +167,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created YouTrack issue **APP-130** titled \"Export times out on large projects\" with Severity set to **Show-stopper** (the highest severity level in the APP project).\n\nView it here: https://acme.youtrack.cloud/issue/APP-130"
+      "answer": "Done! I've created YouTrack issue **APP-130** titled \"Export times out on large projects\" with Severity set to **Show-stopper** (the highest severity level in the APP project).\n\nView it here: https://acme.youtrack.cloud/issue/APP-130",
+      "tokenChecked": true
     }
   ]
 }

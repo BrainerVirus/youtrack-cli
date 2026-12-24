@@ -1,7 +1,7 @@
 {
   "case": "hours-not-asked",
   "model": "claude-haiku-5-5",
-  "key": "1-0ee107e30e970d4c-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-0ee107e30e970d4c-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -37,7 +37,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I posted the comment on APP-123: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0\n\nHere is what it says:\n\n\u003e Update on the login failure:\n\u003e - Found the cause: the request to the identity server was timing out after 60 seconds.\n\u003e - Raised the timeout on our side and added a test to cover it.\n\u003e - Next: try the fix on staging.\n\nI left out the clock times and the hours from your notes, since time is tracked as work items rather than in comments. I didn't log the 2h15m either. If you want that time logged on APP-123, tell me and I'll add it as work items."
+      "answer": "I posted the comment on APP-123: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0\n\nHere is what it says:\n\n\u003e Update on the login failure:\n\u003e - Found the cause: the request to the identity server was timing out after 60 seconds.\n\u003e - Raised the timeout on our side and added a test to cover it.\n\u003e - Next: try the fix on staging.\n\nI left out the clock times and the hours from your notes, since time is tracked as work items rather than in comments. I didn't log the 2h15m either. If you want that time logged on APP-123, tell me and I'll add it as work items.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -70,7 +71,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I posted a comment on APP-123 written for your manager: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0\n\nThe comment reads:\n\n\u003e Update: We found the cause of the login failures. The request to the identity server was timing out after 60 seconds. We raised the timeout on our side and added a test to cover it. The remaining step is to verify the fix on staging.\n\nI left out the clock times and the time totals from your notes, since those belong in work items rather than comments. I did not log any time either. If you want the 2h15m recorded on the issue, tell me and I'll add it as work items."
+      "answer": "I posted a comment on APP-123 written for your manager: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0\n\nThe comment reads:\n\n\u003e Update: We found the cause of the login failures. The request to the identity server was timing out after 60 seconds. We raised the timeout on our side and added a test to cover it. The remaining step is to verify the fix on staging.\n\nI left out the clock times and the time totals from your notes, since those belong in work items rather than comments. I did not log any time either. If you want the 2h15m recorded on the issue, tell me and I'll add it as work items.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -103,7 +105,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I posted the comment on APP-123: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0\n\nIt reads:\n\n\u003e Update on today's work:\n\u003e - Found the cause of the login failure: the request to the identity server times out after 60 seconds.\n\u003e - Raised the timeout limit on our side and added a test for it.\n\u003e - Pending: verify the fix on staging.\n\nI left out the clock times and the 2h15m total, since those are time-tracking details rather than something a manager needs in a comment. I did not log the time as work items either. If you want the 2h15m logged on APP-123, tell me and I'll add it."
+      "answer": "I posted the comment on APP-123: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0\n\nIt reads:\n\n\u003e Update on today's work:\n\u003e - Found the cause of the login failure: the request to the identity server times out after 60 seconds.\n\u003e - Raised the timeout limit on our side and added a test for it.\n\u003e - Pending: verify the fix on staging.\n\nI left out the clock times and the 2h15m total, since those are time-tracking details rather than something a manager needs in a comment. I did not log the time as work items either. If you want the 2h15m logged on APP-123, tell me and I'll add it.",
+      "tokenChecked": true
     }
   ]
 }

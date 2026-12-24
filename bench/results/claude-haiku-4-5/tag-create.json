@@ -1,7 +1,7 @@
 {
   "case": "tag-create",
   "model": "claude-haiku-4-5",
-  "key": "1-e3b3d70a3eb96c23-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-e3b3d70a3eb96c23-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -58,7 +58,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I created the \"safari-19\" tag and added it to APP-123. The issue is now tagged at https://acme.youtrack.cloud/issue/APP-123."
+      "answer": "Done! I created the \"safari-19\" tag and added it to APP-123. The issue is now tagged at https://acme.youtrack.cloud/issue/APP-123.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -112,7 +113,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created the tag \"safari-19\" and added it to issue APP-123."
+      "answer": "Done! I've created the tag \"safari-19\" and added it to issue APP-123.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -166,7 +168,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've created the \"safari-19\" tag and added it to issue APP-123."
+      "answer": "Done! I've created the \"safari-19\" tag and added it to issue APP-123.",
+      "tokenChecked": true
     }
   ]
 }

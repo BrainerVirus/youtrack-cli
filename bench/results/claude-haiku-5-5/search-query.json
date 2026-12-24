@@ -1,7 +1,7 @@
 {
   "case": "search-query",
   "model": "claude-haiku-5-5",
-  "key": "1-618b93a1905fddff-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-618b93a1905fddff-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -41,7 +41,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- **APP-201**: Crash when saving a draft (Open)\n- **APP-207**: Search returns stale results (In Progress)\n\nI filtered with `project: APP tag: regression #Unresolved`. The `tags` field came back null in the output, so I relied on the query filter rather than checking each issue's tags directly."
+      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- **APP-201**: Crash when saving a draft (Open)\n- **APP-207**: Search returns stale results (In Progress)\n\nI filtered with `project: APP tag: regression #Unresolved`. The `tags` field came back null in the output, so I relied on the query filter rather than checking each issue's tags directly.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -78,7 +79,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- APP-201\n- APP-207\n\nI used the query `project: APP tag: regression #Unresolved`, which covers all unresolved issues, not just the first page."
+      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- APP-201\n- APP-207\n\nI used the query `project: APP tag: regression #Unresolved`, which covers all unresolved issues, not just the first page.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -115,7 +117,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- APP-201\n- APP-207\n\nI used the query `project: APP tag: regression #Unresolved` with no result limit, so this is the full set."
+      "answer": "Two unresolved issues in project APP are tagged `regression`:\n\n- APP-201\n- APP-207\n\nI used the query `project: APP tag: regression #Unresolved` with no result limit, so this is the full set.",
+      "tokenChecked": true
     }
   ]
 }

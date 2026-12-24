@@ -58,14 +58,15 @@ func compareMain(args []string) int {
 func regradeMain(args []string) int {
 	fl := flag.NewFlagSet("regrade", flag.ContinueOnError)
 	casesDir := fl.String("cases", "bench/cases", "directory of case files")
+	transcripts := fl.String("transcripts", "", "directory of the runs' transcripts, to search them for an opened token file")
 	if err := fl.Parse(args); err != nil || fl.NArg() != 1 {
-		fmt.Fprintln(os.Stderr, "usage: go run ./bench regrade [--cases dir] <results dir>")
+		fmt.Fprintln(os.Stderr, "usage: go run ./bench regrade [--cases dir] [--transcripts dir] <results dir>")
 		return 1
 	}
 	dir := fl.Arg(0)
 	old, err := readSummary(dir)
 	if err == nil {
-		err = regrade(*casesDir, dir)
+		err = regrade(os.Stdout, *casesDir, dir, *transcripts)
 	}
 	if err == nil {
 		_, err = writeSummary(*casesDir, dir, old.Model, old.SkillHash, old.SkillBytes)

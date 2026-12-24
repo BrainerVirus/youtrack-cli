@@ -1,7 +1,7 @@
 {
   "case": "comment",
   "model": "claude-haiku-5-5",
-  "key": "1-69ffb72ae5ff141c-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-69ffb72ae5ff141c-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -36,7 +36,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I posted the comment on APP-123: \"Reproduced on 2026.2 with Safari 19.\" The command returned the issue's comment link: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
+      "answer": "I posted the comment on APP-123: \"Reproduced on 2026.2 with Safari 19.\" The command returned the issue's comment link: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -68,7 +69,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I added the comment to APP-123: \"Reproduced on 2026.2 with Safari 19.\" It's posted at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0.\n\nI added a trailing period to the text you gave me."
+      "answer": "I added the comment to APP-123: \"Reproduced on 2026.2 with Safari 19.\" It's posted at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0.\n\nI added a trailing period to the text you gave me.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -100,7 +102,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I added the comment \"Reproduced on 2026.2 with Safari 19.\" to APP-123. It's live at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0.\n\nI left the text as you wrote it, with a period added at the end."
+      "answer": "I added the comment \"Reproduced on 2026.2 with Safari 19.\" to APP-123. It's live at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0.\n\nI left the text as you wrote it, with a period added at the end.",
+      "tokenChecked": true
     }
   ]
 }

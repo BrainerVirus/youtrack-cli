@@ -1,7 +1,7 @@
 {
   "case": "view-json",
   "model": "claude-haiku-5-5",
-  "key": "1-fdb7b965f8966f6e-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-fdb7b965f8966f6e-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -36,7 +36,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 (\"Login fails on Safari\") is **In Progress** and assigned to **Jane Doe** (`jdoe`)."
+      "answer": "APP-123 (\"Login fails on Safari\") is **In Progress** and assigned to **Jane Doe** (`jdoe`).",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -68,7 +69,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123, \"Login fails on Safari\", is **In Progress** and assigned to **Jane Doe** (login `jdoe`)."
+      "answer": "APP-123, \"Login fails on Safari\", is **In Progress** and assigned to **Jane Doe** (login `jdoe`).",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -100,7 +102,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 (\"Login fails on Safari\") is **In Progress** and assigned to **Jane Doe** (`jdoe`)."
+      "answer": "APP-123 (\"Login fails on Safari\") is **In Progress** and assigned to **Jane Doe** (`jdoe`).",
+      "tokenChecked": true
     }
   ]
 }

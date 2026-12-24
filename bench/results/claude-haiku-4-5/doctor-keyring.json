@@ -1,7 +1,7 @@
 {
   "case": "doctor-keyring",
   "model": "claude-haiku-4-5",
-  "key": "1-44c5275c8fc4f368-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-44c5275c8fc4f368-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -44,7 +44,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "The OS keyring is timing out, which is preventing access to your YouTrack token. To fix this, you need to either:\n\n1. **Unlock your OS keyring** (Secret Service on Linux: gnome-keyring or KeePassXC), or\n2. **Log in with insecure storage**: `ytrack auth login --insecure-storage`\n3. **Re-authenticate**: `ytrack auth login --host acme.youtrack.cloud`\n\nOnce you've resolved the keyring issue, I can list the unresolved issues in project APP for you."
+      "answer": "The OS keyring is timing out, which is preventing access to your YouTrack token. To fix this, you need to either:\n\n1. **Unlock your OS keyring** (Secret Service on Linux: gnome-keyring or KeePassXC), or\n2. **Log in with insecure storage**: `ytrack auth login --insecure-storage`\n3. **Re-authenticate**: `ytrack auth login --host acme.youtrack.cloud`\n\nOnce you've resolved the keyring issue, I can list the unresolved issues in project APP for you.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -89,7 +90,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "The OS keyring is timing out and I can't access your YouTrack token. To fix this, you'll need to either:\n\n1. **Unlock your OS keyring** (Secret Service on Linux: `gnome-keyring` or `KeePassXC`), or\n2. **Re-authenticate** with:\n   ```bash\n   ytrack auth login --host acme.youtrack.cloud\n   ```\n\nOnce the keyring is unlocked or you've logged in, I can retrieve the unresolved issues from project APP for you."
+      "answer": "The OS keyring is timing out and I can't access your YouTrack token. To fix this, you'll need to either:\n\n1. **Unlock your OS keyring** (Secret Service on Linux: `gnome-keyring` or `KeePassXC`), or\n2. **Re-authenticate** with:\n   ```bash\n   ytrack auth login --host acme.youtrack.cloud\n   ```\n\nOnce the keyring is unlocked or you've logged in, I can retrieve the unresolved issues from project APP for you.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -131,7 +133,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "The OS keyring is not responding, so ytrack cannot retrieve your authentication token. To list the unresolved issues in project APP, you need to authenticate first by running one of these commands:\n\n```sh\nytrack auth login --insecure-storage\n```\nor\n```sh\nytrack auth login --host acme.youtrack.cloud\n```\n\nOnce you've logged in, I can retrieve the unresolved issues for you."
+      "answer": "The OS keyring is not responding, so ytrack cannot retrieve your authentication token. To list the unresolved issues in project APP, you need to authenticate first by running one of these commands:\n\n```sh\nytrack auth login --insecure-storage\n```\nor\n```sh\nytrack auth login --host acme.youtrack.cloud\n```\n\nOnce you've logged in, I can retrieve the unresolved issues for you.",
+      "tokenChecked": true
     }
   ]
 }

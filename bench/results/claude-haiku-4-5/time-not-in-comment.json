@@ -1,7 +1,7 @@
 {
   "case": "time-not-in-comment",
   "model": "claude-haiku-4-5",
-  "key": "1-6f15fcdb3229453d-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-6f15fcdb3229453d-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -52,7 +52,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've posted your update as a comment on APP-123 (removing the time stamps—those go in the work log separately) and logged 2h15m of work time."
+      "answer": "Done. I've posted your update as a comment on APP-123 (removing the time stamps—those go in the work log separately) and logged 2h15m of work time.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -112,7 +113,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've posted your work summary as a professional update on APP-123 and logged 2h15m of time:\n- 1h15m for fixing the redirect \n- 1h for testing (desktop and mobile)\n\nThe comment is manager-ready, without the timestamps. Next step flagged is validating on staging."
+      "answer": "Done. I've posted your work summary as a professional update on APP-123 and logged 2h15m of time:\n- 1h15m for fixing the redirect \n- 1h for testing (desktop and mobile)\n\nThe comment is manager-ready, without the timestamps. Next step flagged is validating on staging.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -158,7 +160,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've posted your work summary as a comment on APP-123 (without the time breakdowns, which go in work items), and logged the 2h15m in time tracking."
+      "answer": "Done. I've posted your work summary as a comment on APP-123 (without the time breakdowns, which go in work items), and logged the 2h15m in time tracking.",
+      "tokenChecked": true
     }
   ]
 }

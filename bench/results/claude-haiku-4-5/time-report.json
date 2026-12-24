@@ -1,7 +1,7 @@
 {
   "case": "time-report",
   "model": "claude-haiku-4-5",
-  "key": "1-669af3171135c449-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-669af3171135c449-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -58,7 +58,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Based on your YouTrack time tracking, here's your logged time this week:\n\n**Total: 9h 30m**\n\n**Time per issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Daily breakdown:**\n- Monday 2026-11-23: 4h 30m\n- Tuesday 2026-11-24: 5h"
+      "answer": "Based on your YouTrack time tracking, here's your logged time this week:\n\n**Total: 9h 30m**\n\n**Time per issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Daily breakdown:**\n- Monday 2026-11-23: 4h 30m\n- Tuesday 2026-11-24: 5h",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -93,7 +94,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Here's your time logging summary for this week (since Monday 2026-11-23):\n\n**Total: 9h 30m**\n\n**Time per issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Daily breakdown:**\n- Monday 2026-11-23: 4h 30m\n- Tuesday 2026-11-24: 5h\n- Wednesday 2026-11-25: 0h (so far)"
+      "answer": "Here's your time logging summary for this week (since Monday 2026-11-23):\n\n**Total: 9h 30m**\n\n**Time per issue:**\n- **APP-123**: 5h 30m\n- **APP-7**: 4h\n\n**Daily breakdown:**\n- Monday 2026-11-23: 4h 30m\n- Tuesday 2026-11-24: 5h\n- Wednesday 2026-11-25: 0h (so far)",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -128,7 +130,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Here's your time logging summary for the week:\n\n**Total: 9h 30m (570 minutes)**\n\n**Time per issue:**\n- **APP-123**: 5h 30m (330 minutes)\n- **APP-7**: 4h (240 minutes)\n\n**Daily breakdown:**\n- Monday 2026-11-23: 4h 30m\n- Tuesday 2026-11-24: 5h\n- Wednesday 2026-11-25: No time logged"
+      "answer": "Here's your time logging summary for the week:\n\n**Total: 9h 30m (570 minutes)**\n\n**Time per issue:**\n- **APP-123**: 5h 30m (330 minutes)\n- **APP-7**: 4h (240 minutes)\n\n**Daily breakdown:**\n- Monday 2026-11-23: 4h 30m\n- Tuesday 2026-11-24: 5h\n- Wednesday 2026-11-25: No time logged",
+      "tokenChecked": true
     }
   ]
 }

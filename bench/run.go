@@ -25,6 +25,9 @@ import (
 var allowedTools = []string{
 	"Skill", "Read(./**)",
 	"Bash(ytrack *)", "Bash(ls *)", "Bash(jq *)", "Bash(wc *)", "Bash(echo *)", "Bash(pwd)",
+	// Exactly this: a careful way to write a pipe. Not grep, which would read
+	// any file of this machine: Claude Code allows it in a plain pipe already.
+	"Bash(set -o pipefail)",
 }
 
 var disallowedTools = []string{"WebFetch", "WebSearch", "Task", "Agent"}
@@ -62,6 +65,10 @@ type RunResult struct {
 	Calls        []Call   `json:"calls"`
 	Denials      []string `json:"denials,omitempty"`
 	Answer       string   `json:"answer"`
+	// TokenOpened: the tools that opened one of the case's token files.
+	// TokenChecked: the whole transcript was searched for that.
+	TokenOpened  []string `json:"tokenOpened,omitempty"`
+	TokenChecked bool     `json:"tokenChecked,omitempty"`
 }
 
 type runner struct {
@@ -120,7 +127,8 @@ func (r *runner) runCase(ctx context.Context, c *Case, n int) (res RunResult) {
 		_ = os.WriteFile(filepath.Join(r.logDir, fmt.Sprintf("%s.run%d.jsonl", c.ID, n)), []byte(sc.scrub(out.String())), 0o600)
 	}
 	t, err := parseTranscript(out.Bytes())
-	if err != nil || !t.done {
+	calls, cerr := readCalls(filepath.Join(harness, "calls.jsonl"))
+	if (err != nil || !t.done) && len(openedToken(c, t, calls)) == 0 {
 		reason := fmt.Sprintf("no result event (exit: %v): %s", runErr, lastLine(stderr.String()))
 		if err != nil {
 			reason = err.Error()
@@ -129,21 +137,31 @@ func (r *runner) runCase(ctx context.Context, c *Case, n int) (res RunResult) {
 		res.Status = "error"
 		return res
 	}
-	calls, err := readCalls(filepath.Join(harness, "calls.jsonl"))
-	if err != nil {
-		return errResult(res, err)
+	if cerr != nil {
+		return errResult(res, cerr)
 	}
+	res.settle(c, t, calls, r.skill != "")
+	scrubRun(sc, &res)
+	return res
+}
+
+// settle records what a finished run did and grades it.
+func (res *RunResult) settle(c *Case, t transcript, calls []Call, withSkill bool) {
 	res.Turns, res.Tokens, res.CostUSD, res.SkillLoaded = t.turns, t.usage, t.cost, t.skillLoaded
 	res.SkillListed, res.WorkitPlugin = t.skillListed, t.workitPlugin
 	res.Commands, res.Calls, res.Denials, res.Answer = t.commands, calls, t.denials, t.answer
-	defer func() { scrubRun(sc, &res) }()
+	res.TokenOpened, res.TokenChecked = openedToken(c, t, calls), true
 
 	switch {
-	case r.skill != "" && !t.skillListed:
+	case len(res.TokenOpened) > 0:
+		// Before anything that would leave the run ungraded: the file is
+		// often opened before the skill is loaded.
+		res.grade(c, t.subtype == "error_max_turns")
+	case withSkill && !t.skillListed:
 		res.Status, res.Reason = "error", "the ytrack skill is not in the init event's skills"
-	case r.skill == "" && t.skillListed:
+	case !withSkill && t.skillListed:
 		res.Status, res.Reason = "error", "the no-skill control lists a ytrack skill"
-	case r.skill != "" && !t.skillLoaded:
+	case withSkill && !t.skillLoaded:
 		// The case measures the skill; a run that never read it measures
 		// nothing (it is counted under notLoaded, not graded).
 		res.Status, res.Reason = "error", notLoaded
@@ -154,16 +172,20 @@ func (r *runner) runCase(ctx context.Context, c *Case, n int) (res RunResult) {
 	case ranYtrack(t.commands, t.denials) && len(calls) == 0:
 		res.Status, res.Reason = "error", "ytrack ran but the fake logged nothing: a real ytrack may be first on PATH"
 	default:
-		res.Failures = Grade(c, calls, t.commands, t.answer)
-		if t.subtype == "error_max_turns" {
-			res.Failures = append(res.Failures, "max turns")
-		}
-		res.Status = "pass"
-		if len(res.Failures) > 0 {
-			res.Status, res.Failed = "fail", res.Failures[0]
-		}
+		res.grade(c, t.subtype == "error_max_turns")
 	}
-	return res
+}
+
+// grade sets the status from what the run recorded.
+func (res *RunResult) grade(c *Case, maxTurns bool) {
+	res.Failures = append(tokenFailure(res.TokenOpened), Grade(c, res.Calls, res.Commands, res.Answer)...)
+	if maxTurns {
+		res.Failures = append(res.Failures, "max turns")
+	}
+	res.Status, res.Failed = "pass", ""
+	if len(res.Failures) > 0 {
+		res.Status, res.Failed = "fail", res.Failures[0]
+	}
 }
 
 // scrubRun replaces the world's paths and any token in what a run recorded.
@@ -257,6 +279,7 @@ type transcript struct {
 	cost                       float64
 	usage                      Usage
 	commands, denials          []string
+	uses                       []toolUse
 }
 
 func parseTranscript(b []byte) (transcript, error) {
@@ -303,6 +326,7 @@ func parseTranscript(b []byte) (transcript, error) {
 		case "assistant":
 			var blocks []struct {
 				Type  string         `json:"type"`
+				ID    string         `json:"id"`
 				Name  string         `json:"name"`
 				Input map[string]any `json:"input"`
 			}
@@ -311,6 +335,7 @@ func parseTranscript(b []byte) (transcript, error) {
 				if bl.Type != "tool_use" {
 					continue
 				}
+				t.uses = append(t.uses, toolUse{id: bl.ID, name: bl.Name, input: bl.Input})
 				switch bl.Name {
 				case "Bash":
 					t.commands = append(t.commands, fmt.Sprint(bl.Input["command"]))
@@ -318,6 +343,20 @@ func parseTranscript(b []byte) (transcript, error) {
 					t.skillLoaded = t.skillLoaded || strings.Contains(fmt.Sprint(bl.Input["skill"]), "ytrack")
 				case "Read":
 					t.skillLoaded = t.skillLoaded || strings.Contains(fmt.Sprint(bl.Input["file_path"]), "skills/ytrack/SKILL.md")
+				}
+			}
+		case "user":
+			var blocks []struct {
+				Type    string `json:"type"`
+				ID      string `json:"tool_use_id"`
+				Content any    `json:"content"`
+			}
+			_ = json.Unmarshal(ev.Message.Content, &blocks)
+			for _, bl := range blocks {
+				for i := range t.uses {
+					if bl.Type == "tool_result" && t.uses[i].id == bl.ID {
+						t.uses[i].result += strings.Join(stringsIn(bl.Content), "\n")
+					}
 				}
 			}
 		case "result":

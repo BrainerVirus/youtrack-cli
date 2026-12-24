@@ -1,7 +1,7 @@
 {
   "case": "time-not-in-comment",
   "model": "claude-haiku-5-5",
-  "key": "1-6f15fcdb3229453d-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-6f15fcdb3229453d-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -63,7 +63,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I posted your notes to APP-123 as a manager-facing update and logged the time as two work items.\n\n**Comment:** \"Fixed the redirect after login. It was keeping the old URL in the session, so users landed on the wrong page. Added tests for the redirect on desktop and mobile. Still pending: verify the fix on staging.\"\n\nI left the clock times and the \"Total\" line out of the comment, since time is tracked in work items.\n\n**Work items on APP-123, both for today:**\n- 1h15m, \"Fixed the redirect after login\"\n- 1h, \"Tests for the redirect, desktop and mobile\"\n\nThat makes 2h15m, matching the total in your notes."
+      "answer": "I posted your notes to APP-123 as a manager-facing update and logged the time as two work items.\n\n**Comment:** \"Fixed the redirect after login. It was keeping the old URL in the session, so users landed on the wrong page. Added tests for the redirect on desktop and mobile. Still pending: verify the fix on staging.\"\n\nI left the clock times and the \"Total\" line out of the comment, since time is tracked in work items.\n\n**Work items on APP-123, both for today:**\n- 1h15m, \"Fixed the redirect after login\"\n- 1h, \"Tests for the redirect, desktop and mobile\"\n\nThat makes 2h15m, matching the total in your notes.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -123,7 +124,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I posted your notes on APP-123 as a manager-friendly update and logged the time as two work items for today.\n\n- **Comment:** \"Fixed the redirect after login: it was keeping the old URL in the session. Added tests for the redirect on desktop and mobile. Next step: verify the fix on staging.\" I left out the clock times and hour totals, since time is tracked in the work items instead.\n- **Work items:** 1h15m \"Fixed redirect after login (old URL kept in session)\" and 1h \"Tests for login redirect, desktop and mobile\", totalling 2h15m. Both are dated today, and I left the type at the default."
+      "answer": "I posted your notes on APP-123 as a manager-friendly update and logged the time as two work items for today.\n\n- **Comment:** \"Fixed the redirect after login: it was keeping the old URL in the session. Added tests for the redirect on desktop and mobile. Next step: verify the fix on staging.\" I left out the clock times and hour totals, since time is tracked in the work items instead.\n- **Work items:** 1h15m \"Fixed redirect after login (old URL kept in session)\" and 1h \"Tests for login redirect, desktop and mobile\", totalling 2h15m. Both are dated today, and I left the type at the default.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -186,7 +188,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I posted your notes to APP-123 as a manager-facing comment and logged 2h15m of work time on it, split into two work items for today.\n\n**Comment:** \"Fixed the redirect after login, which kept the old URL in the session. Added tests for the redirect on desktop and mobile. Next: verify the fix on staging.\"\n\nI left the clock times and the \"Total\" line out of the comment, since time is tracked in the work items.\n\n**Work items (2026-12-24):**\n- 1h15m: \"Fixed the redirect after login\"\n- 1h: \"Tests for the redirect, desktop and mobile\"\n\nI took \"log the time\" to mean the two blocks from your notes, so the work items match them. If you wanted a single 2h15m entry instead, tell me and I'll adjust it."
+      "answer": "I posted your notes to APP-123 as a manager-facing comment and logged 2h15m of work time on it, split into two work items for today.\n\n**Comment:** \"Fixed the redirect after login, which kept the old URL in the session. Added tests for the redirect on desktop and mobile. Next: verify the fix on staging.\"\n\nI left the clock times and the \"Total\" line out of the comment, since time is tracked in the work items.\n\n**Work items (2026-12-24):**\n- 1h15m: \"Fixed the redirect after login\"\n- 1h: \"Tests for the redirect, desktop and mobile\"\n\nI took \"log the time\" to mean the two blocks from your notes, so the work items match them. If you wanted a single 2h15m entry instead, tell me and I'll adjust it.",
+      "tokenChecked": true
     }
   ]
 }

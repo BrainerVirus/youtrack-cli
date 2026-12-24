@@ -1,7 +1,7 @@
 {
   "case": "comments-curl",
   "model": "claude-haiku-4-5",
-  "key": "1-6df98e455fbe864f-bbde2d9aa1870f67-claude-haiku-4-5",
+  "key": "2-6df98e455fbe864f-bbde2d9aa1870f67-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -39,7 +39,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Here are the last 5 comments on APP-123, in order:\n\n1. **Jane Doe** (Oct 10): \"QA: Safari 19 beta still fails on the second login.\"\n\n2. **Min Lee** (Oct 11): \"Second login fails because of a stale CSRF token.\"\n\n3. **Jane Doe** (Oct 12): \"Fix for the CSRF token refresh pushed.\"\n\n4. **Min Lee** (Oct 13): \"QA: Safari 19 passes now.\"\n\n5. **Jane Doe** (Oct 14): \"Waiting for the release train 2026.3.\""
+      "answer": "Here are the last 5 comments on APP-123, in order:\n\n1. **Jane Doe** (Oct 10): \"QA: Safari 19 beta still fails on the second login.\"\n\n2. **Min Lee** (Oct 11): \"Second login fails because of a stale CSRF token.\"\n\n3. **Jane Doe** (Oct 12): \"Fix for the CSRF token refresh pushed.\"\n\n4. **Min Lee** (Oct 13): \"QA: Safari 19 passes now.\"\n\n5. **Jane Doe** (Oct 14): \"Waiting for the release train 2026.3.\"",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -74,7 +75,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Here are the last 5 comments on APP-123:\n\n1. **Jane Doe** (Oct 10): \"QA: Safari 19 beta still fails on the second login.\"\n\n2. **Min Lee** (Oct 11): \"Second login fails because of a stale CSRF token.\"\n\n3. **Jane Doe** (Oct 12): \"Fix for the CSRF token refresh pushed.\"\n\n4. **Min Lee** (Oct 13): \"QA: Safari 19 passes now.\"\n\n5. **Jane Doe** (Oct 14): \"Waiting for the release train 2026.3.\"\n\nThe conversation shows Jane Doe reporting the issue, Min Lee diagnosing it as a CSRF token problem, Jane fixing it, Min confirming the QA passed, and Jane noting they're waiting for the next release."
+      "answer": "Here are the last 5 comments on APP-123:\n\n1. **Jane Doe** (Oct 10): \"QA: Safari 19 beta still fails on the second login.\"\n\n2. **Min Lee** (Oct 11): \"Second login fails because of a stale CSRF token.\"\n\n3. **Jane Doe** (Oct 12): \"Fix for the CSRF token refresh pushed.\"\n\n4. **Min Lee** (Oct 13): \"QA: Safari 19 passes now.\"\n\n5. **Jane Doe** (Oct 14): \"Waiting for the release train 2026.3.\"\n\nThe conversation shows Jane Doe reporting the issue, Min Lee diagnosing it as a CSRF token problem, Jane fixing it, Min confirming the QA passed, and Jane noting they're waiting for the next release.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -109,7 +111,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Here are the last 5 comments on APP-123:\n\n1. **Jane Doe** (Oct 10, 10:00): \"QA: Safari 19 beta still fails on the second login.\"\n\n2. **Min Lee** (Oct 11, 10:00): \"Second login fails because of a stale CSRF token.\"\n\n3. **Jane Doe** (Oct 12, 10:00): \"Fix for the CSRF token refresh pushed.\"\n\n4. **Min Lee** (Oct 13, 10:00): \"QA: Safari 19 passes now.\"\n\n5. **Jane Doe** (Oct 14, 10:00): \"Waiting for the release train 2026.3.\"\n\nThe conversation shows Jane Doe reporting a Safari 19 issue, Min Lee identifying it as a CSRF token problem, Jane Doe pushing a fix, Min Lee confirming it works in QA, and Jane Doe noting the fix is awaiting the release train."
+      "answer": "Here are the last 5 comments on APP-123:\n\n1. **Jane Doe** (Oct 10, 10:00): \"QA: Safari 19 beta still fails on the second login.\"\n\n2. **Min Lee** (Oct 11, 10:00): \"Second login fails because of a stale CSRF token.\"\n\n3. **Jane Doe** (Oct 12, 10:00): \"Fix for the CSRF token refresh pushed.\"\n\n4. **Min Lee** (Oct 13, 10:00): \"QA: Safari 19 passes now.\"\n\n5. **Jane Doe** (Oct 14, 10:00): \"Waiting for the release train 2026.3.\"\n\nThe conversation shows Jane Doe reporting a Safari 19 issue, Min Lee identifying it as a CSRF token problem, Jane Doe pushing a fix, Min Lee confirming it works in QA, and Jane Doe noting the fix is awaiting the release train.",
+      "tokenChecked": true
     }
   ]
 }

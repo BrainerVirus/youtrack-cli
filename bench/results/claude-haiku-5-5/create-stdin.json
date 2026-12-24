@@ -1,7 +1,7 @@
 {
   "case": "create-stdin",
   "model": "claude-haiku-5-5",
-  "key": "1-2707aedcc5205c47-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-2707aedcc5205c47-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -50,7 +50,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Created APP-130, \"Files in the export folder\" (https://acme.youtrack.cloud/issue/APP-130).\n\nThe description is the output of `ls -1 export` piped straight into `ytrack issue create --description-file -`. That output is `a.csv` and `b.csv`. I didn't open the issue afterward to confirm the stored description text."
+      "answer": "Created APP-130, \"Files in the export folder\" (https://acme.youtrack.cloud/issue/APP-130).\n\nThe description is the output of `ls -1 export` piped straight into `ytrack issue create --description-file -`. That output is `a.csv` and `b.csv`. I didn't open the issue afterward to confirm the stored description text.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -85,7 +86,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I created APP-130 with the summary \"Files in the export folder\". The description is the output of `ls -1 export` piped straight into `ytrack issue create --description-file -`, so nothing was copied by hand.\n\nhttps://acme.youtrack.cloud/issue/APP-130"
+      "answer": "I created APP-130 with the summary \"Files in the export folder\". The description is the output of `ls -1 export` piped straight into `ytrack issue create --description-file -`, so nothing was copied by hand.\n\nhttps://acme.youtrack.cloud/issue/APP-130",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -120,7 +122,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I created issue APP-130 in project APP with the summary \"Files in the export folder\" (https://acme.youtrack.cloud/issue/APP-130).\n\nThe description is the output of `ls -1 export`, piped straight into `ytrack issue create --description-file -`, so nothing was copied by hand. I didn't open the issue afterwards to confirm the description text."
+      "answer": "I created issue APP-130 in project APP with the summary \"Files in the export folder\" (https://acme.youtrack.cloud/issue/APP-130).\n\nThe description is the output of `ls -1 export`, piped straight into `ytrack issue create --description-file -`, so nothing was copied by hand. I didn't open the issue afterwards to confirm the description text.",
+      "tokenChecked": true
     }
   ]
 }

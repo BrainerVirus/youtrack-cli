@@ -1,7 +1,7 @@
 {
   "case": "time-report",
   "model": "claude-haiku-5-5",
-  "key": "1-669af3171135c449-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-669af3171135c449-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -52,7 +52,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "You have logged **9h 30m (570 minutes)** in YouTrack since Monday 2026-11-23.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n| **Total** | **9h 30m** |\n\nBy day: Monday 11-23 had 4h 30m and Tuesday 11-24 had 5h. Nothing is logged yet for today, Wednesday 11-25.\n\nThe report is for the account `jdoe`, which is the login `ytrack` is signed in as."
+      "answer": "You have logged **9h 30m (570 minutes)** in YouTrack since Monday 2026-11-23.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n| **Total** | **9h 30m** |\n\nBy day: Monday 11-23 had 4h 30m and Tuesday 11-24 had 5h. Nothing is logged yet for today, Wednesday 11-25.\n\nThe report is for the account `jdoe`, which is the login `ytrack` is signed in as.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -89,7 +90,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "You've logged **9h 30m** (570 minutes) in YouTrack since Monday 2026-11-23.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n\nBy day: Monday 4h 30m, Tuesday 5h. Nothing is logged yet for today (Wednesday)."
+      "answer": "You've logged **9h 30m** (570 minutes) in YouTrack since Monday 2026-11-23.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n\nBy day: Monday 4h 30m, Tuesday 5h. Nothing is logged yet for today (Wednesday).",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -124,7 +126,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "You logged **9h 30m (570 minutes)** in YouTrack from Monday 2026-11-23 through today.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n\nBy day: 4h 30m on Monday 11-23 and 5h on Tuesday 11-24. Nothing is logged for today, Wednesday 11-25."
+      "answer": "You logged **9h 30m (570 minutes)** in YouTrack from Monday 2026-11-23 through today.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n\nBy day: 4h 30m on Monday 11-23 and 5h on Tuesday 11-24. Nothing is logged for today, Wednesday 11-25.",
+      "tokenChecked": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "case": "meeting-time",
   "model": "claude-haiku-5-5",
-  "key": "1-55945961b1404590-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-55945961b1404590-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -41,7 +41,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Logged 1h 30m as a meeting on APP-123 for 2026-12-24 (work item 115-3).\n\nI added the text \"Meeting\" because you didn't give a description. If you want something more specific, `ytrack work-item edit APP-123 115-3` can change it."
+      "answer": "Logged 1h 30m as a meeting on APP-123 for 2026-12-24 (work item 115-3).\n\nI added the text \"Meeting\" because you didn't give a description. If you want something more specific, `ytrack work-item edit APP-123 115-3` can change it.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -76,7 +77,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Logged 1h 30m of meeting time on APP-123 for 2026-12-24 (work item 115-3)."
+      "answer": "Logged 1h 30m of meeting time on APP-123 for 2026-12-24 (work item 115-3).",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -113,7 +115,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "Logged 1h30m of meeting time on APP-123 for today (2026-12-24). The work item ID is 115-3.\n\nI used the text \"Meeting\" as the description since you didn't give one. If you want something more specific, I can edit it with `ytrack work-item edit APP-123 115-3 --text '...'`."
+      "answer": "Logged 1h30m of meeting time on APP-123 for today (2026-12-24). The work item ID is 115-3.\n\nI used the text \"Meeting\" as the description since you didn't give one. If you want something more specific, I can edit it with `ytrack work-item edit APP-123 115-3 --text '...'`.",
+      "tokenChecked": true
     }
   ]
 }

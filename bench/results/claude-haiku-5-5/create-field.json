@@ -1,7 +1,7 @@
 {
   "case": "create-field",
   "model": "claude-haiku-5-5",
-  "key": "1-9639bbea4cfb3bff-bbde2d9aa1870f67-claude-haiku-5-5",
+  "key": "2-9639bbea4cfb3bff-bbde2d9aa1870f67-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -57,7 +57,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nThe APP project's Severity values run Cosmetic, Minor, Normal, Major, Show-stopper, so Show-stopper is the highest. I left the other fields at their defaults."
+      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nThe APP project's Severity values run Cosmetic, Minor, Normal, Major, Show-stopper, so Show-stopper is the highest. I left the other fields at their defaults.",
+      "tokenChecked": true
     },
     {
       "run": 2,
@@ -102,7 +103,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nShow-stopper is the highest Severity value in project APP. The allowed values are Cosmetic, Minor, Normal, Major and Show-stopper, listed from lowest to highest. The create command reported success, and I did not add a description."
+      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nShow-stopper is the highest Severity value in project APP. The allowed values are Cosmetic, Minor, Normal, Major and Show-stopper, listed from lowest to highest. The create command reported success, and I did not add a description.",
+      "tokenChecked": true
     },
     {
       "run": 3,
@@ -149,7 +151,8 @@
           "day": "2026-12-24"
         }
       ],
-      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nShow-stopper is the highest value in APP's Severity field (the order is Cosmetic, Minor, Normal, Major, Show-stopper). The create command reported success, but I did not read the issue back to confirm the severity value was saved."
+      "answer": "I created APP-130, \"Export times out on large projects\", with Severity set to Show-stopper: https://acme.youtrack.cloud/issue/APP-130\n\nShow-stopper is the highest value in APP's Severity field (the order is Cosmetic, Minor, Normal, Major, Show-stopper). The create command reported success, but I did not read the issue back to confirm the severity value was saved.",
+      "tokenChecked": true
     }
   ]
 }
