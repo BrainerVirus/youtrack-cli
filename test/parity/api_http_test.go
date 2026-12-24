@@ -361,19 +361,26 @@ func TestParityStolenCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// rustls cannot read this one, so the check is made here.
+	root := authorityOf("root", nil)
+	odd := serverOf(root, alternatives(), purposes(forServers), criticalPolicy)
+	text = append(text, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: root.der()})...)
 	store := filepath.Join(t.TempDir(), "store.pem")
 	if err := os.WriteFile(store, text, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
-		for name, key := range map[string]any{"with the key": cert.PrivateKey, "without": thief} {
+		for name, shown := range map[string]tls.Certificate{
+			"with the key": cert, "without": {Certificate: cert.Certificate, PrivateKey: thief},
+			"with the key, a critical policy": {Certificate: [][]byte{odd.der()}, PrivateKey: odd.key}, "without, a critical policy": {Certificate: [][]byte{odd.der()}, PrivateKey: thief},
+		} {
 			t.Run(tls.VersionName(version)+" "+name, func(t *testing.T) {
-				url, asked := secure(t, tls.Certificate{Certificate: cert.Certificate, PrivateKey: key}, version)
+				url, asked := secure(t, shown, version)
 				in := invocation{url: url, env: []string{"SSL_CERT_FILE=" + store, "SSL_CERT_DIR=" + t.TempDir()}, args: []string{"api", "/x"}}
 				for _, bin := range []string{b.golang, b.rust} {
 					asked.Store(0)
 					o := runAt(t, bin, in)
-					if good := key != any(thief); (o.code == 0) != good || (asked.Load() > 0) != good {
+					if good := shown.PrivateKey != any(thief); (o.code == 0) != good || (asked.Load() > 0) != good {
 						t.Errorf("%s: exit %d, %d requests, stderr: %s", bin, o.code, asked.Load(), o.stderr)
 					}
 				}

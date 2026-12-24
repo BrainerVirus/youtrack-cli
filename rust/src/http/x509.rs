@@ -4,7 +4,7 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
-use rustls::pki_types::UnixTime;
+use rustls::pki_types::{self, ServerName, UnixTime};
 
 use super::Url;
 
@@ -196,6 +196,8 @@ pub struct Certificate<'a> {
     pub unhandled: bool,
     /// It asks for a policy, or maps one to any policy, which is not followed here.
     pub policy: bool,
+    /// It has something that is checked here and that rustls refuses because it does not know it.
+    pub beyond_rustls: bool,
     alternative: Option<&'a [u8]>,
     names: Names<'a>,
     /// The names below it: those permitted and those excluded.
@@ -254,6 +256,7 @@ impl<'a> Certificate<'a> {
             for_servers: true,
             unhandled: false,
             policy: false,
+            beyond_rustls: false,
             alternative: None,
             names: Names::default(),
             limits: None,
@@ -294,6 +297,8 @@ impl<'a> Certificate<'a> {
             }
             _ => return Some(false),
         };
+        // Policies, their mappings and constraints. RFC 5280 wants some of them to be critical.
+        self.beyond_rustls |= critical && matches!(kind, 32 | 33 | 36 | 54);
         match kind {
             // The key's own ID.
             14 if !critical => self.key_id = value.take(OCTETS)?.0,
@@ -334,7 +339,10 @@ impl<'a> Certificate<'a> {
                     Some(p) => constraint_names(p, &mut known),
                     None => Some(Names::default()),
                 };
-                self.limits = Some((read(permitted)?, read(excluded)?));
+                let limits = (read(permitted)?, read(excluded)?);
+                let only_known = |n: &Names| n.emails.is_empty() && n.uris.is_empty();
+                self.beyond_rustls |= !(known && only_known(&limits.0) && only_known(&limits.1));
+                self.limits = Some(limits);
                 return Some(known);
             }
             31 => check_revocation_points(value)?,
@@ -377,12 +385,14 @@ impl<'a> Certificate<'a> {
             // Extended key usage: a list of purposes. An empty one is no limit.
             37 => {
                 let mut purposes = value.take(SEQUENCE)?;
-                self.for_servers = purposes.0.is_empty();
+                let (mut servers, mut any) = (purposes.0.is_empty(), false);
                 while !purposes.0.is_empty() {
                     let purpose = purposes.oid()?;
-                    self.for_servers |=
-                        purpose == [0x2B, 6, 1, 5, 5, 7, 3, 1] || purpose == [0x55, 0x1D, 0x25, 0];
+                    servers |= purpose == [0x2B, 6, 1, 5, 5, 7, 3, 1];
+                    any |= purpose == [0x55, 0x1D, 0x25, 0];
                 }
+                self.for_servers = servers || any;
+                self.beyond_rustls |= any && !servers;
             }
             // How far any policy is allowed.
             54 => {
@@ -393,6 +403,48 @@ impl<'a> Certificate<'a> {
             _ => return Some(false),
         }
         Some(true)
+    }
+
+    /// Whether it names this host. A wildcard is a whole first label.
+    pub fn is_for(&self, host: &ServerName) -> bool {
+        let host = match host {
+            ServerName::IpAddress(pki_types::IpAddr::V4(ip)) => {
+                return self.names.ips.contains(&&ip.as_ref()[..]);
+            }
+            ServerName::IpAddress(pki_types::IpAddr::V6(ip)) => {
+                let ip: &[u8] = ip.as_ref();
+                let ip = if is_mapped(ip) { &ip[12..] } else { ip };
+                return self.names.ips.contains(&ip);
+            }
+            other => other.to_str().to_ascii_lowercase(),
+        };
+        let whole = host.strip_suffix('.').unwrap_or(&host);
+        self.names.dns.iter().any(|name| {
+            let name = name.to_ascii_lowercase();
+            if !(is_host(whole, false) && is_host(&name, true)) {
+                return !name.is_empty() && name != "." && name == host;
+            }
+            match name.strip_prefix("*.") {
+                Some(rest) => whole
+                    .split_once('.')
+                    .is_some_and(|(_, below)| below == rest),
+                None => name == whole,
+            }
+        })
+    }
+
+    /// The hosts it is for, as rustls writes them in its errors.
+    pub fn hosts(&self) -> Vec<String> {
+        let names = self.names.dns.iter().map(|n| format!("DnsName({n:?})"));
+        let address = |ip: &&[u8]| -> Option<IpAddr> {
+            let v4 = <[u8; 4]>::try_from(*ip).map(Into::into);
+            v4.or_else(|_| <[u8; 16]>::try_from(*ip).map(Into::into))
+                .ok()
+        };
+        let ips = self.names.ips.iter().filter_map(address);
+        names
+            .chain(ips.map(|ip| format!("IpAddress({ip})")))
+            .collect()
     }
 
     pub fn is_ca(&self) -> bool {
@@ -409,8 +461,9 @@ impl<'a> Certificate<'a> {
         ca && self.may_sign
     }
 
+    /// `now` has no fractions of a second, so in the last one it has already ended for Go.
     pub fn is_current(&self, now: UnixTime) -> bool {
-        self.from <= now && now <= self.to
+        self.from <= now && now < self.to
     }
 
     /// Whether `between` intermediates may stand between this certificate and the server's.
@@ -440,6 +493,18 @@ impl<'a> Certificate<'a> {
         }
         false
     }
+}
+
+/// Whether it can be the name of a host, or a pattern for one. Underscores are common though wrong.
+fn is_host(name: &str, pattern: bool) -> bool {
+    let labels = match name.strip_prefix("*.") {
+        Some(rest) if pattern => rest,
+        _ => name,
+    };
+    labels.split('.').all(|l| {
+        let good = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_';
+        !l.is_empty() && !l.starts_with('-') && l.bytes().all(good)
+    })
 }
 
 /// Whether every certificate has only names that the ones above it permit. The first is the server's.

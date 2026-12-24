@@ -14,8 +14,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	mathrand "math/rand/v2"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -409,6 +412,19 @@ func key(id, parameters []byte, bits string) func(*forged) {
 	}
 }
 
+var criticalPolicy = extension("2.5.29.32", true, tlv(0x30, tlv(0x30, []byte{6, 1, 0x2A})))
+
+// unknownToRustls is what Go accepts and rustls refuses without looking at it.
+var unknownToRustls = map[string]func(*forged){
+	"a critical policy":          having(criticalPolicy),
+	"a critical policy mapping":  having(extension("2.5.29.33", true, tlv(0x30, tlv(0x30, []byte{6, 1, 0x2A}, []byte{6, 1, 0x2B})))),
+	"no more policy mapping":     having(extension("2.5.29.36", true, tlv(0x30, []byte{0x81, 1, 0}))),
+	"no more of any policy":      having(extension("2.5.29.54", true, []byte{2, 1, 0})),
+	"any purpose, and no other":  having(purposes("2.5.29.37.0")),
+	"a limit of directory names": having(extension("2.5.29.30", false, tlv(0x30, tlv(0xA0, tlv(0x30, called(0xA4, "\x30\x00")))))),
+	"no such directory names":    having(extension("2.5.29.30", false, tlv(0x30, tlv(0xA1, tlv(0x30, called(0xA4, "\x30\x00")))))),
+}
+
 // issuerFlaws keep a certificate from signing others.
 var issuerFlaws = map[string]func(*forged){
 	"not a CA":             having(basic(false, -1)),
@@ -682,13 +698,29 @@ func TestParityChains(t *testing.T) {
 		change(root)
 		middle := authorityOf("middle", root)
 		names := alternatives(called(host, "x.a.example"), called(email, "me@a.example"), called(uri, "https://x.a.example:1/"))
-		// rustls refuses these names under a limit for their kind, whatever it says.
-		if name != "these emails" && name != "these mail hosts" && name != "these URIs" {
-			server := serverOf(middle, names)
-			check("trusted with "+name, server.key, [][]byte{root.der()}, server.der(), middle.der())
-		}
+		server := serverOf(middle, names)
+		check("trusted with "+name, server.key, [][]byte{root.der()}, server.der(), middle.der())
 		ca := authorityOf("server", middle, names)
 		check("a CA under trusted with "+name, ca.key, [][]byte{root.der()}, ca.der(), middle.der())
+	}
+
+	// What rustls refuses without looking at it, wherever it is.
+	for name, change := range unknownToRustls {
+		for where := range 3 {
+			chain := []*forged{authorityOf("root", nil), nil, nil}
+			for i := range chain {
+				switch i {
+				case 1:
+					chain[i] = authorityOf("middle", chain[0])
+				case 2:
+					chain[i] = serverOf(chain[1])
+				}
+				if i == where {
+					change(chain[i])
+				}
+			}
+			check(fmt.Sprintf("%s in %s", name, chain[where].name), chain[2].key, [][]byte{chain[0].der()}, chain[2].der(), chain[1].der())
+		}
 	}
 
 	// The certificates of this system besides the good one.
@@ -782,6 +814,130 @@ func TestParityTrustedProxy(t *testing.T) {
 	}
 }
 
+// tunnelTo is a proxy that leads every host to address.
+func tunnelTo(address string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		there, err := net.Dial("tcp", address)
+		if err != nil {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		defer there.Close()
+		w.WriteHeader(http.StatusOK)
+		here, buffered, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer here.Close()
+		go func() { _, _ = io.Copy(there, buffered) }()
+		_, _ = io.Copy(here, there)
+	}
+}
+
+// TestParityHostNames asks for hosts of many names, through a proxy that leads
+// all of them to a server here, whose certificate has other names.
+func TestParityHostNames(t *testing.T) {
+	t.Parallel()
+	b := builds(t)
+	root := authorityOf("root", nil)
+	file := filepath.Join(t.TempDir(), "store.pem")
+	if err := os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: root.der()}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hosts := []string{"a.example", "A.Example", "a.example.", "b.a.example", "corp", "corp.", "a.corp", "xn--bcher-kva.corp", "10.0.0.1", "[fd00::1]", "[::ffff:10.0.0.1]"}
+	var good, bad atomic.Int64
+	t.Run("all", func(t *testing.T) {
+		for i, names := range [][]string{
+			{"a.example"},
+			{"A.EXAMPLE"},
+			{"a.example."},
+			{"*.example"},
+			{"*.a.example", "corp"},
+			{"*"},
+			{"*."},
+			{"."},
+			{""},
+			{"*.corp"},
+			{"*.CORP", "b.example"},
+			{"a*.corp"},
+			{"*a.corp"},
+			{"a.*"},
+			{"*.*"},
+			{"*.*.example"},
+			{"b.*.example"},
+			{"my_host.corp"},
+			{"*.a.example."},
+			{"a..example"},
+			{"-a.corp"},
+			{"a.example", "a.corp", "*.xn--p1ai"},
+			{"ip:\x0a\x00\x00\x01"},
+			{"10.0.0.1"},
+			{"ip:\xfd" + strings.Repeat("\x00", 14) + "\x01", "a.corp"},
+			{},
+		} {
+			for _, plain := range []bool{true, false} {
+				if !plain && i%3 != 0 {
+					continue
+				}
+				var list []byte
+				for _, n := range names {
+					if address, is := strings.CutPrefix(n, "ip:"); is {
+						list = append(list, called(ip, address)...)
+					} else {
+						list = append(list, called(host, n)...)
+					}
+				}
+				server := serverOf(root, purposes(forServers))
+				if len(names) > 0 {
+					server = serverOf(root, purposes(forServers), extension("2.5.29.17", false, tlv(0x30, list)))
+				}
+				if !plain {
+					server = serverOf(root, append(server.exts, criticalPolicy)...)
+				}
+				front := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "secure") }))
+				front.Config.ErrorLog = log.New(io.Discard, "", 0)
+				front.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{server.der()}, PrivateKey: server.key}}, MinVersion: tls.VersionTLS12}
+				if len(names)%2 == 0 {
+					front.TLS.MaxVersion = tls.VersionTLS12
+				}
+				front.StartTLS()
+				t.Cleanup(front.Close)
+				proxy := httptest.NewServer(tunnelTo(front.Listener.Addr().String()))
+				t.Cleanup(proxy.Close)
+				for _, h := range hosts {
+					// rustls drops the last dot, so ytrack does not see that these are the same.
+					if slices.Contains(names, h) && strings.HasSuffix(h, ".") {
+						continue
+					}
+					t.Run(fmt.Sprintf("%s with %q %v", h, names, plain), func(t *testing.T) {
+						t.Parallel()
+						in := invocation{url: "https://" + h, env: []string{"SSL_CERT_FILE=" + file, "SSL_CERT_DIR=" + t.TempDir(), "HTTPS_PROXY=" + proxy.URL}, args: []string{"api", "/x"}}
+						want, got := runAt(t, b.golang, in), runAt(t, b.rust, in)
+						if want.code == 0 {
+							good.Add(1)
+						} else {
+							bad.Add(1)
+						}
+						// rustls leaves out the last dot of a name.
+						for _, o := range []*outcome{&got, &want} {
+							o.stderr = strings.TrimSuffix(strings.TrimSpace(o.stderr), ".")
+						}
+						compare(t, got, want)
+					})
+				}
+			}
+		}
+	})
+	t.Logf("%d accepted, %d refused", good.Load(), bad.Load())
+	if good.Load() == 0 || bad.Load() == 0 {
+		t.Error("the cases are all of one kind")
+	}
+}
+
 // TestParityRandomChains makes chains with random flaws in random places, and
 // stores with some of their certificates. PARITY_CHAINS says how many, and
 // PARITY_SEED repeats a run.
@@ -811,10 +967,10 @@ func TestParityRandomChains(t *testing.T) {
 				} else {
 					bad.Add(1)
 				}
-				// rustls refuses the first two where Go does not, and both are
-				// free to refuse what a changed bit makes.
+				// rustls refuses the first where Go does not, and is free to
+				// refuse what a changed bit makes.
 				strict := slices.ContainsFunc(story, func(s string) bool {
-					return strings.Contains(s, ": any purpose") || strings.Contains(s, ": version 2") || strings.Contains(s, ": garbled")
+					return strings.Contains(s, ": version 2") || strings.Contains(s, ": garbled")
 				})
 				if rust && !golang || golang && !rust && !strict {
 					t.Errorf("accepted by Go: %v, by Rust: %v\n%s\n%s", golang, rust, strings.Join(story, "\n"), say)
@@ -849,6 +1005,12 @@ func randomChain(r *mathrand.Rand) (store [][]byte, own *ecdsa.PrivateKey, chain
 		"version 1": func(f *forged) { f.version = 1; f.exts = nil }, "version 2": func(f *forged) { f.version = 2; f.exts = nil },
 		"key ID": having(extension("2.5.29.14", false, []byte{4, 1, 1})), "issuer's key ID": having(extension("2.5.29.35", false, tlv(0x30, []byte{0x80, 1, 1}))),
 	}
+	maps.Copy(quirks, unknownToRustls)
+	for name, l := range map[string][]byte{"mails": called(email, "a.example"), "URIs": called(uri, ".example"), "mail": called(email, "me@a.example")} {
+		quirks["only these "+name] = having(limits(l, nil))
+		quirks["not these "+name] = having(limits(nil, l))
+	}
+	quirks["other names"] = having(alternatives(called(email, "me@a.example"), called(uri, "https://b.example/")))
 	spoil := func(where string, f *forged, odds int) {
 		for _, kind := range []map[string]func(*forged){flaws, issuerFlaws, quirks} {
 			if !one(odds) {

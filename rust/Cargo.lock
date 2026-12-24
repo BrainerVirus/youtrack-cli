@@ -1688,7 +1688,6 @@ dependencies = [
  "percent-encoding",
  "rustls",
  "rustls-pki-types",
- "rustls-platform-verifier",
  "ureq-proto",
  "utf8-zero",
 ]
@@ -1989,6 +1988,7 @@ dependencies = [
  "libm",
  "rpassword",
  "rustls",
+ "rustls-platform-verifier",
  "saphyr",
  "serde",
  "serde_json",

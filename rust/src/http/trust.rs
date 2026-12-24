@@ -8,13 +8,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use rustls::client::WebPkiServerVerifier;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::client::{WebPkiServerVerifier, verify_server_name};
 use rustls::crypto::CryptoProvider;
 use rustls::crypto::aws_lc_rs::kx_group;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::server::ParsedCertificate;
 use rustls::{CertificateError, DigitallySignedStruct, Error, RootCertStore, SignatureScheme};
 use sha2::{Digest, Sha256};
 
@@ -105,17 +104,17 @@ fn certificates(pem: &[u8]) -> Vec<CertificateDer<'static>> {
 }
 
 /// Accepts the servers that Go accepts, except for what rustls refuses. It does not ask rustls about
-/// a certificate that is trusted itself, nor about one that is a CA, which rustls never takes for a
-/// server's: self-hosted servers often have one.
+/// a certificate that is trusted itself, nor about what rustls refuses without looking at it: a
+/// server's certificate that is a CA, as self-hosted servers often have, and `beyond_rustls`.
 #[derive(Debug)]
-pub struct Trust {
+struct Trust {
     store: Store,
     provider: Arc<CryptoProvider>,
     distrusted: &'static [&'static str],
 }
 
 impl Trust {
-    pub fn system(provider: Arc<CryptoProvider>) -> Trust {
+    fn system(provider: Arc<CryptoProvider>) -> Trust {
         Trust {
             store: Store::system(),
             provider,
@@ -237,7 +236,8 @@ impl<'a> Search<'a> {
         {
             return Err(CertificateError::UnknownIssuer.into());
         }
-        let Some((root, between)) = above.split_last().filter(|_| !own.is_ca()) else {
+        let known = !own.is_ca() && !chain.iter().any(|c| c.beyond_rustls);
+        let Some((root, between)) = above.split_last().filter(|_| known) else {
             return Ok(());
         };
         // Only this chain, so that rustls cannot find one that was not checked here.
@@ -245,11 +245,19 @@ impl<'a> Search<'a> {
         roots.add(root.raw.into())?;
         let provider = self.trust.provider.clone();
         let between: Vec<CertificateDer> = between.iter().map(|c| c.raw.into()).collect();
-        WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
+        let refused = WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider)
             .build()
             .map_err(|e| Error::General(e.to_string()))?
             .verify_server_cert(&own.raw.into(), &between, self.name, &[], self.now)
-            .map(|_| ())
+            .err();
+        match refused {
+            // The last thing rustls checks, and Go's rules allow more names: `*.local` for one.
+            Some(Error::InvalidCertificate(CertificateError::NotValidForNameContext {
+                ..
+            })) => Ok(()),
+            Some(why) => Err(why),
+            None => Ok(()),
+        }
     }
 }
 
@@ -280,14 +288,20 @@ impl ServerCertVerifier for Trust {
             }
             .into());
         }
-        if now > server.to {
+        if now >= server.to {
             return Err(CertificateError::ExpiredContext {
                 time: now,
                 not_after: server.to,
             }
             .into());
         }
-        verify_server_name(&ParsedCertificate::try_from(own)?, name)?;
+        if !server.is_for(name) {
+            return Err(CertificateError::NotValidForNameContext {
+                expected: name.to_owned(),
+                presented: server.hosts(),
+            }
+            .into());
+        }
         let mut why = None;
         let mut find = |trusted: &[CertificateDer]| {
             let trusted: Vec<_> = trusted
@@ -319,8 +333,7 @@ impl ServerCertVerifier for Trust {
         cert: &CertificateDer,
         signed: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        let known = &self.provider.signature_verification_algorithms;
-        rustls::crypto::verify_tls12_signature(message, cert, signed, known)
+        tls12_signature(&self.provider, message, cert, signed)
     }
 
     fn verify_tls13_signature(
@@ -329,14 +342,122 @@ impl ServerCertVerifier for Trust {
         cert: &CertificateDer,
         signed: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        let known = &self.provider.signature_verification_algorithms;
-        rustls::crypto::verify_tls13_signature(message, cert, signed, known)
+        tls13_signature(&self.provider, message, cert, signed)
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.provider
             .signature_verification_algorithms
             .supported_schemes()
+    }
+}
+
+/// Whether the server has the key of its certificate. rustls reads the whole certificate for the key,
+/// and so refuses what is `beyond_rustls` here again: for those only the key is used.
+fn tls12_signature(
+    provider: &CryptoProvider,
+    message: &[u8],
+    cert: &CertificateDer,
+    signed: &DigitallySignedStruct,
+) -> Result<HandshakeSignatureValid, Error> {
+    let known = &provider.signature_verification_algorithms;
+    let Some(server) = Certificate::read(cert).filter(|c| c.beyond_rustls) else {
+        return rustls::crypto::verify_tls12_signature(message, cert, signed, known);
+    };
+    // As rustls does it, which has no function for this with a key.
+    let of_scheme = known.mapping.iter().filter(|(s, _)| *s == signed.scheme);
+    let good = of_scheme.flat_map(|(_, all)| all.iter()).any(|a| {
+        a.public_key_alg_id().as_ref() == server.key_algorithm
+            && a.verify_signature(server.key, message, signed.signature())
+                .is_ok()
+    });
+    good.then(HandshakeSignatureValid::assertion)
+        .ok_or(CertificateError::BadSignature.into())
+}
+
+fn tls13_signature(
+    provider: &CryptoProvider,
+    message: &[u8],
+    cert: &CertificateDer,
+    signed: &DigitallySignedStruct,
+) -> Result<HandshakeSignatureValid, Error> {
+    let known = &provider.signature_verification_algorithms;
+    match Certificate::read(cert).filter(|c| c.beyond_rustls) {
+        Some(server) => {
+            let key = server.key_info.into();
+            rustls::crypto::verify_tls13_signature_with_raw_key(message, &key, signed, known)
+        }
+        None => rustls::crypto::verify_tls13_signature(message, cert, signed, known),
+    }
+}
+
+/// What decides whether a server is trusted: this system, or else the certificates in files.
+pub fn verifier(
+    in_files: bool,
+    provider: Arc<CryptoProvider>,
+) -> Result<Arc<dyn ServerCertVerifier>, Error> {
+    #[cfg(any(windows, target_vendor = "apple"))]
+    if !in_files {
+        return Ok(Arc::new(system::System::new(provider)?));
+    }
+    let _ = in_files;
+    Ok(Arc::new(Trust::system(provider)))
+}
+
+#[cfg(any(windows, target_vendor = "apple"))]
+mod system {
+    use super::*;
+
+    /// The system's own verifier, with the signatures checked here.
+    #[derive(Debug)]
+    pub struct System {
+        verifier: rustls_platform_verifier::Verifier,
+        provider: Arc<CryptoProvider>,
+    }
+
+    impl System {
+        pub fn new(provider: Arc<CryptoProvider>) -> Result<System, Error> {
+            Ok(System {
+                verifier: rustls_platform_verifier::Verifier::new(provider.clone())?,
+                provider,
+            })
+        }
+    }
+
+    impl ServerCertVerifier for System {
+        fn verify_server_cert(
+            &self,
+            own: &CertificateDer,
+            others: &[CertificateDer],
+            name: &ServerName,
+            ocsp: &[u8],
+            now: UnixTime,
+        ) -> Result<ServerCertVerified, Error> {
+            self.verifier
+                .verify_server_cert(own, others, name, ocsp, now)
+        }
+
+        fn verify_tls12_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer,
+            signed: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, Error> {
+            tls12_signature(&self.provider, message, cert, signed)
+        }
+
+        fn verify_tls13_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer,
+            signed: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, Error> {
+            tls13_signature(&self.provider, message, cert, signed)
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            self.verifier.supported_verify_schemes()
+        }
     }
 }
 

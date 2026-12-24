@@ -18,11 +18,9 @@ use rustls::{CertificateError, ClientConfig, ClientConnection, StreamOwned};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use ureq::config::Config;
-use ureq::tls::{RootCerts, TlsConfig};
 use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{
-    Buffers, ConnectionDetails, Connector, LazyBuffers, NextTimeout, RustlsConnector, Transport,
-    TransportAdapter,
+    Buffers, ConnectionDetails, Connector, LazyBuffers, NextTimeout, Transport, TransportAdapter,
 };
 use ureq::{Agent, http};
 
@@ -33,8 +31,6 @@ use crate::output::rfc3339;
 
 mod trust;
 mod x509;
-
-use trust::Trust;
 
 /// Request headers in the order given, with canonical names.
 pub type Headers = Vec<(String, String)>;
@@ -521,12 +517,6 @@ pub fn connections(user_agent: &str, timeout: Duration, wire: Arc<Mutex<Wire>>) 
         .max_redirects_will_error(false)
         .proxy(None)
         .user_agent(user_agent)
-        .tls_config(
-            TlsConfig::builder()
-                .root_certs(RootCerts::PlatformVerifier)
-                .unversioned_rustls_crypto_provider(tls_provider())
-                .build(),
-        )
         .build();
     let connector = Dial.chain(Tls::default()).chain(Tap(wire));
     Agent::with_parts(config, connector, NoResolver)
@@ -1373,6 +1363,7 @@ fn tls_message(e: &rustls::Error) -> String {
                 .filter_map(|n| n.strip_prefix(kind)?.strip_suffix(')'))
                 .map(|n| n.trim_matches('"'))
                 .collect();
+            let names = names.join(", ");
             match (names.is_empty(), ip) {
                 (true, true) => format!(
                     "cannot validate certificate for {host} because it doesn't contain any IP SANs"
@@ -1380,7 +1371,7 @@ fn tls_message(e: &rustls::Error) -> String {
                 (true, false) => {
                     format!("certificate is not valid for any names, but wanted to match {host}")
                 }
-                _ => format!("certificate is valid for {}, not {host}", names.join(", ")),
+                _ => format!("certificate is valid for {names}, not {host}"),
             }
         }
         // errSecNotTrusted, which rustls-platform-verifier passes on as it is.
@@ -1895,10 +1886,7 @@ impl Connector<()> for Dial {
 /// TLS with the system's trusted certificates.
 #[derive(Debug, Default)]
 struct Tls {
-    /// Where the system decides about a server.
-    system: RustlsConnector,
-    /// Where trusted certificates are read from files.
-    files: OnceLock<Arc<ClientConfig>>,
+    config: OnceLock<Arc<ClientConfig>>,
 }
 
 impl Connector<Box<dyn Transport>> for Tls {
@@ -1909,24 +1897,21 @@ impl Connector<Box<dyn Transport>> for Tls {
         details: &ConnectionDetails,
         chained: Option<Box<dyn Transport>>,
     ) -> std::result::Result<Option<Self::Out>, ureq::Error> {
-        if !roots_in_files() {
-            let done = self.system.connect(details, chained)?;
-            return Ok(done.map(|t| Box::new(t) as Self::Out));
-        }
         let link = match chained {
             Some(link) if details.needs_tls() => link,
             plain => return Ok(plain),
         };
-        let config = match self.files.get() {
+        let config = match self.config.get() {
             Some(c) => c.clone(),
             None => {
                 let provider = tls_provider();
-                let config = ClientConfig::builder_with_provider(provider.clone())
+                let verifier = trust::verifier(roots_in_files(), provider.clone())?;
+                let config = ClientConfig::builder_with_provider(provider)
                     .with_safe_default_protocol_versions()?
                     .dangerous()
-                    .with_custom_certificate_verifier(Arc::new(Trust::system(provider)))
+                    .with_custom_certificate_verifier(verifier)
                     .with_no_client_auth();
-                self.files.get_or_init(|| Arc::new(config)).clone()
+                self.config.get_or_init(|| Arc::new(config)).clone()
             }
         };
         let host = details.uri.host().unwrap_or_default();

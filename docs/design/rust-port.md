@@ -77,13 +77,9 @@ TLS, from rustls and its checks:
 - RSA keys under 2048 bits are refused.
 - Certificate policies are not followed: a chain is refused when a certificate below the trusted one
   requires a policy (`requireExplicitPolicy`) or maps one to or from any policy.
-- A server or intermediate certificate whose only suitable purpose is "any" (`anyExtendedKeyUsage`), and
-  version 2 certificates, are refused.
-- Under a CA that limits e-mail addresses or URIs, a server certificate with such names is refused, unless
-  it is a CA itself.
-- Certificates with dates in a form that RFC 5280 does not allow, or with quoted e-mail addresses under name
-  constraints, are refused.
-- A wildcard directly below the top level, such as `*.localhost`, matches nothing.
+- Version 2 certificates are refused, and so are those with dates in a form that RFC 5280 does not allow, or
+  with quoted e-mail addresses under name constraints.
+- A certificate for a name that ends in a dot does not match that name.
 - Some errors have other words: Go adds `(possibly because of ...)` to an unknown authority, and
   names the legacy Common Name when a certificate has no other name.
 
