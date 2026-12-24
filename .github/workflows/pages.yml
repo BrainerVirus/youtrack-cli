@@ -1,14 +1,16 @@
 name: Pages
 
 # Publishes the illustrated tour (docs/how-it-works.html) as the repository's
-# GitHub Pages site, from main. The page is self-contained (inline SVG, system
-# fonts, no CDN); the social preview card goes along for link previews.
+# GitHub Pages site, from main, and the teaser (docs/teaser) under /teaser/. The
+# pages are self-contained (inline SVG, system fonts, no CDN); the social preview
+# card goes along for link previews.
 on:
   push:
     branches: [main]
     paths:
       - docs/how-it-works.html
       - docs/img/social-preview.png
+      - docs/teaser/**
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -33,6 +35,7 @@ jobs:
           mkdir -p site
           cp docs/how-it-works.html site/index.html
           cp docs/img/social-preview.png site/social-preview.png
+          cp -r docs/teaser site/teaser
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site

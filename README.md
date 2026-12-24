@@ -21,6 +21,8 @@ same. It keeps itself up to date with signed releases.
 illustrated tour of which host answers, how `--field` resolves, retries,
 signed upgrades and the agent skill ([source](docs/how-it-works.html)).
 
+<p align="center"><a href="https://brainervirus.github.io/youtrack-cli/teaser/"><img src="docs/teaser/cover.jpg" alt="Play the 23-second teaser: a paper ticket on a station bench, finished on Tuesday, looks up at the pigeon that landed on its head" width="640"></a></p>
+
 ## Install
 
 Linux and macOS, no package manager or sudo needed (installs to `~/.local/bin`):
