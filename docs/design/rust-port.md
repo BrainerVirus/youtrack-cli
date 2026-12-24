@@ -90,7 +90,7 @@ Measured against v0.10.1 and altered copies of it, next to the Go verifier:
 
 | | Go helper | `sigstore-verify` |
 | --- | --- | --- |
-| Adds to ytrack | 7.1 MB | 1.5 MB, before key refresh |
+| Adds to ytrack | 7.1 MB | 1.8 MB, key refresh included |
 | The real release | accepts | accepts |
 | Altered checksums, signature, certificate, digest, log entry; no log entry, log proof or timestamp; empty or invalid bundle; another project's signature | refuses all | refuses all |
 | This project's signature for another tag | **accepts** (its identity is a pattern) | refuses (it requires the exact tag) |
@@ -98,7 +98,8 @@ Measured against v0.10.1 and altered copies of it, next to the Go verifier:
 The crate is a year old and no audit of it was found. What limits the risk: these cases stay in the
 test suite, the version is pinned exactly, and the archive's SHA-256 and the `ytrack version` run are
 checked as before. Sigstore's current keys come through its TUF repository over ytrack's own HTTP
-client, so no async runtime or second HTTP library is linked.
+client, so no async runtime or second HTTP library is linked. That starts from
+`rust/assets/sigstore-tuf-root.json`, the root the crate ships.
 
 ## How it is checked
 
