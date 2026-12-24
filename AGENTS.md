@@ -54,7 +54,7 @@ Spec: `docs/YT_CLI_SPEC.md` (its Decisions section wins over the body).
 ## Conventions
 - A change to what ytrack does goes into `rust/` and into the reference in the same PR, with a parity
   case; the drift tests of the docs and the skill read the reference's command tree.
-- Data to stdout, everything else to stderr; never prompt unless stdin and stderr are terminals.
+- Data to stdout, everything else to stderr; never prompt unless stdin and stdout are terminals.
 - Exit codes (contract, follow gh): 0 ok, 1 failure incl. usage, 2 cancelled,
   4 auth required. Return a `Fault` (Go: a `clierr` error); do not exit inside a command.
 - Tokens never in argv, logs, hosts.yml or errors. Tests assert this.
