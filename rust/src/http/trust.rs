@@ -11,6 +11,7 @@ use std::sync::Arc;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::{WebPkiServerVerifier, verify_server_name};
 use rustls::crypto::CryptoProvider;
+use rustls::crypto::aws_lc_rs::kx_group;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::server::ParsedCertificate;
@@ -134,6 +135,19 @@ impl Trust {
     }
 }
 
+/// Whether an ECDSA key is a point of its curve, which only those who compute with it find out: here
+/// a key exchange. The two curves are those that certificates for servers use.
+fn on_curve(key: &Certificate) -> bool {
+    const ECDSA: &[u8] = &[6, 7, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 2, 1];
+    let curve = match key.key.len() {
+        _ if !key.key_algorithm.starts_with(ECDSA) => return true,
+        65 => kx_group::SECP256R1,
+        97 => kx_group::SECP384R1,
+        _ => return true,
+    };
+    curve.start().is_ok_and(|own| own.complete(key.key).is_ok())
+}
+
 /// A search for a chain from a server's certificate to one of `trusted`.
 struct Search<'a> {
     trust: &'a Trust,
@@ -251,7 +265,10 @@ impl ServerCertVerifier for Trust {
         // Go refuses the whole chain for one certificate it cannot parse, even one of no use.
         let malformed = || Error::from(CertificateError::BadEncoding);
         let server = Certificate::read(own).ok_or_else(malformed)?;
-        let sent: Option<Vec<_>> = others.iter().map(|c| Certificate::read(c)).collect();
+        let sent: Option<Vec<_>> = others
+            .iter()
+            .map(|c| Certificate::read(c).filter(on_curve))
+            .collect();
         let sent = sent.ok_or_else(malformed)?;
         if server.unhandled {
             return Err(CertificateError::UnhandledCriticalExtension.into());

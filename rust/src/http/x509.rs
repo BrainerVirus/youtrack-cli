@@ -652,8 +652,8 @@ fn algorithm_parts(mut algorithm: Der<'_>) -> Option<(&[u8], &[u8])> {
     Some((id, parameters))
 }
 
-/// Checks the form of a public key of a kind that Go knows. Whether a point is on its curve is left
-/// to those who use the key.
+/// Checks the form of a public key of a kind that Go knows. Whether a point is on its curve is not
+/// checked here.
 fn check_key(algorithm: Der, key: &[u8]) -> Option<()> {
     const P224: &[u8] = &[6, 5, 0x2B, 0x81, 4, 0, 0x21];
     const P256: &[u8] = &[6, 8, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 3, 1, 7];

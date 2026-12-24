@@ -11,6 +11,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log"
 	mathrand "math/rand/v2"
@@ -38,6 +39,8 @@ type forged struct {
 	exts     []pkix.Extension
 	// subject replaces the name.
 	subject []byte
+	// signer replaces the name of the issuer.
+	signer []byte
 	// spki replaces the public key.
 	spki []byte
 	// text replaces both dates.
@@ -46,6 +49,9 @@ type forged struct {
 	other bool
 	// spoiled has a signature that does not match.
 	spoiled bool
+	// garbled has bits of one byte changed before it is signed: which byte, and
+	// which bits.
+	garbled [2]int
 	// tail follows the certificate.
 	tail []byte
 }
@@ -92,6 +98,10 @@ func (f forged) der() []byte {
 	if subject == nil {
 		subject = named(f.name)
 	}
+	signer := f.signer
+	if signer == nil {
+		signer = named(f.issuer)
+	}
 	spki := f.spki
 	if spki == nil {
 		point, err := f.key.PublicKey.Bytes()
@@ -116,7 +126,7 @@ func (f forged) der() []byte {
 	if version != 1 {
 		parts = append(parts, tlv(0xA0, marshal(version-1)))
 	}
-	parts = append(parts, marshal(f.serial), inner, named(f.issuer), tlv(0x30, dates), subject, spki)
+	parts = append(parts, marshal(f.serial), inner, signer, tlv(0x30, dates), subject, spki)
 	if len(f.exts) > 0 {
 		var all []byte
 		for _, e := range f.exts {
@@ -125,6 +135,7 @@ func (f forged) der() []byte {
 		parts = append(parts, tlv(0xA3, tlv(0x30, all)))
 	}
 	signed := tlv(0x30, parts...)
+	signed[f.garbled[0]%len(signed)] ^= byte(f.garbled[1])
 	sum := sha256.Sum256(signed)
 	if f.spoiled {
 		sum[0] ^= 1
@@ -282,8 +293,8 @@ var flaws = map[string]func(*forged){
 	"no such month": func(f *forged) {
 		f.text = slices.Concat(tlv(0x17, []byte("201301000000Z")), tlv(0x17, []byte("400101000000Z")))
 	},
-	"a sign in a date": func(f *forged) {
-		f.text = slices.Concat(tlv(0x17, []byte("20+1+1000000Z")), tlv(0x17, []byte("400101000000Z")))
+	"no digit in a date": func(f *forged) {
+		f.text = slices.Concat(tlv(0x17, []byte("200:01000000Z")), tlv(0x17, []byte("400101000000Z")))
 	},
 	"long form of a length": having(extension("1.3.6.1.5.5.7.1.1", false, []byte{0x30, 0x81, 0})),
 	"padded number":         having(extension("2.5.29.54", false, []byte{2, 2, 0, 1})),
@@ -298,6 +309,10 @@ var flaws = map[string]func(*forged){
 	"mapped address":        having(alternatives(called(ip, strings.Repeat("\x00", 10)+"\xff\xff\x7f\x00\x00\x01"))),
 	"critical names":        having(extension("2.5.29.17", true, tlv(0x30, called(0x88, "\x2a")))),
 	"key usage":             having(extension("2.5.29.15", false, []byte{5, 0})),
+	"no key usage bits":     having(extension("2.5.29.15", false, []byte{3, 1, 5})),
+	"long tag":              having(alternatives(tlv(0x9F, []byte("a")))),
+	"name of the issuer":    func(f *forged) { f.signer = tlv(0x30, []byte{5, 0}) },
+	"RSA of 8200 bits":      key(rsaID, []byte{5, 0}, string(tlv(0x30, tlv(2, bytes.Repeat([]byte{1}, 1025)), tlv(2, []byte{3})))),
 	"key usage bits":        having(extension("2.5.29.15", false, []byte{3, 2, 1, 5})),
 	"basic constraints":     having(extension("2.5.29.19", false, []byte{5, 0})),
 	"basic boolean":         having(extension("2.5.29.19", false, tlv(0x30, []byte{1, 1, 1}))),
@@ -310,7 +325,7 @@ var flaws = map[string]func(*forged){
 	"for nobody known":      having(purposes("1.2.3.4")),
 	"policies":              having(extension("2.5.29.32", false, []byte{1, 2})),
 	"policy twice":          having(extension("2.5.29.32", false, tlv(0x30, tlv(0x30, []byte{6, 1, 0x2A}), tlv(0x30, []byte{6, 1, 0x2A})))),
-	"policy number":         having(extension("2.5.29.32", false, tlv(0x30, tlv(0x30, []byte{6, 2, 0x2A, 0x80})))),
+	"policy number":         having(extension("2.5.29.32", false, tlv(0x30, tlv(0x30, []byte{6, 2, 0x2A, 0x81})))),
 	"padded policy":         having(extension("2.5.29.32", false, tlv(0x30, tlv(0x30, []byte{6, 3, 0x2A, 0x80, 1})))),
 	"policy mappings":       having(extension("2.5.29.33", false, tlv(0x30, tlv(0x30, []byte{6, 1, 0x2A})))),
 	"policy constraints":    having(extension("2.5.29.36", false, tlv(0x30, []byte{0x80, 0}))),
@@ -350,6 +365,9 @@ var flaws = map[string]func(*forged){
 	"name":                  func(f *forged) { f.subject = tlv(0x30, []byte{5, 0}) },
 	"curve":                 key(ecID, tlv(6, []byte{0x2A}), "\x04"+strings.Repeat("a", 64)),
 	"point":                 key(ecID, p256ID, "\x04"+strings.Repeat("a", 63)),
+	"form of a point":       key(ecID, p256ID, "\x05"+strings.Repeat("a", 64)),
+	"point off the curve":   key(ecID, p256ID, "\x04"+strings.Repeat("a", 64)),
+	"point off P-384":       key(ecID, tlv(6, []byte{0x2B, 0x81, 4, 0, 0x22}), "\x04"+strings.Repeat("a", 96)),
 	"compressed point":      key(ecID, p256ID, "\x02"+strings.Repeat("a", 32)),
 	"RSA without NULL":      key(rsaID, nil, string(tlv(0x30, tlv(2, bytes.Repeat([]byte{1}, 256)), tlv(2, []byte{3})))),
 	"RSA modulus":           key(rsaID, []byte{5, 0}, string(tlv(0x30, tlv(2, bytes.Repeat([]byte{0xF1}, 256)), tlv(2, []byte{3})))),
@@ -438,37 +456,83 @@ func TestParityFlaws(t *testing.T) {
 		check("trusted "+name, func(root, _, _ *forged) { spoil(root) })
 		check("intermediate "+name, func(_, middle, _ *forged) { spoil(middle) })
 	}
-	check("intermediate of version 1", func(_, middle, _ *forged) { middle.version, middle.exts = 1, nil })
-	check("trusted, for no intermediate", func(root, _, _ *forged) { having(basic(true, 0))(root) })
+	// rustls would find most of these too, but it is not asked about a server
+	// that is a CA.
+	either := func(name string, spoil func(root, middle, server *forged)) {
+		check(name, spoil)
+		check(name+", and the server is a CA", func(root, middle, server *forged) {
+			*server = *authorityOf("server", middle, alternatives())
+			spoil(root, middle, server)
+		})
+	}
+	either("intermediate of version 1", func(_, middle, _ *forged) { middle.version, middle.exts = 1, nil })
+	either("trusted, for no intermediate", func(root, _, _ *forged) { having(basic(true, 0))(root) })
 	for name, limit := range map[string]pkix.Extension{
-		"another address":  limits(called(ip, "\x0a\x00\x00\x00\xff\x00\x00\x00"), nil),
-		"not this address": limits(nil, called(ip, "\x7f\x00\x00\x00\xff\x00\x00\x00")),
-		"an IPv6 address":  limits(called(ip, strings.Repeat("\x00", 32)), nil),
-		"another host":     limits(called(host, "b.example"), nil),
-		"not this host":    limits(nil, called(host, "a.example")),
-		"only below":       limits(called(host, ".x.a.example"), nil),
-		"another email":    limits(called(email, "you@a.example"), nil),
-		"not this email":   limits(nil, called(email, "me@A.example")),
-		"another mail host": limits(called(email, "b.example"),
-			nil),
-		"another URI":  limits(called(uri, "b.example"), nil),
-		"not this URI": limits(nil, called(uri, ".a.example")),
-		"a wildcard":   limits(nil, called(host, "y.w.example")),
+		"another address":   limits(called(ip, "\x0a\x00\x00\x00\xff\x00\x00\x00"), nil),
+		"not this address":  limits(nil, called(ip, "\x7f\x00\x00\x00\xff\x00\x00\x00")),
+		"an IPv6 address":   limits(called(ip, strings.Repeat("\x00", 32)), nil),
+		"another host":      limits(called(host, "b.example"), nil),
+		"not this host":     limits(nil, called(host, "a.example")),
+		"another email":     limits(called(email, "you@a.example"), nil),
+		"not this email":    limits(nil, called(email, "me@A.example")),
+		"another mail host": limits(called(email, "b.example"), nil),
+		"another URI":       limits(called(uri, "b.example"), nil),
+		"not this URI":      limits(nil, called(uri, ".a.example")),
+		"a wildcard":        limits(nil, called(host, "y.w.example")),
 	} {
-		check("trusted, for "+name, func(root, _, server *forged) {
+		either("trusted, for "+name, func(root, _, server *forged) {
 			having(limit)(root)
-			server.exts = []pkix.Extension{alternatives(called(host, "x.a.example"), called(host, "*.w.example"), called(email, "me@a.example"), called(uri, "https://x.a.example:1/"))}
+			having(alternatives(called(host, "x.a.example"), called(host, "*.w.example"), called(email, "me@a.example"), called(uri, "https://x.a.example:1/")))(server)
+		})
+	}
+	for limit, name := range map[string]string{".a.example": "a.example", "a.example": "xa.example"} {
+		either("trusted, for "+limit+" and not "+name, func(root, _, server *forged) {
+			having(limits(called(host, limit), nil))(root)
+			having(alternatives(called(host, name)))(server)
 		})
 	}
 	for name, odd := range map[string][]byte{
 		"a URI without a host": called(uri, "urn:x"), "a URI of an address": called(uri, "https://10.0.0.1/"), "a URI of an IPv6 address": called(uri, "https://[::1]:1/"),
-		"a broken email": called(email, "a..b@c"), "a broken host": called(host, "a..b"),
+		"a broken email": called(email, "a..b@c"), "a broken host": called(host, "a..b"), "a host with a blank": called(host, "a b"),
 	} {
-		check("limits and "+name, func(root, _, server *forged) {
+		either("limits and "+name, func(root, _, server *forged) {
 			having(limits(nil, called(host, "b.example")))(root)
-			server.exts = []pkix.Extension{alternatives(odd)}
+			having(alternatives(odd))(server)
 		})
 	}
+
+	// Go gives up after 100 certificates that could have signed another.
+	t.Run("many of the same name", func(t *testing.T) {
+		root := authorityOf("root", nil)
+		server := serverOf(root)
+		var store [][]byte
+		for range 101 {
+			store = append(store, authorityOf("root", nil).der())
+		}
+		for n, good := range map[int]bool{99: true, 100: false, 101: false} {
+			golang, rust, say := accepted(t, append(slices.Clone(store[:n]), root.der()), server.key, server.der())
+			if golang != good || rust != good {
+				t.Errorf("after %d: accepted by Go: %v, by Rust: %v\n%s", n, golang, rust, say)
+			}
+		}
+	})
+
+	// A certificate that no chain needs.
+	t.Run("one more", func(t *testing.T) {
+		root := authorityOf("root", nil)
+		server := serverOf(root)
+		for name, spoil := range flaws {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				more := authorityOf("more", root)
+				spoil(more)
+				golang, rust, say := accepted(t, [][]byte{root.der()}, server.key, server.der(), more.der())
+				if golang != rust {
+					t.Errorf("accepted by Go: %v, by Rust: %v\n%s", golang, rust, say)
+				}
+			})
+		}
+	})
 
 	// A CA as the server's certificate, for which rustls is not asked.
 	for name, spoil := range issuerFlaws {
@@ -574,6 +638,11 @@ func TestParityChains(t *testing.T) {
 	ca := authorityOf("server", two, alternatives())
 	check("a CA under a trusted one", ca.key, [][]byte{two.der()}, ca.der())
 	check("a CA under two intermediates", ca.key, [][]byte{root.der()}, ca.der(), two.der(), one.der())
+
+	same := authorityOf("server", nil)
+	ca = authorityOf("server", same, alternatives())
+	ca.key = same.key
+	check("a CA of its issuer's name and key, with other names", ca.key, [][]byte{same.der()}, ca.der())
 
 	old := authorityOf("root", nil)
 	old.version, old.exts = 1, nil
@@ -737,8 +806,11 @@ func TestParityRandomChains(t *testing.T) {
 				} else {
 					bad.Add(1)
 				}
-				// rustls refuses both of these where Go does not.
-				strict := strings.Contains(strings.Join(story, ","), ": any purpose") || strings.Contains(strings.Join(story, ","), ": version 2")
+				// rustls refuses the first two where Go does not, and both are
+				// free to refuse what a changed bit makes.
+				strict := slices.ContainsFunc(story, func(s string) bool {
+					return strings.Contains(s, ": any purpose") || strings.Contains(s, ": version 2") || strings.Contains(s, ": garbled")
+				})
 				if rust && !golang || golang && !rust && !strict {
 					t.Errorf("accepted by Go: %v, by Rust: %v\n%s\n%s", golang, rust, strings.Join(story, "\n"), say)
 				}
@@ -786,6 +858,12 @@ func randomChain(r *mathrand.Rand) (store [][]byte, own *ecdsa.PrivateKey, chain
 			story = append(story, where+": "+name)
 		}
 	}
+	garble := func(where string, f *forged) {
+		if one(12) {
+			f.garbled = [2]int{r.IntN(1 << 16), 1 << r.IntN(8)}
+			story = append(story, fmt.Sprintf("%s: garbled %v", where, f.garbled))
+		}
+	}
 	odds := 4 + r.IntN(30)
 	roots := []*forged{authorityOf("root", nil)}
 	if one(3) {
@@ -823,11 +901,14 @@ func randomChain(r *mathrand.Rand) (store [][]byte, own *ecdsa.PrivateKey, chain
 	}
 	for i, f := range roots {
 		spoil("root "+strconv.Itoa(i), f, odds)
+		garble("root "+strconv.Itoa(i), f)
 	}
 	for i, f := range middles {
 		spoil("middle "+strconv.Itoa(i), f, odds)
+		garble("middle "+strconv.Itoa(i), f)
 	}
 	spoil("server", server, 2*odds)
+	garble("server", server)
 	leaf := server.der()
 	chain = [][]byte{leaf}
 	for i, f := range middles {
