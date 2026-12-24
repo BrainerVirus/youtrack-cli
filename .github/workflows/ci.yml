@@ -77,6 +77,9 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # One release version for both builds: only releases keep the skill current.
+      YTRACK_VERSION: 0.99.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,17 +97,18 @@ jobs:
         if: runner.os == 'Linux'
       - run: cargo test --locked --manifest-path rust/Cargo.toml
       - run: cargo build --release --locked --manifest-path rust/Cargo.toml
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq dbus-daemon gnome-keyring
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq dbus-daemon fish gnome-keyring zsh
         if: runner.os == 'Linux'
       # Saved logins must survive the upgrade, so on macOS and Windows this
       # also swaps tokens between the builds in the runner's own keyring.
       - name: Compare with the Go build
         env:
           PARITY_OS_KEYRING: "1"
-          TESTS: ${{ runner.os == 'Linux' && '^Test(Auth|Parity)' || '^Test(AuthKeyring|Parity)' }}
+          TESTS: ${{ runner.os == 'Linux' && '^Test(Auth|Completion|Parity|Skill)' || '^Test(AuthKeyring|Completion|Parity|Skill)' }}
         run: |
           exe=$(go env GOEXE)
-          go build -o "bin/ytrack-go$exe" ./cmd/ytrack
+          pkg=github.com/BrainerVirus/youtrack-cli/internal/build
+          go build -ldflags "-X $pkg.Version=$YTRACK_VERSION" -o "bin/ytrack-go$exe" ./cmd/ytrack
           root=$(go list -m -f '{{.Dir}}')
           export PARITY_GO="$root/bin/ytrack-go$exe"
           export PARITY_PORTS="rust=$root/rust/target/release/ytrack$exe"

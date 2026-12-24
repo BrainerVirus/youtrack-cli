@@ -486,13 +486,9 @@ func TestSkillRace(t *testing.T) {
 }
 
 // TestSkillRefresh runs an ordinary command over copies of an older release
-// with both builds. It needs PARITY_REFRESH=1 until the port's main calls the
-// refresh, and builds that are releases: any other never writes a copy.
+// with both builds.
 func TestSkillRefresh(t *testing.T) {
 	goBin, ports := binaries(t)
-	if os.Getenv("PARITY_REFRESH") == "" {
-		t.Skip("set PARITY_REFRESH=1 when the port refreshes the copies before each command")
-	}
 	for name, bin := range ports {
 		for _, words := range []string{"version", "auth", "auth paths", "help", "completion bash", "doctor --offline", "skill print", "__complete issue l", "issue list --help"} {
 			t.Run(name+"/"+words, func(t *testing.T) {

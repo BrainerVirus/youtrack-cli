@@ -87,6 +87,22 @@ pub fn run(_app: &App, path: &str, p: &Parsed) -> Result<()> {
     }
 }
 
+/// The words of a completion script's request, and whether it wants descriptions. Flags before
+/// `__complete` count as the first of those words.
+pub fn request(words: &[String]) -> Option<(Vec<String>, bool)> {
+    let at = words
+        .iter()
+        .position(|w| matches!(w.as_str(), "__complete" | "__completeNoDesc"))?;
+    let before = words[..at].to_vec();
+    let known = at == 0 || Parsed::parse(load_spec("")?, &before).is_ok_and(|p| p.args.is_empty());
+    known.then(|| {
+        (
+            [&before, &words[at + 1..]].concat(),
+            words[at] == "__complete",
+        )
+    })
+}
+
 /// Answers a completion script's request: the words before the cursor, the last one unfinished.
 /// Suggestions go to stdout, then ":" and the directive.
 pub fn complete(app: &App, words: &[String], descriptions: bool) -> Result<()> {

@@ -32,7 +32,6 @@ pub fn run(app: &App, path: &str, p: &Parsed) -> Result<()> {
 
 /// Brings the installed copies to this version before the command at `path` runs. The skill
 /// commands manage the copies themselves; doctor and feedback report the state as found.
-#[allow(dead_code)] // main.rs calls it once the update checks are ported.
 pub fn refresh(app: &App, path: &str) {
     let own = matches!(
         path.split(' ').next(),

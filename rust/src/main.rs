@@ -10,6 +10,7 @@ mod fault;
 mod feedback;
 mod fields;
 mod flags;
+mod help;
 mod http;
 mod issue;
 mod jq;
@@ -96,19 +97,20 @@ fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
     app.host_flag = p.text("host").into();
     app.debug = p.on("debug");
     if p.on("help") {
-        return print(p.spec.help.as_bytes());
+        return help::show(&app.io, &p.spec);
     }
     if path.is_empty() && p.on("version") {
         return print(format!("ytrack version {VERSION}\n").as_bytes());
     }
+    if group && !p.args.is_empty() && path != "completion" {
+        return unknown_command(&path, &p.args);
+    }
+    skill::refresh(app, &path);
     if group {
-        return if p.args.is_empty() {
-            print(p.spec.help.as_bytes())
-        } else {
-            unknown_command(&path, &p.args)
-        };
+        return help::show(&app.io, &p.spec);
     }
     match path.as_str() {
+        "help" => help::run(&app.io, &p.args),
         path if path.starts_with("issue ") => issue::run(app, path, &p),
         path if path.starts_with("work-item ") => work_item::run(app, path, &p),
         "project fields" => fields::run(app, &path, &p),
@@ -225,13 +227,8 @@ fn main() -> ExitCode {
         debug: false,
     };
     let mut ran = String::new();
-    let asked = match words.split_first() {
-        Some((w, rest)) if w == "__complete" => Some((rest, true)),
-        Some((w, rest)) if w == "__completeNoDesc" => Some((rest, false)),
-        _ => None,
-    };
-    if let Some((rest, descriptions)) = asked {
-        let done = completion::complete(&app, rest, descriptions);
+    if let Some((words, descriptions)) = completion::request(&words) {
+        let done = completion::complete(&app, &words, descriptions);
         return ExitCode::from(done.map_or_else(|f| f.exit_code(), |()| 0));
     }
     let done = resolve(words).and_then(|(spec, words)| {
