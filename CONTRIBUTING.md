@@ -1,20 +1,19 @@
 # Contributing to ytrack
 
 Thanks for helping. ytrack is a command-line client for JetBrains YouTrack in
-the style of `gh` and `glab`, written in Rust (`rust/`). The Go implementation
-it replaced is still here, unreleased, as the reference its parity tests
-compare with ([docs/design/rust-port.md](docs/design/rust-port.md)).
-[AGENTS.md](AGENTS.md) is the full layout and conventions; this page is the
-short version.
+the style of `gh` and `glab`, written in Rust.
+
+[AGENTS.md](AGENTS.md) says what lives where, which command runs what, and the
+rules a change must keep. It is short and meant for people as much as for
+coding agents, so read it first. This page adds how to set up, how a pull
+request goes in, and what the maintainer does.
 
 ## Set up
 
 You need [rustup](https://rustup.rs) (it fetches the compiler
 `rust-toolchain.toml` pins), a C compiler (the crypto library has C code) and
 Go (the version in `go.mod`; `GOTOOLCHAIN=auto` fetches the pinned toolchain),
-which the tests and the tools need. To build only ytrack, Rust is enough:
-`cargo build --release --manifest-path rust/Cargo.toml`, run from the
-repository root, where `.cargo/config.toml` is.
+which the tests and the tools need.
 
 ```sh
 git clone https://github.com/BrainerVirus/youtrack-cli.git
@@ -23,8 +22,9 @@ make build        # bin/ytrack
 make build-go     # bin/ytrack-go, the Go reference
 ```
 
-`cmd/ytrack` is not ytrack: it is the small program that finishes
-`go install …/cmd/ytrack@latest` by replacing itself with the release.
+To build only ytrack, Rust is enough:
+`cargo build --release --manifest-path rust/Cargo.toml`, run from the
+repository root, where `.cargo/config.toml` is.
 
 Development tools are pinned and need no separate install: rustfmt and clippy
 come with the toolchain, golangci-lint, deadcode and govulncheck from
@@ -33,84 +33,61 @@ come with the toolchain, golangci-lint, deadcode and govulncheck from
 
 ## Make a change
 
-1. Branch from `main`. For anything larger than a small fix, open an issue
-   first so the command shape can be agreed before you write it.
-2. Keep the change focused, and write tests for the behaviour
-   (Given/When/Then is a good shape). Tests never contact a real YouTrack or
-   GitHub: use the fake servers in `internal/cmdtest`, `test/parity` and
-   `test/upgrade`.
+Branch from `main` and keep the change focused. For anything larger than a
+small fix, open an issue first, so the command's shape is agreed before you
+write it.
 
-   A change to what ytrack does goes into `rust/` and into the Go reference
-   (`pkg/`, `internal/`) in the same PR, with a case in `test/parity`. New
-   commands, flags and help texts are written in the reference; `make spec`
-   copies them to `rust/src/spec.rs`.
-3. A new REST call goes in `api/contract/youtrack-contract.json`; tests
-   check every request against it.
-4. A new or renamed command or flag is reflected in the agent skill under
-   `skills/ytrack/` (a test fails when the skill names something that does not
-   exist) and in the README or `docs/`. A change to the skill's text is
-   measured with the skill bench before and after
-   (`go run ./bench --model claude-haiku-4-5 --repeat 3`, then
-   `go run ./bench compare`); see [bench/README.md](bench/README.md).
-5. Verify:
+Write tests for the behaviour (Given/When/Then is a good shape). They never
+contact a real YouTrack or GitHub: `internal/cmdtest`, `test/parity` and
+`test/upgrade` have fake servers.
 
-   ```sh
-   make fmt          # rustfmt, gofumpt + goimports
-   make lint         # exactly CI's lint job: rustfmt, clippy, go vet, golangci-lint, go mod tidy, deadcode
-   make test         # cargo test and go test -race ./...
-   make parity       # the same command lines through ytrack and the Go reference
-   make vulncheck    # if you changed dependencies: cargo-deny and govulncheck
-   ```
+A new or renamed command or flag also goes in the agent skill
+(`skills/ytrack/`) and in the README or `docs/`. Tests fail when one of them
+names something that does not exist, but not when something new is missing.
 
-   `make lint` is the only lint definition: CI's lint job runs it and nothing
-   else, so a local pass is a CI pass. A new lint step goes in the Makefile,
-   never in a workflow alone; a test fails otherwise. `make lint-workflows`
-   (actionlint, plus zizmor when it is on your PATH) is the workflow lint
-   when you change `.github/`.
+Before you push:
 
-   `make test` includes the drift tests: every `ytrack` command and flag
-   named in the skill, the README and `docs/` must exist in the reference's
-   command tree, which `make parity` compares with ytrack's own. On Linux it
-   also includes the upgrade suite (`make test-upgrade` runs it alone), where
-   Go and Rust builds upgrade to each other from a fake GitHub.
+```sh
+make fmt          # formats the Rust and the Go code
+make lint         # all of CI's lint job, so a local pass is a CI pass
+make test
+make parity
+```
 
-   `make parity` can take one test: `make parity ARGS='-run TestParityHelp'`.
-   It never touches your keyring unless you set `PARITY_OS_KEYRING=1`.
-   `test/parity/bench.sh` measures speed; a change that makes ytrack slower
-   than the reference over HTTPS does not ship.
+- `make test` takes in the upgrade suite, where real Go and Rust builds upgrade
+  to each other from a fake GitHub. `make test-upgrade` runs it alone.
+- `make parity` leaves your keyring alone unless you set `PARITY_OS_KEYRING=1`.
+- `make lint-workflows` runs zizmor only when it is on your `PATH`; CI always
+  does.
+- `test/parity/bench.sh` measures speed. A change that makes ytrack slower than
+  the Go reference over HTTPS does not ship.
+- `make it YTRACK_IT_PROJECT=<short>` tries ytrack on your own YouTrack
+  instance. It creates and deletes issues there, so read
+  [docs/integration-tests.md](docs/integration-tests.md) first. No pull request
+  needs it.
 
-   `make it YTRACK_IT_PROJECT=<short>` runs the opt-in suite against your own
-   YouTrack instance (add `YTRACK_IT_HOST=<name>.youtrack.cloud` when it is
-   not your default host): it creates issues prefixed `ytrack-it` and tags
-   named `ytrack-it-<run id>-*`, works on them and deletes them, and refuses
-   hosts other than `*.youtrack.cloud` unless you allow one. Read [docs/integration-tests.md](docs/integration-tests.md)
-   first. It is never required for a PR.
-
-   A PR that touches the crates, the compiler or the release scripts also
-   builds and runs ytrack on the six release platforms (`Build` workflow).
+A pull request that touches the crates, the compiler or the release scripts also
+builds and runs ytrack on the six release platforms (the `Build` workflow).
 
 ## Commits and pull requests
 
-- [Conventional Commits](https://www.conventionalcommits.org/): `feat`, `fix`,
-  `docs`, `refactor`, `test`, `build`, `ci`, `chore`, with an optional scope
-  (`feat(issue): …`). Mark a breaking change with `!`.
-- PRs are squash-merged and **the PR title becomes the commit subject**, which
-  the release notes are grouped from. Keep it a valid conventional commit.
+- PRs are squash-merged and the PR title becomes the commit subject, which the
+  release notes are grouped from. So the title is a
+  [Conventional Commit](https://www.conventionalcommits.org/): `feat`, `fix`,
+  `perf`, `docs`, `refactor`, `test`, `build`, `ci` or `chore`, with an optional
+  scope (`feat(issue): …`) and `!` for a breaking change.
 - Fill in the PR template: what and why, scenarios, verification output,
   breaking notes.
-- CI must be green: lint, tests and the parity tests on Linux, macOS and
-  Windows on every change, plus `make vulncheck` when dependencies or Go code
-  change and workflow lint (actionlint, zizmor) when `.github/` changes.
+- CI must be green. It runs the tests, the parity tests and the upgrade suite on
+  Linux, macOS and Windows, `make vulncheck` when dependencies or Go code change,
+  and the workflow lint when `.github/` changes.
 
 ## The skill bench
 
-`go run ./bench --model claude-haiku-4-5 --repeat 3` gives Claude Code
-YouTrack tasks in throwaway projects with the skill installed and a fake
-`ytrack`, and grades what the model did (pass rate and tokens per case). It
-needs a Claude Code login, spends subscription usage and never runs in CI;
-`make test` runs only its unit tests. Compare a skill change against a
-baseline with `go run ./bench compare <before> <after>`. Details, flags and
-cases: [bench/README.md](bench/README.md).
+The bench gives small models YouTrack tasks with the agent skill installed and a
+fake `ytrack`, and grades what they did. It needs a Claude Code login, spends
+subscription usage and never runs in CI. Run it before and after a change to the
+skill's text: [bench/README.md](bench/README.md).
 
 ## The REST contract
 
@@ -145,7 +122,9 @@ download one from).
 ## Releases
 
 The maintainer cuts releases from an up-to-date `main` with
-`make release VERSION=vX.Y.Z`. It runs the tests, tags `main` and pushes the
+`make release VERSION=vX.Y.Z`. First rename the
+`Unreleased` section of `CHANGELOG.md` to the version, in a PR: a stable tag
+without its section fails. The command runs the tests, tags `main` and pushes the
 tag. The `Release` workflow then builds and runs each platform on a machine of
 its own kind (`build.yml`), packs the archives (`scripts/release/package.sh`),
 signs the checksums file with cosign keyless (the workflow's GitHub OIDC
@@ -166,18 +145,10 @@ the workflow refuses a dispatch whose ref is not the tag it releases.
 
 ## Dependency automation
 
-Dependabot's minor and patch PRs merge themselves once CI passes; majors, and
-what signs releases, checks signatures or carries the requests, wait with the
-`needs-review` label. A daily
-`Upstream` workflow (`scripts/upstream`) proposes Go patch releases and
-additive API snapshot refreshes as PRs that merge the same way, and opens one
-issue per thing a human must look at: a new Go minor, a new major of a key
-module, a YouTrack release, an API change ytrack uses, a stable Rust or a
-cosign release. A red `CI` or `Vulnerabilities` run on `main` opens an issue too.
-Nothing releases on its own. What runs when, what needs you, and the one-time
-setup (the `AUTOMATION_TOKEN` secret, auto-merge, the `main` ruleset):
-[docs/automation.md](docs/automation.md). Preview a run with
-`go run ./scripts/upstream check`.
+Dependabot's minor and patch updates merge themselves once CI passes. The ones
+that need a person get the `needs-review` label or an issue, and nothing is
+released on its own. What runs when, what waits for you and the one-time setup
+are in [docs/automation.md](docs/automation.md).
 
 ## Reporting bugs and security issues
 

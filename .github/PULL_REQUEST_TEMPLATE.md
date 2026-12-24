@@ -8,14 +8,14 @@
 
 <!-- Given / When / Then for the behaviour this PR adds or changes, and the test for each. -->
 
-- Given …, when …, then … (`…_test.go`)
+- Given …, when …, then … (name the test)
 
 ## Verification
 
 <!-- Evidence, not claims: paste command output. -->
 
-- [ ] `make lint` (CI's lint job: go vet, golangci-lint with gofumpt/goimports, go mod tidy, deadcode)
-- [ ] `make test` (`go test -race ./...`)
+- [ ] `make lint` (CI's whole lint job)
+- [ ] `make test`, and `make parity` if ytrack's behaviour changes
 - [ ] `make vulncheck` if dependencies changed
 - [ ] Tried the command against a real YouTrack (or `make it`), if it calls a new endpoint
 
@@ -32,6 +32,7 @@ None.
 ## Checklist
 
 - [ ] README / `docs/` updated for user-facing changes
+- [ ] A change of behaviour is in `rust/` and in the Go reference, with a parity case
 - [ ] New REST calls are listed in `api/contract/youtrack-contract.json`
 - [ ] The agent skill (`skills/ytrack/`) still matches the commands and flags
 - [ ] No token, cookie or private instance data in code, tests or this PR
