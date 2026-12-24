@@ -15,7 +15,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BrainerVirus/youtrack-cli/internal/clierr"
-	"github.com/BrainerVirus/youtrack-cli/internal/editor"
 	"github.com/BrainerVirus/youtrack-cli/internal/hosts"
 	"github.com/BrainerVirus/youtrack-cli/internal/worktime"
 	"github.com/BrainerVirus/youtrack-cli/internal/youtrack/adapter"
@@ -402,27 +401,27 @@ func (d *DescriptionFlags) Check(f *cmdutil.Factory, cmd *cobra.Command) error {
 func (d *DescriptionFlags) Given() bool { return d.set || d.File != "" || d.Editor }
 
 // Read returns the description from the chosen source; the editor starts
-// with initial.
-func (d *DescriptionFlags) Read(f *cmdutil.Factory, initial string) (string, error) {
+// with initial. The draft is what the user wrote in the editor; undone says
+// what did not happen if it is not sent.
+func (d *DescriptionFlags) Read(f *cmdutil.Factory, undone, initial string) (string, *cmdutil.Draft, error) {
 	ios := f.IOStreams
 	switch {
 	case d.File == "-":
 		b, err := io.ReadAll(ios.In)
 		if err != nil {
-			return "", fmt.Errorf("reading standard input: %w", err)
+			return "", nil, fmt.Errorf("reading standard input: %w", err)
 		}
-		return string(b), nil
+		return string(b), nil, nil
 	case d.File != "":
 		b, err := os.ReadFile(d.File)
 		if err != nil {
-			return "", fmt.Errorf("reading the description file: %w", err)
+			return "", nil, fmt.Errorf("reading the description file: %w", err)
 		}
-		return string(b), nil
+		return string(b), nil, nil
 	case d.Editor:
-		text, err := editor.Edit(editor.Command(), ".md", initial, ios.In, ios.ErrOut)
-		return strings.TrimRight(text, " \t\r\n"), err
+		return cmdutil.EditText(f, undone, initial)
 	}
-	return d.Text, nil
+	return d.Text, nil, nil
 }
 
 // ParsedCommands exports YouTrack's parse of a command for --json.

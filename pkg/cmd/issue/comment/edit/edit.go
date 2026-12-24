@@ -25,7 +25,7 @@ type options struct {
 	// issue does not read it again.
 	text     string
 	textRead bool
-	sent     bool
+	draft    *cmdutil.Draft
 	exporter *output.Exporter
 }
 
@@ -71,9 +71,7 @@ JSON fields:
 				return err
 			}
 			err = f.WithIssueHostForWrite(cmd.Context(), ref.ID, func() error { return run(cmd, f, opts) })
-			if err != nil && opts.body.Editor && !opts.sent && strings.TrimSpace(opts.text) != "" {
-				shared.SaveDraft(f, "the comment was not changed", opts.text)
-			}
+			opts.draft.Settle(err)
 			return err
 		},
 	}
@@ -98,7 +96,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		return shared.CommentDeleted(opts.ref.ID, opts.commentID)
 	}
 	if !opts.textRead {
-		if opts.text, err = opts.body.Read(f, c.Text); err != nil {
+		if opts.text, opts.draft, err = opts.body.Read(f, "the comment was not changed", c.Text); err != nil {
 			return err
 		}
 		opts.textRead = true
@@ -112,7 +110,7 @@ func run(cmd *cobra.Command, f *cmdutil.Factory, opts *options) error {
 		if c, err = adapter.UpdateComment(ctx, client, opts.ref.ID, opts.commentID, opts.text); err != nil {
 			return shared.CommentNotFound(err, opts.ref.ID, opts.commentID, host)
 		}
-		opts.sent = true
+		opts.draft.Settle(nil)
 	}
 	issueID := c.IssueIDReadable
 	if issueID == "" {

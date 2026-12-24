@@ -61,6 +61,8 @@ var kinds = map[string]struct{ prefix, label, happened, expected string }{
 type options struct {
 	title, kind, expected, actual, command string
 	yes, dryRun                            bool
+	// draft is what the user typed at the questions.
+	draft *cmdutil.Draft
 }
 
 // NewCmdFeedback returns the feedback command.
@@ -99,7 +101,9 @@ report it privately and sends nothing.`,
   $ ytrack feedback --kind idea --title 'a --since flag for issue list' --dry-run`,
 		Args: cmdutil.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return run(cmd, f, o)
+			err := run(cmd, f, o)
+			o.draft.Settle(err)
+			return err
 		},
 	}
 	fl := cmd.Flags()
@@ -188,6 +192,14 @@ func ask(f *cmdutil.Factory, o *options) error {
 			return err
 		}
 		*q.v = v
+		if v == "" {
+			continue
+		}
+		if text := q.prompt + " " + v + "\n"; o.draft == nil {
+			o.draft = cmdutil.WriteDraft(f, "the feedback was not sent", "ytrack-feedback-", text)
+		} else {
+			o.draft.Add(text)
+		}
 	}
 	if strings.TrimSpace(o.title) == "" {
 		return clierr.FlagErrorf("a title is required")

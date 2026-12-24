@@ -30,8 +30,12 @@ func TestMain(m *testing.M) {
 		if text == "fail" {
 			os.Exit(3)
 		}
+		text, fails := strings.CutPrefix(text, "fail after ")
 		if err := os.WriteFile(os.Args[len(os.Args)-1], []byte(text), 0o600); err != nil {
 			os.Exit(2)
+		}
+		if fails {
+			os.Exit(3)
 		}
 		os.Exit(0)
 	}

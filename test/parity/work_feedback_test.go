@@ -300,17 +300,24 @@ func TestParityFeedbackPrompts(t *testing.T) {
 		name, input string
 		args        []string
 		code        int
+		gh          string // how the GitHub CLI ends
+		kept        string // the answers that must be in a file afterwards
 	}{
-		{"answers and yes", "slow on KRN-1\nit hangs\n\nytrack issue list -q x\ny\n", nil, 0},
-		{"answers and no", "slow\n\n\n\nn\n", nil, 2},
-		{"no title", "\n\n\n\n", nil, 1},
-		{"some flags", "expected\nq\ny\n", []string{"--title", "t", "--actual", "a"}, 0},
-		{"the end of the input", "\x04", []string{"--title", "t"}, 2},
-		{"dry run", "a\nb\n\n", []string{"--title", "t", "--dry-run"}, 0},
+		{"answers and yes", "slow on KRN-1\nit hangs\n\nytrack issue list -q x\ny\n", nil, 0, "", ""},
+		{"answers and no", "slow\n\nfast\n\nn\n", nil, 2, "", "Title: slow\nWhat did you expect? fast\n"},
+		{"no answer to the last question", "slow\n\n\n\n\x04", nil, 2, "", "Title: slow\n"},
+		{"the end of the input midway", "slow\nit hangs\n\x04", nil, 2, "", "Title: slow\nWhat happened? it hangs\n"},
+		{"a refused issue", "slow\n\n\n\ny\n", nil, 1, "exit 4", "Title: slow\n"},
+		{"no title", "\n\n\n\n", nil, 1, "", ""},
+		{"no title but more", "\nit hangs\n\n\n", nil, 1, "", "What happened? it hangs\n"},
+		{"some flags", "expected\nq\ny\n", []string{"--title", "t", "--actual", "a"}, 0, "", ""},
+		{"only flags", "n\n", []string{"--title", "t", "--actual", "a", "--expected", "b", "--command", "c"}, 2, "", ""},
+		{"the end of the input", "\x04", []string{"--title", "t"}, 2, "", ""},
+		{"dry run", "a\nb\n\n", []string{"--title", "t", "--dry-run"}, 0, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newFeedbackHome(t)
-			h.program(t, "gh", `if [ "$1" = auth ]; then exit 0; fi`, "echo created")
+			h.program(t, "gh", `if [ "$1" = auth ]; then exit 0; fi`, "echo created\n"+c.gh)
 			var got [2]outcome
 			for i, bin := range []string{h.rust, h.golang} {
 				// script and stty come from the real PATH; the build gets its own.
@@ -322,6 +329,16 @@ func TestParityFeedbackPrompts(t *testing.T) {
 			compare(t, got[0], got[1])
 			if got[1].code != c.code {
 				t.Errorf("exit %d, want %d\n%s", got[1].code, c.code, got[1].stdout)
+			}
+			said := strings.Contains(got[1].stdout, "! the feedback was not sent; your text is saved in ")
+			var kept string
+			for _, f := range got[1].requests {
+				if strings.HasPrefix(f, "SAVED -rw-------\n") {
+					_, kept, _ = strings.Cut(f, "\n")
+				}
+			}
+			if kept != c.kept || said != (c.kept != "") {
+				t.Errorf("kept %q, want %q\n%s", kept, c.kept, got[1].stdout)
 			}
 		})
 	}

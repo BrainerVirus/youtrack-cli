@@ -114,6 +114,12 @@ otherwise `--project` and `--summary` are required. The description comes
 from `--description`, `--description-file` (`-` for standard input) or
 `--editor`.
 
+What you write in the editor, for a description or a comment, is not lost
+when it cannot be sent: after an error, Ctrl-C or an editor that fails,
+ytrack says in which file the text is. Send it from there with
+`--description-file` or `--body-file`. Once the text is sent the file is
+removed.
+
 `--field 'Name=Value'` (repeatable) sets a custom field by its project field
 name. The value is checked against the project's field definitions, which
 `ytrack project fields APP` lists (see [Tags and project fields](#tags-and-project-fields)):
