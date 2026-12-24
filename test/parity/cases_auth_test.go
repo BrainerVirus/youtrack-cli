@@ -225,7 +225,7 @@ func (e authEnv) run(t *testing.T, bin string, s step) outcome {
 	for i, a := range s.args {
 		args[i] = e.fill(a)
 	}
-	cmd := exec.CommandContext(ctx, bin, args...) //nolint:gosec // the two binaries under test
+	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = filepath.Join(e.home, s.dir)
 	cmd.Env = []string{
 		"HOME=" + e.home, "PWD=" + cmd.Dir, "PATH=" + os.Getenv("PATH"), "TZ=UTC",
@@ -275,7 +275,7 @@ func (e authEnv) files(t *testing.T) string {
 		if d.IsDir() {
 			return nil
 		}
-		text, err := os.ReadFile(p) //nolint:gosec // a file the test made
+		text, err := os.ReadFile(p)
 		b.Write(text)
 		return err
 	})
@@ -490,7 +490,7 @@ func (e authEnv) runTyped(t *testing.T, bin, command, input string) outcome {
 	sent := len(e.a.Requests())
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "script", "-qec", "'"+bin+"' "+command, os.DevNull) //nolint:gosec // the two binaries under test
+	cmd := exec.CommandContext(ctx, "script", "-qec", "'"+bin+"' "+command, os.DevNull)
 	cmd.Dir = e.home
 	cmd.Env = []string{
 		"HOME=" + e.home, "PATH=" + os.Getenv("PATH"), "TERM=dumb", "SHELL=/bin/sh",
@@ -570,7 +570,7 @@ func privateKeyring(t *testing.T) string {
 // environment but PATH.
 func start(t *testing.T, home, stdin string, env []string, name string, args ...string) {
 	t.Helper()
-	cmd := exec.Command(name, args...) //nolint:gosec,noctx // a daemon the test names and stops
+	cmd := exec.Command(name, args...) //nolint:noctx // a daemon the test names and stops
 	cmd.Dir = home
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}, env...)
 	cmd.Stdin = strings.NewReader(stdin)
