@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -32,6 +33,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -55,7 +57,8 @@ const (
 type binaries struct {
 	goOld, goDev              string
 	rustOld, rustDev, rustNew string
-	wired                     bool // main.rs runs the release check around commands
+	rustRelease               string // rustOld with the verifier of a real release
+	wired                     bool   // main.rs runs the release check around commands
 }
 
 var build = sync.OnceValues(buildAll)
@@ -68,7 +71,7 @@ func built(t *testing.T) *binaries {
 		t.Skip("the fake GitHub needs SSL_CERT_FILE, which only Linux reads")
 	}
 	if testing.Short() {
-		t.Skip("builds six binaries")
+		t.Skip("builds seven binaries")
 	}
 	if _, err := exec.LookPath("cargo"); err != nil {
 		t.Skip("cargo is not installed")
@@ -131,9 +134,13 @@ func buildAll() (*binaries, error) {
 		{&b.rustOld, "rust-old", oldVersion},
 		{&b.rustNew, "rust-new", newVersion},
 		{&b.rustDev, "rust-dev", devVersion},
+		{&b.rustRelease, "rust-release", oldVersion},
 	} {
 		*r.out = in(r.name)
-		args := []string{"rustc", "--manifest-path", "rust/Cargo.toml", "--bin", "ytrack", "--", "-Cstrip=symbols", "--cfg", "ytrack_test_verifier"}
+		args := []string{"rustc", "--manifest-path", "rust/Cargo.toml", "--bin", "ytrack", "--", "-Cstrip=symbols"}
+		if r.name != "rust-release" {
+			args = append(args, "--cfg", "ytrack_test_verifier")
+		}
 		if err := run([]string{"YTRACK_VERSION=" + r.version, "YTRACK_TEST_VERIFIER=" + verifier}, "cargo", args...); err != nil {
 			return nil, err
 		}
@@ -199,12 +206,19 @@ type github struct {
 	root     string // the Sigstore's trusted root
 	mu       sync.Mutex
 	requests []string
+	tunnels  map[string]bool // what the proxy was asked for, and with which login
+	refuse   int             // the proxy's answer, when not 200
 }
+
+// tufHost serves Sigstore's keys: a copy from 2026-12-24, which expires on
+// 2026-12-30. A build that asks for them must refuse the suite's releases either
+// way, since another Sigstore signed them.
+const tufHost = "tuf-repo-cdn.sigstore.dev"
 
 func newGitHub(t *testing.T, releases ...*upgradetest.Release) *github {
 	t.Helper()
 	s := upgradetest.NewSigstore(t)
-	g := &github{Server: upgradetest.NewServer(t, s, releases...)}
+	g := &github{Server: upgradetest.NewServer(t, s, releases...), tunnels: map[string]bool{}}
 	g.URL = "https://github.com" // where its releases say their files are
 
 	logs := s.VS.RekorLogs()
@@ -232,13 +246,21 @@ func newGitHub(t *testing.T, releases ...*upgradetest.Release) *github {
 	}
 
 	front := httptest.NewUnstartedServer(http.HandlerFunc(g.serve))
-	front.TLS = &tls.Config{Certificates: []tls.Certificate{certificate(t, g.ca, "api.github.com", "github.com")}}
+	front.TLS = &tls.Config{Certificates: []tls.Certificate{certificate(t, g.ca, "api.github.com", "github.com", tufHost)}}
 	front.StartTLS()
 	t.Cleanup(front.Close)
 	g.proxy = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodConnect {
 			g.record("PLAIN " + r.URL.String())
 			http.Error(w, "only CONNECT", http.StatusBadGateway)
+			return
+		}
+		g.mu.Lock()
+		g.tunnels[strings.TrimSpace(r.Host+" "+r.Header.Get("Proxy-Authorization"))] = true
+		refuse := g.refuse
+		g.mu.Unlock()
+		if refuse != 0 {
+			w.WriteHeader(refuse)
 			return
 		}
 		tunnel(w, front.Listener.Addr().String())
@@ -253,14 +275,24 @@ func (g *github) record(line string) {
 	g.requests = append(g.requests, line)
 }
 
+// log lists the requests, then the tunnels asked of the proxy. A tunnel counts
+// once: how long a connection is reused is each client's own choice.
 func (g *github) log() string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return strings.Join(g.requests, "\n")
+	lines := slices.Clone(g.requests)
+	for _, t := range slices.Sorted(maps.Keys(g.tunnels)) {
+		lines = append(lines, "CONNECT "+t)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (g *github) serve(w http.ResponseWriter, r *http.Request) {
 	g.record(strings.TrimSpace(fmt.Sprintf("%s %s%s %s %s", r.Method, r.Host, r.URL.Path, r.Header.Get("Accept"), r.Header.Get("Authorization"))))
+	if r.Host == tufHost {
+		http.FileServer(http.Dir("testdata/tuf")).ServeHTTP(w, r)
+		return
+	}
 	g.Config.Handler.ServeHTTP(w, r)
 }
 

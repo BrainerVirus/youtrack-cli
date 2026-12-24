@@ -64,19 +64,7 @@ fn checked(path: &str) -> bool {
 
 /// `check_update` and `auto_upgrade` in config.yml; None when the configuration does not load.
 fn preferences() -> Option<(bool, bool)> {
-    Config::load().ok()?;
-    let (own, xdg, home) = (
-        env("YTRACK_CONFIG_DIR"),
-        env("XDG_CONFIG_HOME"),
-        env("HOME"),
-    );
-    let dir = if !own.is_empty() {
-        PathBuf::from(own)
-    } else if !xdg.is_empty() {
-        Path::new(&xdg).join("ytrack")
-    } else {
-        Path::new(&home).join(".config/ytrack")
-    };
+    let dir = Config::load().ok()?.dir;
     read_preferences(&std::fs::read_to_string(dir.join("config.yml")).unwrap_or_default())
 }
 
@@ -85,7 +73,7 @@ fn read_preferences(yaml: &str) -> Option<(bool, bool)> {
     let read = |key| match docs.first().and_then(|y| y.as_mapping_get(key)) {
         None => Some(true),
         Some(v) if v.is_null() => Some(true),
-        Some(v) => boolean(v),
+        Some(v) => v.as_bool().or_else(|| boolean(v.as_str()?)),
     };
     let (check, auto) = (read("check_update")?, read("auto_upgrade")?);
     Some((check, check && auto))
@@ -120,7 +108,7 @@ fn check(current: String) -> Receiver<Checked> {
     // Without a thread the receiver reads as a failed check.
     let _ = thread::Builder::new().spawn(move || {
         let github = GitHub {
-            web: Web::new(&current, CHECK_TIMEOUT, Some(CHECK_TIMEOUT)),
+            web: Box::new(Web::new(&current, CHECK_TIMEOUT, Some(CHECK_TIMEOUT))),
             token: Token::Env,
         };
         let _ = tx.send(github.latest());

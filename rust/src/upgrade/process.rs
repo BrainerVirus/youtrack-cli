@@ -8,7 +8,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::files::{go_io, private_dir};
+use super::files::private_dir;
+use super::interrupt;
+use crate::config::os_error;
 use crate::fault::quoted;
 
 /// Bounds one run of a new binary (its `version` or `skill sync`).
@@ -40,6 +42,7 @@ fn exit_error(status: ExitStatus) -> Option<String> {
     #[cfg(unix)]
     if let Some(n) = std::os::unix::process::ExitStatusExt::signal(&status) {
         let name = match n {
+            2 => "interrupt".into(),
             4 => "illegal instruction".into(),
             6 => "aborted".into(),
             9 => "killed".into(),
@@ -64,7 +67,7 @@ fn wait(child: &mut Child, limit: Duration) -> Option<String> {
                 let _ = child.wait();
                 return Some("signal: killed".into());
             }
-            Err(e) => return Some(go_io(&e)),
+            Err(e) => return Some(os_error(&e)),
         }
     }
 }
@@ -74,6 +77,9 @@ fn wait(child: &mut Child, limit: Duration) -> Option<String> {
 pub fn run(mut cmd: Command, limit: Duration, both: bool) -> Ran {
     let spawned = (|| -> io::Result<_> {
         cmd.stdin(Stdio::null());
+        if interrupt::cancelled() {
+            return Err(io::Error::other("context canceled"));
+        }
         let (out, w) = io::pipe()?;
         if both {
             cmd.stderr(w.try_clone()?);
@@ -90,13 +96,19 @@ pub fn run(mut cmd: Command, limit: Duration, both: bool) -> Ran {
         Ok(s) => s,
         Err(e) => {
             return Ran {
-                error: Some(format!("fork/exec {program}: {}", go_io(&e))),
+                error: Some(if interrupt::cancelled() {
+                    e.to_string()
+                } else {
+                    format!("fork/exec {program}: {}", os_error(&e))
+                }),
                 output: vec![],
             };
         }
     };
     let out = read_all(out);
+    let running = interrupt::running(child.id());
     let error = wait(&mut child, limit);
+    drop(running);
     Ran {
         error,
         // A grandchild may keep the pipe open; do not wait for it.

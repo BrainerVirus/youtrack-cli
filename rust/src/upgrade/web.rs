@@ -1,15 +1,21 @@
 //! GETs to GitHub: https on every hop, and the token only for the API's own host.
 
 use std::io::Read;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, Body, http};
 
 use crate::fault::quoted;
+use crate::http::{NetError, Wire, connections};
 
 /// As Go's client: the tenth redirect is not followed.
 const MAX_REQUESTS: usize = 10;
+
+/// Sends one request and follows its redirects.
+pub trait Http: Send + Sync {
+    fn send(&self, r: &Request) -> Result<Answer, WebError>;
+}
 
 pub struct Web {
     agent: Agent,
@@ -51,6 +57,13 @@ pub struct Answer {
 }
 
 impl Answer {
+    pub fn new(resp: http::Response<Body>) -> Answer {
+        Answer {
+            status: resp.status().as_u16(),
+            resp,
+        }
+    }
+
     pub fn header(&self, name: &str) -> &str {
         let value = self.resp.headers().get(name);
         value.and_then(|v| v.to_str().ok()).unwrap_or_default()
@@ -62,7 +75,13 @@ impl Answer {
         let body = self.resp.body_mut().with_config().limit(u64::MAX).reader();
         match body.take(limit).read_to_end(&mut data) {
             Ok(_) => Ok(data),
-            Err(e) => Err(detail(&ureq::Error::from(e))),
+            Err(e) => Err(match ureq::Error::from(e) {
+                ureq::Error::Timeout(_) => "context deadline exceeded (Client.Timeout or context cancellation while reading body)".into(),
+                ureq::Error::Io(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    "unexpected EOF".into()
+                }
+                e => NetError::from(e).msg,
+            }),
         }
     }
 }
@@ -109,81 +128,17 @@ pub fn join(base: &str, location: &str) -> String {
     format!("{scheme}://{authority}{dir}{slash}{location}")
 }
 
-fn detail(e: &ureq::Error) -> String {
-    use std::io::ErrorKind;
-    match e {
-        ureq::Error::ConnectionFailed => "dial tcp: connect: connection refused".into(),
-        ureq::Error::Io(e) if e.kind() == ErrorKind::ConnectionRefused => {
-            "dial tcp: connect: connection refused".into()
-        }
-        ureq::Error::Io(e) if e.kind() == ErrorKind::UnexpectedEof => "unexpected EOF".into(),
-        ureq::Error::Timeout(_) => "context deadline exceeded".into(),
-        ureq::Error::HostNotFound => "dial tcp: lookup: no such host".into(),
-        e => e.to_string(),
-    }
-}
-
 impl Web {
     /// `limit` bounds each request with its body, `total` everything this client does.
     pub fn new(version: &str, limit: Duration, total: Option<Duration>) -> Web {
-        // Fails only when it is already installed.
-        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        let agent = Agent::config_builder()
-            .http_status_as_error(false)
-            // Followed by hand: each hop is checked before it is requested.
-            .max_redirects(0)
-            .user_agent(format!("ytrack/{version}"))
-            .accept("")
-            .tls_config(
-                TlsConfig::builder()
-                    .root_certs(RootCerts::PlatformVerifier)
-                    .build(),
-            )
-            .build()
-            .new_agent();
+        // The wire is for callers that send a request target ureq would change.
+        let wire = Arc::new(Mutex::new(Wire::default()));
+        let agent = connections(&format!("ytrack/{version}"), limit, wire);
         Web {
             agent,
             limit,
             deadline: total.map(|t| Instant::now() + t),
         }
-    }
-
-    pub fn send(&self, r: &Request) -> Result<Answer, WebError> {
-        let started = Instant::now();
-        let mut end = started + self.limit;
-        if let Some(d) = self.deadline {
-            end = end.min(d);
-        }
-        let mut url = r.url.to_string();
-        let mut token = r.token;
-        for _ in 0..MAX_REQUESTS {
-            if !is_https(&url) {
-                return Err(WebError::OffHttps);
-            }
-            let left = end.saturating_duration_since(Instant::now());
-            let resp = self.hop(r, &url, token, left).map_err(|e| {
-                let verb = format!("{}{}", &r.method[..1], r.method[1..].to_ascii_lowercase());
-                WebError::Failed(format!("{verb} {}: {}", quoted(&url), detail(&e)))
-            })?;
-            let answer = Answer {
-                status: resp.status().as_u16(),
-                resp,
-            };
-            let location = answer.header("Location");
-            let redirect = matches!(answer.status, 301 | 302 | 303 | 307 | 308);
-            if !r.follow || !redirect || location.is_empty() {
-                return Ok(answer);
-            }
-            url = join(&url, location);
-            // GitHub sends asset downloads to its object storage, which must not see the token.
-            if host(&url) != host(r.url) {
-                token = "";
-            }
-        }
-        Err(WebError::Failed(format!(
-            "Get {}: stopped after 10 redirects",
-            quoted(&url)
-        )))
     }
 
     fn hop(
@@ -206,9 +161,49 @@ impl Web {
         let req = self
             .agent
             .configure_request(req.body(())?)
+            // Go sends none of its own; ureq would.
+            .accept("")
             .timeout_global(Some(left.max(Duration::from_millis(1))))
             .build();
         self.agent.run(req)
+    }
+}
+
+impl Http for Web {
+    fn send(&self, r: &Request) -> Result<Answer, WebError> {
+        let started = Instant::now();
+        let mut end = started + self.limit;
+        if let Some(d) = self.deadline {
+            end = end.min(d);
+        }
+        let mut url = r.url.to_string();
+        let mut token = r.token;
+        for _ in 0..MAX_REQUESTS {
+            if !is_https(&url) {
+                return Err(WebError::OffHttps);
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            let resp = self.hop(r, &url, token, left).map_err(|e| {
+                let verb = format!("{}{}", &r.method[..1], r.method[1..].to_ascii_lowercase());
+                let why = NetError::from(e).msg;
+                WebError::Failed(format!("{verb} {}: {why}", quoted(&url)))
+            })?;
+            let answer = Answer::new(resp);
+            let location = answer.header("Location");
+            let redirect = matches!(answer.status, 301 | 302 | 303 | 307 | 308);
+            if !r.follow || !redirect || location.is_empty() {
+                return Ok(answer);
+            }
+            url = join(&url, location);
+            // GitHub sends asset downloads to its object storage, which must not see the token.
+            if host(&url) != host(r.url) {
+                token = "";
+            }
+        }
+        Err(WebError::Failed(format!(
+            "Get {}: stopped after 10 redirects",
+            quoted(&url)
+        )))
     }
 }
 

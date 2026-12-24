@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -52,7 +53,11 @@ type scenario struct {
 	releases []*upgradetest.Release
 	handle   func(http.ResponseWriter, *http.Request) bool
 	state    *update.State
+	rawState string // state.yml as text, instead of state
 	lock     bool
+	readOnly string // a directory made read-only for the run
+	proxy    func(url string) []string
+	refuse   int    // the proxy's answer, when not 200
 	exe      string // bin/ytrack when empty
 	env      []string
 	args     []string
@@ -84,6 +89,9 @@ func redirect(to string) http.HandlerFunc {
 }
 
 const works = `[ "$1" = version ] && echo ytrack version 0.11.0 || echo refreshed 1 skill copy`
+
+// deadProxy is an address nothing listens on.
+const deadProxy = "http://127.0.0.1:9"
 
 func scenarios() []scenario {
 	newer := func() []*upgradetest.Release { return []*upgradetest.Release{scripted(newVersion, works)} }
@@ -146,6 +154,22 @@ func scenarios() []scenario {
 		{name: "an unknown release", releases: newer(), args: []string{"--version", "v9.0.0"}, code: 1, says: "release v9.0.0 not found"},
 		{name: "the installed release", releases: []*upgradetest.Release{{Version: oldVersion}}, args: []string{"--version", "v0.10.1"}, says: "already installed"},
 		{name: "another upgrade running", releases: newer(), lock: true, code: 1, says: "another ytrack upgrade is running"},
+
+		{name: "a directory that is not writable", releases: newer(), readOnly: "bin", code: 1, says: "replacing $DIR/bin/ytrack: cannot write to $DIR/bin: open $DIR/bin/.ytrack.new-X: permission denied"},
+		{name: "a state directory that cannot be made", releases: newer(), readOnly: "home", env: []string{"XDG_STATE_HOME="}, code: 1, says: "mkdir $DIR/home/.local: permission denied; try again"},
+		{name: "a state file only Go's YAML rules can read", releases: []*upgradetest.Release{scripted(newVersion, "exit 7")}, args: []string{"--auto"}, rawState: "old: &old {latest_url: a, from: 1.10}\nlatest_version: 1.10\nchecked_at: 2026-12-01\nauto_upgrade:\n  <<: *old\n  failures: 2.0\n  started_at: 2026-12-01 10:00:00\n  announced: yes\n", code: 1, says: "exit status 7"},
+		{name: "a state file Go cannot read", releases: []*upgradetest.Release{scripted(newVersion, "exit 7")}, args: []string{"--auto"}, rawState: "latest_version: 0.9.0\nauto_upgrade: {failures: two, retry_at: 2999-01-01}\n", code: 1, says: "exit status 7"},
+
+		{name: "ALL_PROXY, which Go ignores", releases: newer(), proxy: func(string) []string { return []string{"ALL_PROXY=" + deadProxy, "all_proxy=" + deadProxy} }, upgrades: true},
+		{name: "NO_PROXY for other hosts", releases: newer(), proxy: func(string) []string {
+			return []string{"NO_PROXY=.api.github.com,otherapi.github.com,hub.com,github.com:80"}
+		}, upgrades: true},
+		{name: "a dead HTTP_PROXY", releases: newer(), proxy: func(string) []string { return []string{"HTTP_PROXY=" + deadProxy} }, upgrades: true},
+		{name: "a proxy in lower case with a login and no scheme", releases: newer(), proxy: func(u string) []string {
+			return []string{"HTTPS_PROXY=", "https_proxy=me:p%40ss@" + strings.TrimPrefix(u, "http://")}
+		}, upgrades: true},
+		{name: "a dead proxy", releases: newer(), proxy: func(string) []string { return []string{"HTTPS_PROXY=" + deadProxy} }, code: 1, says: "proxyconnect tcp: dial tcp 127.0.0.1:9: connect: connection refused"},
+		{name: "a proxy that refuses", releases: newer(), refuse: http.StatusForbidden, code: 1, says: "Forbidden"},
 
 		{name: "Homebrew", exe: "Caskroom/ytrack/0.10.1/ytrack", says: "brew upgrade"},
 		{name: "Scoop", exe: "scoop/apps/ytrack/current/ytrack", says: "scoop update"},
@@ -217,6 +241,27 @@ func (s *scenario) run(t *testing.T, bin string) (result, update.State, string) 
 	}
 	w := install(t, bin, exe, gh)
 	w.env = s.env
+	if s.proxy != nil {
+		w.env = append(w.env, s.proxy(gh.proxy.URL)...)
+	}
+	gh.refuse = s.refuse
+	if s.rawState != "" {
+		if err := os.MkdirAll(filepath.Dir(w.state(update.StateFile)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(w.state(update.StateFile), []byte(s.rawState), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s.readOnly != "" {
+		if os.Getuid() == 0 {
+			t.Skip("root can write everywhere")
+		}
+		if err := os.Chmod(w.path(s.readOnly), 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(w.path(s.readOnly), 0o700) })
+	}
 	if s.state != nil {
 		w.writeState(*s.state)
 	}
@@ -286,7 +331,7 @@ func TestStateIsShared(t *testing.T) {
 			if err := copyFile(order[1], w.exe); err != nil {
 				t.Fatal(err)
 			}
-			w.gh.requests = nil
+			w.gh.requests, w.gh.tunnels = nil, map[string]bool{}
 			if r := w.run("upgrade", "--auto"); r.code != 0 || !strings.HasPrefix(r.stderr, "the last background upgrade failed") {
 				t.Errorf("%+v", r)
 			}
@@ -302,14 +347,28 @@ func TestStateIsShared(t *testing.T) {
 
 func TestInterrupt(t *testing.T) {
 	b := built(t)
-	for _, bin := range []string{b.goOld, b.rustOld} {
-		t.Run("given Ctrl-C during a download, "+filepath.Base(bin)+" cleans up and exits 2", func(t *testing.T) {
-			gh := newGitHub(t, scripted(newVersion, works))
+	// Tells where it runs, then does not end by itself.
+	const hang = `echo $$ > "$TMPDIR/pid"; while :; do :; done`
+	for _, c := range []struct {
+		name     string
+		path     string // the request that never gets an answer
+		script   string // the new binary
+		upgrades bool
+	}{
+		{name: "the release check", path: "/releases/latest", script: works},
+		{name: "a download", path: "/download/v0.11.0/ytrack_0.11.0_checksums.txt", script: works},
+		{name: "the new binary's version", script: hang},
+		{name: "skill sync", script: `[ "$1" = version ] && echo 0.11.0 && exit; ` + hang, upgrades: true},
+	} {
+		run := func(t *testing.T, bin string) result {
+			gh := newGitHub(t, scripted(newVersion, c.script))
 			started := make(chan struct{})
-			gh.Handle(on("/download/v0.11.0/ytrack_0.11.0_checksums.txt", func(_ http.ResponseWriter, r *http.Request) {
-				close(started)
-				<-r.Context().Done()
-			}))
+			if c.path != "" {
+				gh.Handle(on(c.path, func(_ http.ResponseWriter, r *http.Request) {
+					close(started)
+					<-r.Context().Done()
+				}))
+			}
 			w := install(t, bin, "bin/ytrack", gh)
 			cmd := w.command("upgrade")
 			var stderr bytes.Buffer
@@ -317,21 +376,94 @@ func TestInterrupt(t *testing.T) {
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			<-started
-			if !upgrade.LockHeld(w.state(upgrade.LockFile)) {
-				t.Error("no lock during the download")
+			child := 0
+			if c.path != "" {
+				<-started
+			} else {
+				for end := time.Now().Add(20 * time.Second); child == 0; time.Sleep(5 * time.Millisecond) {
+					b, _ := os.ReadFile(w.path("tmp/pid"))
+					child, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+					if time.Now().After(end) {
+						t.Fatal("the new binary never ran")
+					}
+				}
+				_ = os.Remove(w.path("tmp/pid"))
 			}
+			// Only the upgrade gets the signal, not its process group.
 			if err := cmd.Process.Signal(syscall.SIGINT); err != nil {
 				t.Fatal(err)
 			}
 			_ = cmd.Wait()
-			if code := cmd.ProcessState.ExitCode(); code != 2 || !strings.HasSuffix(stderr.String(), "\ncancelled\n") {
-				t.Errorf("exit code %d, stderr %q", code, stderr.String())
+			if left := w.leftovers(); len(left) > 0 {
+				t.Errorf("%s left behind: %v", filepath.Base(bin), left)
 			}
-			if left := w.leftovers(); len(left) > 0 || !bytes.Equal(w.installed(), read(t, bin)) {
-				t.Errorf("left behind: %v", left)
+			if changed := !bytes.Equal(w.installed(), read(t, bin)); changed != c.upgrades {
+				t.Errorf("%s: installed file changed: %v", filepath.Base(bin), changed)
+			}
+			if child != 0 {
+				alive := func() bool { return syscall.Kill(child, 0) == nil }
+				for end := time.Now().Add(2 * time.Second); alive() && time.Now().Before(end); {
+					time.Sleep(5 * time.Millisecond)
+				}
+				if alive() {
+					_ = syscall.Kill(child, syscall.SIGKILL)
+					t.Errorf("%s left the new binary running", filepath.Base(bin))
+				}
+			}
+			return result{stderr: w.clean(stderr.String()), code: cmd.ProcessState.ExitCode()}
+		}
+		t.Run("given a signal during "+c.name+", both builds end the same", func(t *testing.T) {
+			want, got := run(t, b.goOld), run(t, b.rustOld)
+			code, says := 2, "cancelled\n"
+			if c.upgrades {
+				code, says = 0, "! the agent skills were not refreshed: `ytrack skill sync`: signal: killed: \n"
+			}
+			if want.code != code || !strings.HasSuffix(want.stderr, says) {
+				t.Fatalf("the Go build: %+v", want)
+			}
+			if got != want {
+				t.Errorf("got  %+v\nwant %+v", got, want)
 			}
 		})
+	}
+}
+
+// A deliberate difference from Go, which installs whatever release the answer
+// describes: a user who names a release gets that one or nothing.
+func TestAnotherTagThanAskedFor(t *testing.T) {
+	b := built(t)
+	gh := newGitHub(t, scripted("0.9.0", "echo 0.9.0"), scripted(newVersion, works))
+	gh.Handle(func(_ http.ResponseWriter, r *http.Request) bool {
+		r.URL.Path = strings.Replace(r.URL.Path, "/tags/v0.11.0", "/tags/v0.9.0", 1)
+		return false
+	})
+	w := install(t, b.rustOld, "bin/ytrack", gh)
+	r := w.run("upgrade", "--version", "0.11.0")
+	if r.code != 1 || r.stderr != "ytrack: refusing to upgrade: asked for release v0.11.0, but GitHub answered with \"v0.9.0\"\n" {
+		t.Errorf("%+v", r)
+	}
+	if !bytes.Equal(w.installed(), read(t, b.rustOld)) || strings.Contains(gh.log(), "/download/") {
+		t.Errorf("went on with the other release:\n%s", gh.log())
+	}
+}
+
+// The binary as a release builds it: with Sigstore's real keys, so it must
+// refuse what the suite's own Sigstore signed.
+func TestReleaseBuildRefusesOtherSignatures(t *testing.T) {
+	b := built(t)
+	gh := newGitHub(t, scripted(newVersion, works))
+	w := install(t, b.rustRelease, "bin/ytrack", gh)
+	w.env = []string{"XDG_CACHE_HOME=" + w.path("cache")}
+	r := w.run("upgrade")
+	if r.code != 1 || !strings.Contains(r.stderr, "ytrack_0.11.0_checksums.txt: signature verification failed: ") ||
+		!strings.HasSuffix(r.stderr, "; $DIR/bin/ytrack was not changed\n") {
+		t.Errorf("%+v", r)
+	}
+	if !strings.Contains(gh.log(), tufHost+"/timestamp.json") {
+		t.Errorf("did not ask for Sigstore's keys:\n%s", gh.log())
+	}
+	if !bytes.Equal(w.installed(), read(t, b.rustRelease)) || len(w.leftovers()) > 0 {
+		t.Errorf("changed files: %v", w.leftovers())
 	}
 }
 

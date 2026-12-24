@@ -7,19 +7,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::interrupt;
+use crate::config::os_error;
 
 /// The age after which a lock is taken to be left by a crashed upgrade.
 const LOCK_STALE: Duration = Duration::from_secs(30 * 60);
-
-/// An I/O error as Go words it, e.g. "permission denied".
-pub fn go_io(e: &io::Error) -> String {
-    let text = e.to_string();
-    let text = text.split(" (os error").next().unwrap_or_default();
-    let mut chars = text.chars();
-    chars.next().map_or(String::new(), |c| {
-        c.to_lowercase().collect::<String>() + chars.as_str()
-    })
-}
 
 fn mode(options: &mut OpenOptions, mode: u32) {
     #[cfg(unix)]
@@ -51,7 +42,7 @@ fn unused<T>(
     prefix: &str,
     suffix: &str,
     make: impl Fn(&Path) -> io::Result<T>,
-) -> io::Result<(PathBuf, T)> {
+) -> Result<(PathBuf, T), (PathBuf, io::Error)> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let mut tries = 0;
     loop {
@@ -65,7 +56,8 @@ fn unused<T>(
         ));
         match make(&path) {
             Err(e) if e.kind() == ErrorKind::AlreadyExists && tries < 100 => tries += 1,
-            made => return made.map(|m| (path, m)),
+            Ok(made) => return Ok((path, made)),
+            Err(e) => return Err((path, e)),
         }
     }
 }
@@ -82,19 +74,9 @@ impl Drop for Temp {
 /// Only the tests and the test build's verifier need one.
 #[cfg(any(test, ytrack_test_verifier))]
 pub fn temp_dir_in(dir: &Path, prefix: &str) -> io::Result<Temp> {
-    unused(dir, prefix, "", |p| private_dir(p, false)).map(|(path, ())| Temp(path))
-}
-
-/// Writes a file readable by this user only through a rename, so readers never see half of it.
-pub fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
-    let dir = path.parent().unwrap_or(Path::new("."));
-    private_dir(dir, true)?;
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let (tmp, mut f) = unused(dir, &format!(".{name}."), "", |p| create_new(p, false))?;
-    let tmp = Temp(tmp);
-    f.write_all(data)?;
-    drop(f);
-    fs::rename(&tmp.0, path)
+    unused(dir, prefix, "", |p| private_dir(p, false))
+        .map(|(path, ())| Temp(path))
+        .map_err(|(_, e)| e)
 }
 
 /// The running binary, as it was started and with symlinks resolved.
@@ -140,6 +122,12 @@ pub enum NotReplaced {
     Failed(String),
 }
 
+/// Writes and flushes the new binary; an error comes with the operation that failed.
+fn write_candidate(mut f: File, data: &[u8]) -> Result<(), (&'static str, io::Error)> {
+    f.write_all(data).map_err(|e| ("write", e))?;
+    f.sync_all().map_err(|e| ("sync", e))
+}
+
 /// Replaces the file at `exe` with `data`, keeping its permissions. The candidate is written next
 /// to it, passes `check`, and is renamed over it, so `exe` is always a whole binary.
 pub fn replace_executable(
@@ -147,48 +135,55 @@ pub fn replace_executable(
     data: &[u8],
     check: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), NotReplaced> {
-    let failed = |e: io::Error| NotReplaced::Failed(go_io(&e));
+    // Go names the operation and the path in an error.
+    let failed = |doing: &str, path: &Path, e: io::Error| {
+        NotReplaced::Failed(format!("{doing} {}: {}", path.display(), os_error(&e)))
+    };
     let perms = fs::metadata(exe)
-        .map_err(|e| NotReplaced::Failed(format!("stat {}: {}", exe.display(), go_io(&e))))?
+        .map_err(|e| failed("stat", exe, e))?
         .permissions();
     let dir = exe.parent().unwrap_or(Path::new("."));
     let base = exe.file_name().unwrap_or_default().to_string_lossy();
     // The extension stays last, so Windows runs the candidate.
     let ext = base.rfind('.').map_or("", |i| &base[i..]);
-    let (path, mut f) = unused(dir, &format!(".{base}.new-"), ext, |p| create_new(p, false))
-        .map_err(|e| {
-            NotReplaced::Failed(format!("cannot write to {}: {}", dir.display(), go_io(&e)))
-        })?;
+    let made = unused(dir, &format!(".{base}.new-"), ext, |p| create_new(p, false));
+    let (path, f) = made.map_err(|(path, e)| {
+        let (dir, path) = (dir.display(), path.display());
+        NotReplaced::Failed(format!(
+            "cannot write to {dir}: open {path}: {}",
+            os_error(&e)
+        ))
+    })?;
     let tmp = Temp(path);
     let _guard = interrupt::remove_on_signal(&tmp.0);
-    f.write_all(data)
-        .and_then(|()| f.sync_all())
-        .map_err(failed)?;
-    drop(f);
+    write_candidate(f, data).map_err(|(doing, e)| failed(doing, &tmp.0, e))?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = perms.mode() & 0o777 | 0o100;
-        fs::set_permissions(&tmp.0, fs::Permissions::from_mode(mode)).map_err(failed)?;
+        fs::set_permissions(&tmp.0, fs::Permissions::from_mode(mode))
+            .map_err(|e| failed("chmod", &tmp.0, e))?;
     }
     #[cfg(not(unix))]
     let _ = perms;
     check(&tmp.0).map_err(NotReplaced::Refused)?;
+    interrupt::installing();
     if !cfg!(windows) {
-        return fs::rename(&tmp.0, exe).map_err(failed);
+        return fs::rename(&tmp.0, exe)
+            .map_err(|e| failed(&format!("rename {}", tmp.0.display()), exe, e));
     }
     // Windows cannot overwrite a running executable, but can rename it.
     remove_old(exe);
     let old = old_binary(exe);
     fs::rename(exe, &old).map_err(|e| {
-        NotReplaced::Failed(format!("moving the running binary aside: {}", go_io(&e)))
+        NotReplaced::Failed(format!("moving the running binary aside: {}", os_error(&e)))
     })?;
     fs::rename(&tmp.0, exe).map_err(|e| {
         let kept = match fs::rename(&old, exe) {
             Ok(()) => String::new(),
             Err(_) => format!(" (the previous one is at {})", old.display()),
         };
-        NotReplaced::Failed(format!("installing the new binary: {}{kept}", go_io(&e)))
+        NotReplaced::Failed(format!("installing the new binary: {}{kept}", os_error(&e)))
     })
 }
 
@@ -210,7 +205,11 @@ pub struct Lock {
 /// Takes the lock that Go and Rust upgrades share, replacing one a crash left behind.
 pub fn lock(path: &Path) -> Result<Lock, String> {
     if let Some(dir) = path.parent() {
-        private_dir(dir, true).map_err(|e| format!("mkdir {}: {}", dir.display(), go_io(&e)))?;
+        // Go names the first directory it could not make.
+        let missing = dir.ancestors().take_while(|d| !d.exists()).last();
+        let missing = missing.unwrap_or(dir);
+        private_dir(dir, true)
+            .map_err(|e| format!("mkdir {}: {}", missing.display(), os_error(&e)))?;
     }
     if stale(path) == Some(true) {
         let _ = fs::remove_file(path);
@@ -219,7 +218,7 @@ pub fn lock(path: &Path) -> Result<Lock, String> {
         if e.kind() == ErrorKind::AlreadyExists {
             format!("another ytrack upgrade is running ({})", path.display())
         } else {
-            format!("open {}: {}", path.display(), go_io(&e))
+            format!("open {}: {}", path.display(), os_error(&e))
         }
     })?;
     let held = Lock {
@@ -300,17 +299,14 @@ mod tests {
         assert!(lock(&path).is_ok());
     }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
-    fn given_a_state_directory_that_is_missing_it_writes_private_files() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = scratch();
-        let path = dir.0.join("a/state.yml");
-        write_atomic(&path, b"one").unwrap();
-        write_atomic(&path, b"two").unwrap();
-        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        assert_eq!(fs::read_to_string(&path).unwrap(), "two");
-        assert_eq!((mode(&path), mode(&dir.0.join("a"))), (0o600, 0o700));
-        assert_eq!(names(&dir.0.join("a")), ["state.yml"]);
+    fn given_a_full_disk_it_says_what_failed() {
+        let full = OpenOptions::new().write(true).open("/dev/full").unwrap();
+        let (doing, e) = write_candidate(full, b"new").unwrap_err();
+        assert_eq!(
+            (doing, &*os_error(&e)),
+            ("write", "no space left on device")
+        );
     }
 }

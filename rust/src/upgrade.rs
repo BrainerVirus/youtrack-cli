@@ -5,6 +5,7 @@
 //! runs. Any failed check leaves the installed binary as it is.
 
 mod download;
+#[allow(unexpected_cfgs)]
 mod files;
 mod interrupt;
 // main.rs calls `notice::start` and `Notice::finish` around a command; until it does, they are
@@ -25,7 +26,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::config::App;
+use crate::config::{App, os_error};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
 use crate::output::{Style, paint, print};
@@ -73,6 +74,7 @@ pub fn run(app: &App, p: &Parsed) -> Result<()> {
             )));
         }
     }
+    interrupt::watch();
     let current = app.version.strip_prefix('v').unwrap_or(app.version);
     if p.on("auto") {
         return run_auto(current);
@@ -85,18 +87,14 @@ pub fn run(app: &App, p: &Parsed) -> Result<()> {
 
 fn github(current: &str, total: Option<Duration>) -> GitHub {
     GitHub {
-        web: Web::new(current, REQUEST_TIMEOUT, total),
+        web: Box::new(Web::new(current, REQUEST_TIMEOUT, total)),
         token: Token::EnvOrGh(OnceCell::new()),
     }
 }
 
 fn located() -> Result<(PathBuf, PathBuf)> {
-    files::executable().map_err(|e| {
-        Fault::Other(format!(
-            "cannot locate the ytrack binary: {}",
-            files::go_io(&e)
-        ))
-    })
+    files::executable()
+        .map_err(|e| Fault::Other(format!("cannot locate the ytrack binary: {}", os_error(&e))))
 }
 
 fn managed(exe: &Path, resolved: &Path) -> Option<version::Manager> {

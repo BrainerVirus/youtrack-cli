@@ -2,6 +2,7 @@
 
 use std::fmt::Display;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::Timestamp;
@@ -12,7 +13,7 @@ use sigstore_types::Bundle;
 use sigstore_verify::{IdentityMatcher, VerificationPolicy};
 
 use super::release::REPO;
-use super::web::{Request, Web, WebError};
+use super::web::{Http, Request, Web, WebError};
 use crate::config::env;
 
 const FAILED: &str = "signature verification failed";
@@ -36,21 +37,25 @@ pub trait Verifier {
 #[cfg(not(ytrack_test_verifier))]
 pub fn built_in(version: &str) -> impl Verifier {
     Sigstore {
-        version: version.into(),
+        web: Arc::new(Web::new(version, FILE_TIMEOUT, Some(TIMEOUT))),
+        cache: cache_dir(),
+        now: Timestamp::now,
     }
 }
 
 /// Checks against Sigstore's public instance, with its current keys.
 #[cfg_attr(ytrack_test_verifier, allow(dead_code))]
 struct Sigstore {
-    version: String,
+    web: Arc<dyn Http>,
+    cache: Option<PathBuf>,
+    now: fn() -> Timestamp,
 }
 
 impl Verifier for Sigstore {
     fn verify(&self, bundle: &[u8], artifact: &[u8], tag: &str) -> Result<(), String> {
-        let web = Web::new(&self.version, FILE_TIMEOUT, Some(TIMEOUT));
-        let store = cache_dir().map(FileStore::new);
-        let root = trusted_root(TufRepository(web), BOOTSTRAP, store, Timestamp::now())?;
+        let store = self.cache.clone().map(FileStore::new);
+        let repository = TufRepository(self.web.clone());
+        let root = trusted_root(repository, BOOTSTRAP, store, (self.now)())?;
         check(&root, bundle, artifact, tag)
     }
 }
@@ -134,7 +139,7 @@ fn cache_dir() -> Option<PathBuf> {
 }
 
 /// Sigstore's TUF repository over ytrack's own HTTP client.
-struct TufRepository(Web);
+struct TufRepository(Arc<dyn Http>);
 
 impl TufRepository {
     fn get(&self, path: &str, max: u64) -> sigstore_tuf::Result<Option<Vec<u8>>> {
@@ -227,6 +232,9 @@ mod tests {
     use sigstore_verify::crypto::KeyPair;
 
     use super::*;
+    use crate::upgrade::download::Downloader;
+    use crate::upgrade::release::{GitHub, Release, Token};
+    use crate::upgrade::web::Answer;
 
     /// v0.10.1, signed on GitHub, and altered copies of it. See the README there.
     fn fixture(name: &str) -> Vec<u8> {
@@ -279,6 +287,81 @@ mod tests {
 
     fn sigstore_root() -> TrustedRoot {
         trusted_root(sigstore(), BOOTSTRAP, NO_STORE, at(TAKEN)).unwrap()
+    }
+
+    /// GitHub and Sigstore's repository as files in memory, by URL.
+    struct Web(HashMap<String, Vec<u8>>);
+
+    impl Http for Web {
+        fn send(&self, r: &Request) -> Result<Answer, WebError> {
+            let file = self.0.get(r.url);
+            let resp = ureq::http::Response::builder()
+                .status(if file.is_some() { 200 } else { 404 })
+                .body(ureq::Body::builder().data(file.cloned().unwrap_or_default()));
+            Ok(Answer::new(resp.unwrap()))
+        }
+    }
+
+    /// Downloads release `tag`, whose files are these fixtures and an archive that is not the real
+    /// one, as `ytrack upgrade` does, with the verifier of a release build. Returns why it failed.
+    fn download(tag: &str, bundle: &str, sums: &str, cache: Option<PathBuf>) -> String {
+        let version = tag.trim_start_matches('v');
+        let base = format!("https://github.com/{REPO}/releases/download/{tag}/ytrack_{version}");
+        let mut files = HashMap::from([
+            (
+                format!("{base}_checksums.txt"),
+                fixture(&format!("release/{sums}.txt")),
+            ),
+            (
+                format!("{base}_checksums.txt.sigstore.json"),
+                fixture(&format!("release/{bundle}.json")),
+            ),
+        ]);
+        let (os, arch) = crate::upgrade::download::platform();
+        let ext = if os == "windows" { "zip" } else { "tar.gz" };
+        files.insert(format!("{base}_{os}_{arch}.{ext}"), b"another".to_vec());
+        for (name, data) in sigstore().0 {
+            files.insert(format!("{TUF}/{name}"), data);
+        }
+        let web = Arc::new(Web(files.clone()));
+        let verifier = Sigstore {
+            web,
+            cache,
+            now: || TAKEN.parse().unwrap(),
+        };
+        let github = GitHub {
+            web: Box::new(Web(files)),
+            token: Token::Env,
+        };
+        let downloader = Downloader {
+            github: &github,
+            verifier: &verifier,
+            notice: |_| {},
+            listed: std::cell::RefCell::new(None),
+        };
+        let failed = downloader.binary(&Release::named(tag)).unwrap_err();
+        assert!(failed.refused, "{}", failed.msg);
+        failed.msg
+    }
+
+    #[test]
+    fn given_a_download_only_the_real_signature_for_its_tag_leads_to_the_archive() {
+        let dir = crate::upgrade::files::temp_dir_in(&std::env::temp_dir(), "ytrack-test-");
+        let dir = dir.unwrap();
+        let why = download("v0.10.1", "good", "good", Some(dir.0.clone()));
+        assert!(why.contains("checksum mismatch"), "{why}");
+        assert!(dir.0.join("timestamp.json").exists(), "nothing remembered");
+
+        let refused = "_checksums.txt: signature verification failed: ";
+        for (tag, bundle, sums) in [
+            ("v0.10.0", "good", "good"),
+            ("v0.10.1", "good", "altered"),
+            ("v0.10.1", "bad-signature", "good"),
+            ("v0.10.1", "other-signer", "other"),
+        ] {
+            let why = download(tag, bundle, sums, None);
+            assert!(why.contains(refused), "{tag} {bundle} {sums}: {why}");
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@ use serde::Deserialize;
 use super::process;
 use super::stamp::Stamp;
 use super::version::is_tag;
-use super::web::{Request, Web, WebError, host, is_https, join};
+use super::web::{Http, Request, WebError, host, is_https, join};
 use crate::config::env;
 use crate::fault::quoted;
 use crate::http::escape;
@@ -177,7 +177,7 @@ fn gh_token() -> String {
 }
 
 pub struct GitHub {
-    pub web: Web,
+    pub web: Box<dyn Http>,
     pub token: Token,
 }
 
@@ -208,6 +208,11 @@ impl GitHub {
             format!("v{tag}")
         };
         match self.api(&format!("releases/tags/{}", escape(&tag))) {
+            // Go installs whatever release the answer describes.
+            Ok(rel) if rel.tag != tag => Err(ReleaseError::Failed(format!(
+                "refusing to upgrade: asked for release {tag}, but GitHub answered with {}",
+                quoted(&rel.tag)
+            ))),
             Ok(rel) => Ok(rel),
             Err(ApiError::Other(e)) => Err(e),
             Err(ApiError::Limited(reset)) => {
@@ -367,6 +372,7 @@ fn redirected_tag(url: &str, location: &str) -> Result<String, ReleaseError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::upgrade::web::Web;
 
     const LATEST: &str = "https://github.com/BrainerVirus/youtrack-cli/releases/latest";
 
@@ -429,7 +435,7 @@ mod tests {
     #[test]
     fn given_the_token_only_the_api_over_https_gets_it() {
         let gh = GitHub {
-            web: Web::new("1.0.0", Duration::from_secs(1), None),
+            web: Box::new(Web::new("1.0.0", Duration::from_secs(1), None)),
             token: Token::EnvOrGh(OnceCell::from("secret".to_string())),
         };
         if !Token::Env.get().is_empty() {
