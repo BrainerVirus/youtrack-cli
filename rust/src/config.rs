@@ -1108,30 +1108,9 @@ impl ProjectCache {
 
 /// Epoch milliseconds of an RFC 3339 time, with any fraction and offset.
 fn parse_rfc3339(s: &str) -> Option<i64> {
-    let number = |from: usize, to: usize| s.get(from..to)?.parse::<i64>().ok();
-    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
-    let (hour, minute, second) = (number(11, 13)?, number(14, 16)?, number(17, 19)?);
-    let rest = s.get(19..)?;
-    let at = rest.find(['Z', '+', '-'])?;
-    let millis = match rest[..at].strip_prefix('.') {
-        Some(f) => format!("{f:0<3}").get(..3)?.parse().ok()?,
-        None => 0,
-    };
-    let offset = match rest[at..].split_at(1) {
-        ("Z", "") => 0,
-        (sign, hm) => {
-            let (h, m) = hm.split_once(':')?;
-            let minutes = h.parse::<i64>().ok()? * 60 + m.parse::<i64>().ok()?;
-            if sign == "-" { -minutes } else { minutes }
-        }
-    };
-    // Howard Hinnant's civil-to-days algorithm.
-    let y = if month <= 2 { year - 1 } else { year };
-    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let yoe = y.rem_euclid(400);
-    let days = y.div_euclid(400) * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
-    let secs = days * 86_400 + hour * 3600 + (minute - offset) * 60 + second;
-    Some(secs * 1000 + millis)
+    s.parse::<jiff::Timestamp>()
+        .ok()
+        .map(|t| t.as_millisecond())
 }
 
 /// The project of a readable issue ID, in capitals: APP for app-123. None for a database ID.

@@ -211,7 +211,7 @@ fn login_token(app: &App, c: &Config, with_token: bool, host: &Host) -> Result<S
         return usage("--with-token is required when not running interactively");
     }
     let mut page = format!("{}/users/me?tab=account-security", host.url);
-    if page_missing(app, &page) {
+    if page_missing(app.version, &page) {
         // A server with an external Hub keeps the token page there.
         page = TOKEN_DOCS.into();
         eprintln!(
@@ -239,14 +239,16 @@ fn login_token(app: &App, c: &Config, with_token: bool, host: &Host) -> Result<S
 
 /// Whether the server answers 404 for its token page. A failed request counts as present: the
 /// browser can still try. Not a Client: there is no token to send yet.
-fn page_missing(app: &App, page: &str) -> bool {
+fn page_missing(version: &str, page: &str) -> bool {
+    // As Client::new does, which has not run yet. Fails only when it is already installed.
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let tls = TlsConfig::builder()
         .root_certs(RootCerts::PlatformVerifier)
         .build();
     let agent = ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(10)))
-        .user_agent(format!("ytrack/{}", app.version))
+        .user_agent(format!("ytrack/{version}"))
         .accept("text/html")
         .tls_config(tls)
         .build()
@@ -690,6 +692,14 @@ mod tests {
         assert_eq!(mask("perm-am9obg==.s3cret"), "perm-****");
         assert_eq!(mask("perm:am9obg==.s3cret"), "perm:****");
         assert_eq!(mask("s3cret"), "****");
+    }
+
+    #[test]
+    fn given_an_https_server_that_hangs_up_the_token_page_counts_as_present() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        std::thread::spawn(move || drop(listener.accept()));
+        assert!(!page_missing("test", &format!("https://{at}/users/me")));
     }
 
     #[test]
