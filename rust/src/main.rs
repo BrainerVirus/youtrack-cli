@@ -1,0 +1,187 @@
+//! ytrack in Rust: command dispatch, help and error printing.
+
+mod config;
+mod fault;
+mod flags;
+mod http;
+mod issues;
+mod output;
+#[rustfmt::skip]
+mod spec;
+
+use std::process::ExitCode;
+
+use config::App;
+use fault::{guidance, quoted, usage, Fault, Result};
+use flags::{command_path, load_spec, suggest_commands, suggest_flags, CmdSpec, Parsed};
+use output::{paint, print, sanitize, Io, Style};
+
+const VERSION: &str = "0.10.1-rust";
+
+/// Walks the command tree as cobra does: flags may come before a subcommand.
+fn resolve(mut words: Vec<String>) -> Result<(CmdSpec, Vec<String>)> {
+    let mut spec = load_spec("").ok_or_else(|| Fault::Other("broken command spec".into()))?;
+    loop {
+        let mut at = 0;
+        while at < words.len() && words[at].starts_with('-') && words[at].len() > 1 {
+            if words[at] == "--" {
+                return Ok((spec, words));
+            }
+            at += if spec.takes_next(&words[at]) { 2 } else { 1 };
+        }
+        let Some(next) = words.get(at).and_then(|w| spec.child(w)) else {
+            return Ok((spec, words));
+        };
+        words.remove(at);
+        spec = next;
+    }
+}
+
+fn unknown_command<T>(path: &str, words: &[String]) -> Result<T> {
+    let msg = format!(
+        "unknown command {} for {}",
+        quoted(&words[0]),
+        quoted(&command_path(path))
+    );
+    Err(Fault::Usage {
+        msg,
+        suggest: suggest_commands(path, words),
+    })
+}
+
+fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
+    let path = spec.path.clone();
+    let group = !spec.subs.is_empty();
+    let p = match Parsed::parse(spec, words) {
+        Ok(p) => p,
+        Err(f) if group && !f.args.is_empty() => return unknown_command(&path, &f.args),
+        Err(f) => {
+            let own = load_spec(&path).ok_or_else(|| Fault::Other("broken command spec".into()))?;
+            if let Some(fields) = own
+                .notes
+                .get("help:json-fields")
+                .filter(|_| f.msg == "flag needs an argument: --json")
+            {
+                return usage(format!(
+                    "specify one or more comma-separated fields for `--json`:\n  {}",
+                    fields.replace(',', "\n  ")
+                ));
+            }
+            let suggest = f.unknown.map_or(vec![], |name| suggest_flags(&own, &name));
+            return Err(Fault::Usage {
+                msg: f.msg,
+                suggest,
+            });
+        }
+    };
+    app.host_flag = p.text("host").into();
+    app.debug = p.on("debug");
+    if p.on("help") {
+        return print(p.spec.help.as_bytes());
+    }
+    if path.is_empty() && p.on("version") {
+        return print(format!("ytrack version {VERSION}\n").as_bytes());
+    }
+    if group {
+        return if p.args.is_empty() {
+            print(p.spec.help.as_bytes())
+        } else {
+            unknown_command(&path, &p.args)
+        };
+    }
+    match path.as_str() {
+        "issue list" => match p.args.first() {
+            Some(arg) => usage(format!(
+                "unexpected argument {} for {}",
+                quoted(arg),
+                quoted(&command_path(&path))
+            )),
+            None => issues::issue_list(app, &p),
+        },
+        "version" => print(format!("ytrack version {VERSION}\n").as_bytes()),
+        _ => Err(Fault::Other(format!(
+            "`{}` is not ported to Rust yet",
+            command_path(&path)
+        ))),
+    }
+}
+
+/// Checked before parsing, so help and errors honour it.
+fn color_off(words: &[String]) -> bool {
+    let off = |w: &String| {
+        matches!(w.as_str(), "--no-color" | "--no-color=true" | "--json")
+            || w.starts_with("--json=")
+    };
+    words.iter().take_while(|w| *w != "--").any(off)
+}
+
+/// Red, with every `command` in it bold.
+fn error_line(on: bool, line: &str) -> String {
+    if !on {
+        return line.into();
+    }
+    let parts: Vec<&str> = line.split('`').collect();
+    let mut out = format!("\x1b[31m{}", parts[0]);
+    let mut i = 1;
+    while i < parts.len() {
+        if i + 1 < parts.len() && !parts[i].is_empty() {
+            out += &format!("\x1b[1m`{}`\x1b[0m\x1b[31m{}", parts[i], parts[i + 1]);
+            i += 2;
+        } else {
+            out += &format!("`{}", parts[i]);
+            i += 1;
+        }
+    }
+    out + "\x1b[0m"
+}
+
+fn report(io: &Io, f: &Fault, ran: &str) {
+    eprintln!(
+        "{}",
+        error_line(
+            io.err_color,
+            &format!("ytrack: {}", sanitize(f.message(), false))
+        )
+    );
+    if let Fault::Usage { suggest, .. } = f {
+        let g = guidance(suggest);
+        if !g.is_empty() {
+            eprintln!("{}", sanitize(&g, false));
+        }
+        let help = paint(
+            io.err_color,
+            Style::Bold,
+            &format!("{} --help", command_path(ran)),
+        );
+        eprintln!("Run '{help}' for usage.");
+    }
+}
+
+fn main() -> ExitCode {
+    let words: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|w| w.to_string_lossy().into_owned())
+        .collect();
+    let mut io = Io::system();
+    if color_off(&words) {
+        (io.color, io.err_color) = (false, false);
+    }
+    let mut app = App {
+        io,
+        version: VERSION,
+        host_flag: String::new(),
+        debug: false,
+    };
+    let mut ran = String::new();
+    let done = resolve(words).and_then(|(spec, words)| {
+        ran.clone_from(&spec.path);
+        run(&mut app, spec, &words)
+    });
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(f) => {
+            report(&app.io, &f, &ran);
+            ExitCode::from(f.exit_code())
+        }
+    }
+}

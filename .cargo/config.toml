@@ -1,0 +1,4 @@
+# aws-lc seeds its random generator from CPU timing jitter besides the system's generator, which
+# costs every HTTPS command about 50 ms. A CLI needs only the system's.
+[env]
+AWS_LC_SYS_NO_JITTER_ENTROPY = "1"

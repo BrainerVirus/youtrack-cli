@@ -1,0 +1,21 @@
+[package]
+name = "ytrack"
+version = "0.10.1"
+edition = "2024"
+description = "Unofficial command-line interface for JetBrains YouTrack"
+publish = false
+
+[dependencies]
+idna = "1.1.0"
+saphyr = "0.4.1"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["raw_value"] }
+terminal_size = "0.4.4"
+unicode-width = "0.2.3"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

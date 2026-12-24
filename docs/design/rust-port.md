@@ -1,0 +1,98 @@
+# ytrack in Rust, and how Go installs move to it
+
+Status: in progress on `feature/rust-port`.
+
+## Goal
+
+Replace the Go implementation with a Rust one that has the same commands, flags, output, exit codes,
+files and requests, and that starts faster, uses less memory and is smaller. Someone running a Go
+ytrack gets the Rust one through `ytrack upgrade`, or through the background upgrade, and notices
+nothing else.
+
+## What a Go ytrack expects of a release
+
+Installed versions cannot be changed, so a Rust release must satisfy the code they already run
+(`internal/upgrade`, `internal/update` at v0.10.1):
+
+| The installed Go ytrack | So a Rust release |
+| --- | --- |
+| Downloads `ytrack_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows), with Go's names for the six platforms (`linux`, `darwin`, `windows`; `amd64`, `arm64`) | keeps those names, not Rust target triples |
+| Extracts the first regular file called `ytrack` (`ytrack.exe`) from it | keeps that name in the archive |
+| Reads the SHA-256 from `ytrack_<version>_checksums.txt` | writes the same file |
+| Requires `…_checksums.txt.sigstore.json`, signed by `.github/workflows/release.yml` at a `refs/tags/vX.Y.Z` tag of this repository | is still built and signed by a workflow with that exact path |
+| Runs the new binary's `ytrack version`, which must exit 0 and contain the version | prints the plain version. A suffix such as `-rust` would also stop the release check, which only accepts `X.Y.Z` and prereleases |
+| Runs the new binary's `ytrack skill sync` | has that command from its first release |
+| Runs the binary on whatever Linux it is on, because the Go build is static | links statically (musl). A glibc build would fail the check above on Alpine and on older distributions, and leave those installs stuck |
+
+The background upgrade installs a release 24 hours after it is published, without asking. The first
+Rust release therefore reaches every install with `auto_upgrade` on within about two days.
+Prereleases are never installed that way, so the port ships as `vX.Y.0-rc.N` first and is tried with
+`ytrack upgrade --version`.
+
+Going back must work too: `ytrack upgrade --version v0.10.1` from the Rust build installs the last Go
+release, by the same checks.
+
+## What the Rust build must read and write unchanged
+
+- **`hosts.yml`, `config.yml`, `credentials.yml`**, the project cache and `state.yml`, including the
+  release cache, the failure backoff and the pending notices. Both versions may run on one machine
+  during the change, so what Rust writes must also load in Go.
+- **The keyring entries** written by go-keyring, whose layout differs per platform:
+  - Linux: Secret Service items with the attributes `service` and `username`, in the login collection.
+  - macOS: written through `/usr/bin/security`, with the secret stored as
+    `go-keyring-base64:<base64>` (older entries: `go-keyring-encoded:<hex>`). Reading it without
+    decoding would send a wrong token. Using the same tool also keeps the access prompt away: the
+    keychain grants access to `security`, not to ytrack.
+  - Windows: a generic credential named `<service>:<username>`, usually UTF-8, sometimes UTF-16.
+- **The skill registry** and the installed skill copies.
+- **Installed shell completions.** The scripts call `ytrack __complete` and parse cobra's answer, and
+  an upgrade does not rewrite them. Rust implements `__complete` and `__completeNoDesc`.
+
+## Behavior that a direct port would lose
+
+- **Self-signed servers.** Go accepts a trusted certificate that is both a CA and the server's own;
+  rustls refuses it (`CaUsedAsEndEntity`). Self-hosted YouTrack servers often have one. The Rust
+  build accepts it only when that exact certificate is in the system's trust store and its name and
+  dates are valid.
+- **`--jq` and `--template`** follow gojq and Go templates, and need tests of their own.
+- **Proxy variables**, IPv6, the retry rules and the redirect rules (never send the token outside the
+  service URL).
+
+## Speed
+
+HTTPS decides whether the port is worth it: every real instance uses it. Built with defaults, the
+Rust `issue list` took 63 ms over HTTPS against Go's 34 ms, because aws-lc (rustls's crypto library)
+seeds its random generator from CPU timing jitter once per process. `.cargo/config.toml` turns that
+off, which leaves the system's generator, as in Go: 10 ms against Go's 39 ms in the same run. The file
+sits at the repository root because Cargo looks for it from the working directory, not from
+`rust/Cargo.toml`. rustls's other library, ring, is as fast and 2 MB smaller, but rustls has
+deprecated it for lack of post-quantum key exchange.
+
+`test/parity/bench.sh` measures HTTP and HTTPS. A change that makes an HTTPS case slower than Go does
+not ship.
+
+## Other ways ytrack is installed
+
+- **Homebrew:** the cask downloads the same archives. Nothing changes.
+- **`go install`:** those builds do not upgrade themselves; they print
+  `go install …/cmd/ytrack@latest`. Once the Go code is gone, that would fail with a compiler message.
+  `cmd/ytrack` stays as a small Go program that says ytrack is now a prebuilt binary and prints the
+  install command for the platform.
+- **`install.sh`, `install.ps1`:** same names, so nothing changes.
+
+## Signature verification
+
+The Rust build keeps embedding the Go helper `ytrack-verify`
+([upgrade-verifier.md](upgrade-verifier.md)). The `sigstore` crate calls itself experimental, and
+this check is what stands between a tampered release and every install. The helper costs disk space
+only: it is compressed and never read by other commands. It can be replaced later without
+changing the release format.
+
+## How it is checked
+
+- **Parity suite:** every case runs both binaries against their own fake YouTrack and compares
+  stdout, stderr, the exit code, the requests sent and the files written.
+- **Upgrade suite:** the real v0.10.1 binary upgrades to a Rust release served by a local mirror, on
+  each platform; then `auth status` still finds the login, completions still answer, and the way back
+  to v0.10.1 works.
+- The Go code is removed only when both suites pass.
