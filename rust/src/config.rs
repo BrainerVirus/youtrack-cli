@@ -85,7 +85,7 @@ fn dir_from_env(own: &str, xdg: &str, windows: &str) -> Option<PathBuf> {
         .map(|base| Path::new(&base).join("ytrack"))
 }
 
-fn config_dir() -> Result<PathBuf> {
+pub fn config_dir() -> Result<PathBuf> {
     if let Some(dir) = dir_from_env("YTRACK_CONFIG_DIR", "XDG_CONFIG_HOME", "AppData") {
         return Ok(dir);
     }
@@ -96,7 +96,7 @@ fn config_dir() -> Result<PathBuf> {
 }
 
 /// Where ytrack keeps what it can rebuild; None when no directory is known.
-fn cache_dir() -> Option<PathBuf> {
+pub fn cache_dir() -> Option<PathBuf> {
     dir_from_env("YTRACK_CACHE_DIR", "XDG_CACHE_HOME", "LocalAppData").or_else(|| {
         let base = if cfg!(target_os = "macos") {
             "Library/Caches"
@@ -490,6 +490,16 @@ impl Config {
 
     pub fn browser(&self) -> &str {
         &self.prefs.browser
+    }
+
+    /// Whether ytrack may ask for the latest release.
+    pub fn check_update(&self) -> bool {
+        self.prefs.check_update.unwrap_or(true)
+    }
+
+    /// Whether ytrack may upgrade itself. Without the release check it has nothing to upgrade to.
+    pub fn auto_upgrade(&self) -> bool {
+        self.check_update() && self.prefs.auto_upgrade.unwrap_or(true)
     }
 
     pub fn host(&self, key: &str) -> Option<&HostEntry> {
@@ -1163,7 +1173,7 @@ impl Resolution {
     }
 
     /// Completes "<host> chosen ...".
-    fn why(&self) -> String {
+    pub fn why(&self) -> String {
         match self.source {
             "flag" => "by --host".into(),
             "url" => "by the issue URL".into(),
@@ -1202,7 +1212,7 @@ fn folder_rule(c: &Config) -> Result<Option<(String, Resolution)>> {
 
 /// The logged-in hosts among `keys` that a command run here may ask or name: a host tied to
 /// folders by `auth paths` is left out unless a folder rule picks it here.
-fn suggestable(c: &Config, keys: &[String]) -> Vec<String> {
+pub fn suggestable(c: &Config, keys: &[String]) -> Vec<String> {
     let here = folder_rule(c).ok().flatten().map(|(key, _)| key);
     keys.iter()
         .filter(|k| c.host(k).is_none_or(|h| h.paths.is_empty()) || here.as_ref() == Some(k))
@@ -1236,6 +1246,22 @@ fn parse_go_duration(s: &str) -> Option<Duration> {
         rest = tail;
     }
     (ms > 0.0).then(|| Duration::from_millis((ms as u64).max(1)))
+}
+
+/// $YTRACK_TIMEOUT; None when it is unset or, with a warning, invalid.
+pub fn request_timeout() -> Option<Duration> {
+    let asked = env("YTRACK_TIMEOUT");
+    if asked.is_empty() {
+        return None;
+    }
+    let timeout = parse_go_duration(&asked);
+    if timeout.is_none() {
+        warn(&format!(
+            "ignoring YTRACK_TIMEOUT={}: want a positive duration such as 30s or 2m; using 1m0s",
+            quoted(&asked)
+        ));
+    }
+    timeout
 }
 
 /// How long an answer to "does this host have project P" is trusted.
@@ -1498,17 +1524,18 @@ impl App {
     }
 
     fn client_from(&self, host: &Host, token: String, from: String) -> Client {
-        let mut timeout = Duration::from_secs(60);
-        let asked = env("YTRACK_TIMEOUT");
-        if !asked.is_empty() {
-            match parse_go_duration(&asked) {
-                Some(d) => timeout = d,
-                None => warn(&format!(
-                    "ignoring YTRACK_TIMEOUT={}: want a positive duration such as 30s or 2m; using 1m0s",
-                    quoted(&asked)
-                )),
-            }
-        }
+        let timeout = request_timeout().unwrap_or(Duration::from_secs(60));
+        self.client_within(host, token, from, timeout)
+    }
+
+    /// A client with `timeout`, not $YTRACK_TIMEOUT, as the limit of each request.
+    pub fn client_within(
+        &self,
+        host: &Host,
+        token: String,
+        from: String,
+        timeout: Duration,
+    ) -> Client {
         if !host.is_https() && !host.is_loopback() {
             warn(&format!(
                 "{} uses plain http; requests and tokens are sent unencrypted",
