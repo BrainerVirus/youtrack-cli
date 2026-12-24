@@ -68,7 +68,7 @@ func interruptEditor(t *testing.T, bin, command, typed, editor string, sig sysca
 	}
 	script := "#!/bin/sh\n" + strings.ReplaceAll(editor, "WAIT", `touch "$HOME/open"; while [ ! -e "$HOME/close" ]; do sleep 0.02; done`)
 	program := filepath.Join(home, "editor")
-	if err := os.WriteFile(program, []byte(script), 0o700); err != nil { //nolint:gosec // it has to run
+	if err := os.WriteFile(program, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)

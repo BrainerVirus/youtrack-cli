@@ -47,7 +47,7 @@ func storeEmptyToken(t *testing.T, bus, key string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestStoreEmptyToken$") //nolint:gosec // this test binary
+	cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestStoreEmptyToken$")
 	home := t.TempDir()
 	cmd.Env = []string{storeKey + "=" + key, "DBUS_SESSION_BUS_ADDRESS=" + bus, "HOME=" + home, "XDG_RUNTIME_DIR=" + home}
 	if out, err := cmd.CombinedOutput(); err != nil {
