@@ -91,8 +91,12 @@ func TestParityRedirectedWrites(t *testing.T) {
 	b := builds(t)
 	for _, code := range []int{301, 302, 303, 307, 308} {
 		for _, args := range [][]string{
-			{"api", "/start", "-X", "POST", "-f", "text=hello"}, {"api", "/start", "-X", "DELETE"}, {"api", "/start", "-X", "HEAD"}, {"api", "/start"},
-			{"issue", "comment", "NSR-40", "--body", "hello"}, {"issue", "delete", "NSR-40", "--yes"},
+			{"api", "/start", "-X", "POST", "-f", "text=hello"},
+			{"api", "/start", "-X", "DELETE"},
+			{"api", "/start", "-X", "HEAD"},
+			{"api", "/start"},
+			{"issue", "comment", "NSR-40", "--body", "hello"},
+			{"issue", "delete", "NSR-40", "--yes"},
 		} {
 			t.Run(fmt.Sprintf("%d %s", code, strings.Join(args, " ")), func(t *testing.T) {
 				t.Parallel()
