@@ -244,7 +244,7 @@ func (s *scenario) run(t *testing.T, bin string) (result, update.State, string) 
 	if s.proxy != nil {
 		w.env = append(w.env, s.proxy(gh.proxy.URL)...)
 	}
-	gh.refuse = s.refuse
+	gh.reset(s.refuse)
 	if s.rawState != "" {
 		if err := os.MkdirAll(filepath.Dir(w.state(update.StateFile)), 0o700); err != nil {
 			t.Fatal(err)
@@ -331,7 +331,7 @@ func TestStateIsShared(t *testing.T) {
 			if err := copyFile(order[1], w.exe); err != nil {
 				t.Fatal(err)
 			}
-			w.gh.requests, w.gh.tunnels = nil, map[string]bool{}
+			gh.reset(0)
 			if r := w.run("upgrade", "--auto"); r.code != 0 || !strings.HasPrefix(r.stderr, "the last background upgrade failed") {
 				t.Errorf("%+v", r)
 			}

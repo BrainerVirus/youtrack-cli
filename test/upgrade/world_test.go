@@ -269,6 +269,14 @@ func newGitHub(t *testing.T, releases ...*upgradetest.Release) *github {
 	return g
 }
 
+// reset forgets the requests so far; from here on the proxy answers refuse, when
+// it is not 0, instead of opening a tunnel.
+func (g *github) reset(refuse int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.requests, g.tunnels, g.refuse = nil, map[string]bool{}, refuse
+}
+
 func (g *github) record(line string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
