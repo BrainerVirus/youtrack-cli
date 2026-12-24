@@ -1978,7 +1978,7 @@ dependencies = [
 
 [[package]]
 name = "ytrack"
-version = "0.10.1"
+version = "0.0.0"
 dependencies = [
  "base64",
  "flate2",
