@@ -430,6 +430,12 @@ mod tests {
             Some(Some(Stamp::unix(1_060)))
         );
         assert_eq!(limit(&[], "a Secondary Rate Limit"), Some(None));
+        // The hourly limit is not spent, so its reset says nothing about this one.
+        let left = [
+            ("X-RateLimit-Remaining", "12"),
+            ("X-RateLimit-Reset", "2000"),
+        ];
+        assert_eq!(limit(&left, "a secondary rate limit"), Some(None));
     }
 
     #[test]

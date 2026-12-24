@@ -169,6 +169,9 @@ func scenarios() []scenario {
 				w.WriteHeader(http.StatusTooManyRequests)
 			})(w, r) || on("/releases/latest", status(503))(w, r)
 		}, code: 1, says: "GitHub's API is rate-limited until "},
+		{name: "an answer without a tag", releases: newer(), handle: on("/repos/", func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"message":"hello"}`))
+		}), code: 1, says: "checking releases: the answer has no tag"},
 		{name: "the second token variable", releases: newer(), env: []string{"GH_TOKEN= ", "GITHUB_TOKEN=second"}, args: []string{"--check"}, says: "0.11.0 is available"},
 		{name: "a server error", releases: newer(), handle: on("/repos/", status(500)), code: 1, says: "GitHub answered HTTP 500"},
 
