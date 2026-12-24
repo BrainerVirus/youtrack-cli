@@ -205,9 +205,14 @@ mod tests {
     fn script(body: &str) -> (Temp, std::path::PathBuf) {
         let dir = temp_dir_in(&std::env::temp_dir(), "ytrack-test-").unwrap();
         let path = dir.0.join("ytrack");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-        std::fs::set_permissions(&path, mode).unwrap();
+        // Written by another process: a test that forks while this one had the file open for writing
+        // would make running it fail with "text file busy".
+        let mut write = Command::new("/bin/sh");
+        write.args([
+            "-c",
+            r#"printf '#!/bin/sh\n%s\n' "$1" > "$0" && chmod 755 "$0""#,
+        ]);
+        assert!(write.arg(&path).arg(body).status().unwrap().success());
         (dir, path)
     }
 
