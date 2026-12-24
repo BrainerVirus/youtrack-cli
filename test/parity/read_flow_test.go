@@ -136,7 +136,7 @@ func runFlow(t *testing.T, bin, url string, f readFlow) outcome {
 		o.stdout = ""
 	}
 	// The files left behind count as output.
-	o.stderr += clean(tree(t, work, f.fifo) + tree(t, tmp, ""))
+	o.stderr += clean(filesLeft(t, work, f.fifo) + filesLeft(t, tmp, ""))
 	return o
 }
 
@@ -157,8 +157,8 @@ func (f readFlow) posix() bool {
 
 func shellWord(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// tree is every file below dir with its mode and content.
-func tree(t *testing.T, dir, skip string) string {
+// filesLeft is every file below dir with its mode and content.
+func filesLeft(t *testing.T, dir, skip string) string {
 	t.Helper()
 	var b strings.Builder
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {

@@ -243,7 +243,7 @@ func TestParityReadInterrupted(t *testing.T) {
 						t.Fatal(err)
 					}
 					_ = cmd.Wait()
-					return outcome{stdout: stdout.String(), stderr: stderr.String() + tree(t, work, ""), code: cmd.ProcessState.ExitCode()}
+					return outcome{stdout: stdout.String(), stderr: stderr.String() + filesLeft(t, work, ""), code: cmd.ProcessState.ExitCode()}
 				}
 				want := run(b.golang)
 				if want.code != 2 || !strings.Contains(want.stderr, "interrupted") {
@@ -257,7 +257,7 @@ func TestParityReadInterrupted(t *testing.T) {
 	}
 }
 
-// noDirs drops the folder from the lines of tree.
+// noDirs drops the folder from the lines of filesLeft.
 func noDirs(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
