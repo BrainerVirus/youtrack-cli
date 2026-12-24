@@ -21,7 +21,7 @@ contact a YouTrack server.
    make it YTRACK_IT_PROJECT=SCR
    ```
 
-   `make it` builds `bin/ytrack` (the Rust build, as a release has it) and runs `TestIntegration` with that binary.
+   `make it` builds `bin/ytrack` (the Rust build) and runs `TestIntegration` with that binary.
 
 | Variable | Required | Meaning |
 | --- | --- | --- |

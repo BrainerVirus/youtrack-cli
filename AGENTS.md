@@ -6,7 +6,7 @@ The Go implementation it replaced stays as the reference of the parity tests and
 Spec: `docs/YT_CLI_SPEC.md` (its Decisions section wins over the body).
 
 ## Commands
-- `make build` → `bin/ytrack` (Rust, as a release has it); `make build-go` → `bin/ytrack-go` (the reference)
+- `make build` → `bin/ytrack` (Rust); `make build-go` → `bin/ytrack-go` (the reference)
 - `make test`: `go test -race ./...` (on Linux with the upgrade suite, `make test-upgrade`) and `cargo test`
 - `make parity`: the same command lines through both builds, which must match (`scripts/parity.sh`,
   also CI's). `make spec` rewrites `rust/src/spec.rs` and the completion data from the Go command tree

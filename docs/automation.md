@@ -66,7 +66,7 @@ that changes it also builds and runs all six release platforms.
   against an instance on that version (`make it YTRACK_IT_PROJECT=<short>`,
   [integration-tests.md](integration-tests.md)). CI cannot run it: the suite
   needs a live instance and a token, and YouTrack Server has no public one.
-- Break issues (`upstream-break`): CI or Vulnerabilities fails on `main`, or CI
+- Break issues (`upstream-break`): `CI` or `Vulnerabilities` fails on `main`, or CI
   fails on an automation branch (whose PR then cannot merge). They close
   themselves when the workflow passes there again.
 - Releases: `make release VERSION=vX.Y.Z` after the CHANGELOG PR, as before.
@@ -136,8 +136,8 @@ Issues and labels use the workflow's own token where it is enough.
    maintainer's token and cannot be self-approved), the `CI` checks `lint`,
    and `test (…)` and `rust (…)` for `ubuntu-latest`, `macos-latest` and
    `windows-latest` required (`rust` tests what ships; without it a crate
-   update could merge on the Go tests alone), no force pushes or deletion, and Repository admin as the only
-   bypass. Without required checks auto-merge would merge at once instead of
+   update could merge on the Go tests alone), no force pushes or deletion, and
+   Repository admin as the only bypass. Without required checks auto-merge would merge at once instead of
    waiting for CI. The `Workflows` job `lint-workflows` (actionlint and
    zizmor) stays optional: it runs only when `.github/` changes, so requiring
    it would block every other PR. Job names are unique across workflows, so

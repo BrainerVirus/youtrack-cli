@@ -13,7 +13,7 @@ EXE := $(shell go env GOEXE)
 
 .PHONY: build build-go test test-go test-rust parity test-upgrade spec it lint lint-workflows fmt vet vulncheck clean release rust-toolchain
 
-# ytrack as a release has it (.github/workflows/build.yml), for this machine.
+# ytrack for this machine. Releases are built by .github/workflows/build.yml, on Linux with musl.
 build: rust-toolchain
 	YTRACK_VERSION="$(patsubst v%,%,$(VERSION))" YTRACK_COMMIT="$(COMMIT)" YTRACK_DATE="$(DATE)" \
 		cargo build --release --locked $(MANIFEST) --target-dir rust/target
