@@ -1004,6 +1004,7 @@ a {{- .n -}} b {{ .n }} c
 {{truncate "a" .s}}
 {{truncate 5 .s}} {{truncate 3 .wide}} {{truncate 8 .wide}}| {{truncate 5 .nul}}|{{truncate 50 .s}}
 {{truncate 5 .n}}
+{{truncate -1 .s}} {{truncate -1 .wide}} {{truncate 0 .s}}|
 {{join "," .a}} {{join ", " .csv}}
 {{join "," .nested}}
 {{join "," .s}}
@@ -1019,6 +1020,7 @@ a {{- .n -}} b {{ .n }} c
 {{color "red" 5}}
 {{hyperlink "http://x" ""}} {{hyperlink "http://x" "y"}}
 {{contains "a" .s}} {{hasPrefix "Gr" .s}} {{hasSuffix "x" .s}} {{replace "e" "E" .s}} {{regexMatch "^Gr.*q" .s}} {{regexMatch "(" .s}}
+{{regexMatch "[\\w-.]+" .s}} {{regexMatch "[[:]" .s}} {{regexMatch "^[\\s-é]" .s}}
 {{range .dates}}{{timefmt "2006-01-02 15:04:05 MST" .}}|{{timefmt "Monday, 2 Jan 06 3:04PM -0700 Z07:00 __2 002 _2 .000 pm" .}}|{{end}}
 {{timefmt "Jan _2 January Janet 01/1 5.999 05 Z0700 -07 2006" (index .dates 0)}}
 {{range .dates}}{{timeago . | len | print | len}}{{end}}

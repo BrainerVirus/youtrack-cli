@@ -110,6 +110,12 @@ func TestParityFold(t *testing.T) {
 	for _, class := range []string{`[^a-z]`, `[a-z]`, `\\w`, `\\W`, `[^\\w]`, `[^\\W]`, `\\p{Lu}`, `\\P{Lu}`, `[^\\P{Lu}]`, `\\p{Ll}`, `[^\\p{Ll}]`, `[[:^alpha:]]`, `[[:upper:]]`, `[Α-Ω]`, `[^σ]`, "ς", "ǅ", "ß", "i", "K", "ᾼ"} {
 		list = append(list, text+` | explode | map([.] | implode | select(test("^`+class+`$"; "i"))) | add`)
 	}
+	list = append(list,
+		`["a.b", "-", "a", "[", ":"] | map([test("[\\w-.]+"), test("[a\\d-z]"), test("[[:]"), test("^[[:a]+$")])`,
+		`"a" | test("[[:nope:]]")`,
+		`reduce range(14) as $i (123456789012345678901237; . * .) | [. % 1000007, (. / 98765432109876543210987 | tostring | length)]`,
+		`[98765432109876543210987654321098765432109876543210, -999999999999999999000000000000000000] | map(. % 12345678901234567890123, . / 999999999000000000, . * .)`,
+	)
 	at := docServer(t, map[string]string{"/api/doc": "{}"})
 	same(t, list, func(q string) invocation {
 		return invocation{url: at, args: []string{"api", "/doc?fields=x", "--jq", q}}

@@ -541,20 +541,12 @@ impl Parser<'_> {
             if !first && self.accept("]") {
                 break;
             }
-            // A - is plain only at either end.
-            if self.rest().starts_with('-') && !first {
-                let next = self.rest()[1..].chars().next();
-                if next.is_some_and(|c| c != ']') {
-                    let len = 1 + next.map_or(0, char::len_utf8);
-                    return fail("invalid character class range", &self.rest()[..len]);
-                }
-            }
             first = false;
-            if self.rest().starts_with("[:")
-                && let Some(end) = self.rest().find(":]")
+            if let Some(named) = self.rest().strip_prefix("[:")
+                && let Some(end) = named.find(":]")
             {
-                let text = self.rest()[..end + 2].to_string();
-                let name = &text[2..end];
+                let name = &named[..end];
+                let text = format!("[:{name}:]");
                 let (name, yes) = match name.strip_prefix('^') {
                     Some(n) => (n, false),
                     None => (name, true),
@@ -562,7 +554,7 @@ impl Parser<'_> {
                 let Some(class) = ascii_class(name) else {
                     return fail("invalid character class range", &text);
                 };
-                self.at += end + 2;
+                self.at += text.len();
                 items.push(Item::Class(class, yes));
                 continue;
             }

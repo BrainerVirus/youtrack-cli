@@ -2385,7 +2385,8 @@ impl<'a> Run<'a> {
             }
             "truncate" => {
                 let width = match a[0] {
-                    Plain(Int(n)) => usize::try_from(n).unwrap_or(0),
+                    // As in Go, a width below zero is no limit.
+                    Plain(Int(n)) => usize::try_from(n).unwrap_or(usize::MAX),
                     _ => 0,
                 };
                 match a[1].any() {
