@@ -79,6 +79,8 @@ impl Drop for Temp {
     }
 }
 
+/// Only the tests and the test build's verifier need one.
+#[cfg(any(test, ytrack_test_verifier))]
 pub fn temp_dir_in(dir: &Path, prefix: &str) -> io::Result<Temp> {
     unused(dir, prefix, "", |p| private_dir(p, false)).map(|(path, ())| Temp(path))
 }

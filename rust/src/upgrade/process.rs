@@ -17,9 +17,7 @@ const RUN_TIMEOUT: Duration = Duration::from_secs(60);
 pub struct Ran {
     /// Why the run failed, as Go words it.
     pub error: Option<String>,
-    pub stdout: Vec<u8>,
-    /// Empty when both streams were merged into stdout.
-    pub stderr: Vec<u8>,
+    pub output: Vec<u8>,
 }
 
 fn read_all(mut from: impl Read + Send + 'static) -> Receiver<Vec<u8>> {
@@ -71,46 +69,40 @@ fn wait(child: &mut Child, limit: Duration) -> Option<String> {
     }
 }
 
-/// Runs a command without standard input and collects its output.
-pub fn run(mut cmd: Command, limit: Duration, merge: bool) -> Ran {
+/// Runs a command without standard input and collects what it writes to stdout, and to stderr when
+/// `both`.
+pub fn run(mut cmd: Command, limit: Duration, both: bool) -> Ran {
     let spawned = (|| -> io::Result<_> {
         cmd.stdin(Stdio::null());
         let (out, w) = io::pipe()?;
-        let mut err = None;
-        if merge {
+        if both {
             cmd.stderr(w.try_clone()?);
         } else {
-            let (r, w) = io::pipe()?;
-            cmd.stderr(w);
-            err = Some(r);
+            cmd.stderr(Stdio::null());
         }
         cmd.stdout(w);
-        Ok((cmd.spawn()?, out, err))
+        Ok((cmd.spawn()?, out))
     })();
     let program = cmd.get_program().to_string_lossy().into_owned();
-    // The command holds the pipes' write ends: reading would never end.
+    // The command holds the pipe's write end: reading would never end.
     drop(cmd);
-    let (mut child, out, err) = match spawned {
+    let (mut child, out) = match spawned {
         Ok(s) => s,
         Err(e) => {
             return Ran {
                 error: Some(format!("fork/exec {program}: {}", go_io(&e))),
-                stdout: vec![],
-                stderr: vec![],
+                output: vec![],
             };
         }
     };
-    let (out, err) = (read_all(out), err.map(read_all));
+    let out = read_all(out);
     let error = wait(&mut child, limit);
-    // A grandchild may keep a pipe open; do not wait for it.
-    let collect = |rx: Receiver<Vec<u8>>| {
-        rx.recv_timeout(Duration::from_millis(500))
-            .unwrap_or_default()
-    };
     Ran {
         error,
-        stdout: collect(out),
-        stderr: err.map(collect).unwrap_or_default(),
+        // A grandchild may keep the pipe open; do not wait for it.
+        output: out
+            .recv_timeout(Duration::from_millis(500))
+            .unwrap_or_default(),
     }
 }
 
@@ -129,7 +121,7 @@ pub fn smoke_test(candidate: &Path, version: &str) -> Result<(), String> {
     if let Some(e) = ran.error {
         return Err(format!("the new binary failed `ytrack version`: {e}"));
     }
-    let out = String::from_utf8_lossy(&ran.stdout);
+    let out = String::from_utf8_lossy(&ran.output);
     if !out.contains(version) {
         return Err(format!(
             "the new binary's `ytrack version` does not name {version}: {}",
@@ -143,7 +135,7 @@ pub fn smoke_test(candidate: &Path, version: &str) -> Result<(), String> {
 /// without that command is not an error.
 pub fn sync_skills(exe: &Path) -> Result<String, String> {
     let ran = run_ytrack(exe, &["skill", "sync"]);
-    let out = String::from_utf8_lossy(&ran.stdout);
+    let out = String::from_utf8_lossy(&ran.output);
     match ran.error {
         None => Ok(out.trim().into()),
         Some(_) if out.contains("unknown command") => Ok(String::new()),
@@ -265,13 +257,9 @@ mod tests {
     }
 
     #[test]
-    fn given_two_streams_it_keeps_them_apart_or_merges_them() {
+    fn given_two_streams_it_collects_both_only_when_asked() {
         let both = "echo out; echo err >&2";
-        let ran = run(sh(both), RUN_TIMEOUT, false);
-        assert_eq!(
-            (&ran.stdout[..], &ran.stderr[..]),
-            (&b"out\n"[..], &b"err\n"[..])
-        );
-        assert_eq!(run(sh(both), RUN_TIMEOUT, true).stdout, b"out\nerr\n");
+        assert_eq!(run(sh(both), RUN_TIMEOUT, false).output, b"out\n");
+        assert_eq!(run(sh(both), RUN_TIMEOUT, true).output, b"out\nerr\n");
     }
 }

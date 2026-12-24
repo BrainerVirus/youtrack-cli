@@ -65,8 +65,7 @@ fn archive_name(version: &str, (os, arch): (&str, &str)) -> String {
 
 pub struct Downloader<'a> {
     pub github: &'a GitHub,
-    /// None refuses every release.
-    pub verifier: Option<&'a dyn Verifier>,
+    pub verifier: &'a dyn Verifier,
     /// Told each time a file came through the API instead of its download URL.
     pub notice: fn(&str),
     /// The release as the API lists it, read when a release does not name its API URLs.
@@ -105,9 +104,8 @@ impl Downloader<'_> {
             }
         })?;
         self.verifier
-            .ok_or_else(|| "signature verification failed: no verifier".into())
-            .and_then(|v| v.verify(&bundle, &sums, &rel.tag))
-            .map_err(|e: String| refused(format!("{sums_name}: {e}")))?;
+            .verify(&bundle, &sums, &rel.tag)
+            .map_err(|e| refused(format!("{sums_name}: {e}")))?;
         let want = expected_sha256(&sums, &archive_name).map_err(refused)?;
         let data = self.fetch(rel, &archive, MAX_ARCHIVE)?;
         let got = hex_sha256(&data);

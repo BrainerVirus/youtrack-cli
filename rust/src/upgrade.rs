@@ -31,7 +31,7 @@ use crate::flags::Parsed;
 use crate::output::{Style, paint, print};
 use download::{Downloader, platform};
 use files::NotReplaced;
-use release::{GitHub, REPO, Release, ReleaseError, Token};
+use release::{GitHub, Release, ReleaseError, Token};
 use stamp::Stamp;
 use state::{State, soaked, state_path};
 use version::{is_release, manager, newer};
@@ -180,17 +180,6 @@ fn run_upgrade(app: &App, current: &str, check: bool, version: &str) -> Result<(
     if version.strip_prefix('v').unwrap_or(version) == current {
         return print(format!("ytrack {current} is already installed\n").as_bytes());
     }
-    if verifier::built_in().is_none() {
-        note(
-            "this ytrack was built from source and cannot verify release signatures; upgrade it with:",
-        );
-        let tag = if version.is_empty() {
-            "latest"
-        } else {
-            version
-        };
-        return print(format!("go install github.com/{REPO}/cmd/ytrack@{tag}\n").as_bytes());
-    }
     // Without a state directory there is no lock and nothing to record.
     let state = state_path().ok();
     let _lock = match &state {
@@ -202,7 +191,7 @@ fn run_upgrade(app: &App, current: &str, check: bool, version: &str) -> Result<(
     };
     let (os, arch) = platform();
     note(&format!("Downloading ytrack {latest} for {os}/{arch}..."));
-    install(&github, &rel, &resolved).map_err(Fault::Other)?;
+    install(current, &github, &rel, &resolved).map_err(Fault::Other)?;
     if let Some(path) = &state {
         State::update(path, |s| {
             s.auto.record_success(current, latest, Stamp::now(), false);
@@ -223,11 +212,16 @@ fn run_upgrade(app: &App, current: &str, check: bool, version: &str) -> Result<(
 
 /// Downloads and verifies a release, runs the new binary's `version` and swaps it in. Any failure
 /// leaves the installed binary untouched.
-fn install(github: &GitHub, rel: &Release, resolved: &Path) -> std::result::Result<(), String> {
+fn install(
+    current: &str,
+    github: &GitHub,
+    rel: &Release,
+    resolved: &Path,
+) -> std::result::Result<(), String> {
     let unchanged = |why: String| format!("{why}; {} was not changed", resolved.display());
     let downloader = Downloader {
         github,
-        verifier: verifier::built_in(),
+        verifier: &verifier::built_in(current),
         notice: note,
         listed: RefCell::new(None),
     };
@@ -257,11 +251,6 @@ fn run_auto(current: &str) -> Result<()> {
     if !is_release(current) {
         return skipped(format!(
             "ytrack {current} is a development build; {NOT_NOW}"
-        ));
-    }
-    if verifier::built_in().is_none() {
-        return skipped(format!(
-            "this ytrack was built from source and cannot verify release signatures; {NOT_NOW}"
         ));
     }
     let _lock = match files::lock(&path.with_file_name(LOCK_FILE)) {
@@ -320,7 +309,7 @@ fn run_auto(current: &str) -> Result<()> {
         now.rfc3339(),
         resolved.display()
     ));
-    if let Err(e) = install(&github, &rel, &resolved) {
+    if let Err(e) = install(current, &github, &rel, &resolved) {
         State::update(&path, |s| s.auto.record_failure(latest, &e, now));
         return Err(Fault::Other(e));
     }

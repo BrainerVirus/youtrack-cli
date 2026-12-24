@@ -126,6 +126,8 @@ fn detail(e: &ureq::Error) -> String {
 impl Web {
     /// `limit` bounds each request with its body, `total` everything this client does.
     pub fn new(version: &str, limit: Duration, total: Option<Duration>) -> Web {
+        // Fails only when it is already installed.
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let agent = Agent::config_builder()
             .http_status_as_error(false)
             // Followed by hand: each hop is checked before it is requested.

@@ -181,52 +181,10 @@ fn civil_days(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
 }
 
-/// C's struct tm. Only its first six fields are read; the padding covers the ones some platforms
-/// add at the end.
-#[repr(C)]
-#[derive(Default)]
-struct Tm {
-    sec: i32,
-    min: i32,
-    hour: i32,
-    mday: i32,
-    mon: i32,
-    year: i32,
-    rest: [i32; 3],
-    extra: [u64; 6],
-}
-
-// The standard library has no time zones, and links the C library that does.
-#[cfg(unix)]
-unsafe extern "C" {
-    fn localtime_r(time: *const i64, tm: *mut Tm) -> *mut Tm;
-}
-
-#[cfg(windows)]
-unsafe extern "C" {
-    fn _localtime64_s(tm: *mut Tm, time: *const i64) -> i32;
-}
-
-/// Seconds east of UTC in the system's zone at an instant; 0 when the C library cannot tell.
+/// Seconds east of UTC in the system's zone at an instant.
 fn local_offset(secs: i64) -> i32 {
-    let mut tm = Tm::default();
-    // SAFETY: both pointers are valid for the call, and Tm is at least as large as struct tm on
-    // every platform ytrack ships for (all 64-bit, so time_t is 64 bits).
-    #[cfg(unix)]
-    let ok = !unsafe { localtime_r(&secs, &mut tm) }.is_null();
-    #[cfg(windows)]
-    let ok = unsafe { _localtime64_s(&mut tm, &secs) } == 0;
-    if !ok {
-        return 0;
-    }
-    let days = civil_days(
-        i64::from(tm.year) + 1900,
-        i64::from(tm.mon) + 1,
-        tm.mday.into(),
-    );
-    let local =
-        days * 86_400 + i64::from(tm.hour) * 3600 + i64::from(tm.min) * 60 + i64::from(tm.sec);
-    (local - secs) as i32
+    let at = jiff::Timestamp::from_second(secs).unwrap_or_default();
+    jiff::tz::TimeZone::system().to_offset(at).seconds()
 }
 
 #[cfg(test)]

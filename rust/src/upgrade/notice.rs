@@ -17,7 +17,7 @@ use super::stamp::Stamp;
 use super::state::{State, boolean, state_path};
 use super::version::is_release;
 use super::web::Web;
-use super::{LOCK_FILE, files, managed, process, record_check, verifier};
+use super::{LOCK_FILE, files, managed, process, record_check};
 use crate::config::{App, Config, env};
 use crate::output::sanitize;
 
@@ -134,7 +134,6 @@ struct Outside<'a> {
     /// Starts `exe` detached, with arguments and a log file.
     spawn: &'a mut dyn FnMut(&Path, &[&str], &Path),
     exe: Option<(PathBuf, PathBuf)>,
-    can_verify: bool,
 }
 
 impl Notice {
@@ -152,7 +151,6 @@ impl Notice {
                     let _ = process::start_detached(exe, args, log);
                 },
                 exe: files::executable().ok(),
-                can_verify: verifier::built_in().is_some(),
             },
         );
     }
@@ -214,7 +212,7 @@ impl Notice {
     }
 
     fn start_auto_upgrade(&self, path: &Path, now: Stamp, out: &mut Outside) {
-        if !out.can_verify || !State::read(path).auto_due(&self.current, &now) {
+        if !State::read(path).auto_due(&self.current, &now) {
             return;
         }
         let Some((exe, resolved)) = &out.exe else {
@@ -266,7 +264,6 @@ mod tests {
     struct World {
         dir: Temp,
         exe: PathBuf,
-        can_verify: bool,
         spawned: Vec<String>,
     }
 
@@ -291,7 +288,6 @@ mod tests {
             let w = World {
                 exe: dir.0.join("bin/ytrack"),
                 dir,
-                can_verify: true,
                 spawned: vec![],
             };
             files::private_dir(&w.dir.0.join("bin"), true).unwrap();
@@ -327,7 +323,6 @@ mod tests {
                         spawned.push(format!("{} {} > {log}", exe.display(), args.join(" ")));
                     },
                     exe: Some((self.exe.clone(), self.exe.clone())),
-                    can_verify: self.can_verify,
                 },
             );
             self.spawned.extend(spawned);
@@ -459,9 +454,6 @@ mod tests {
             notify: false,
             ..w.notice()
         });
-        w.can_verify = false;
-        w.finish(auto(&w));
-        w.can_verify = true;
         let lock = files::lock(&w.path().with_file_name(LOCK_FILE));
         w.finish(auto(&w));
         assert!(w.spawned.is_empty());

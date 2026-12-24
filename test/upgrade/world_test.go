@@ -53,10 +53,9 @@ const (
 // binaries are the builds under test. The Rust builds named like a Go one have
 // its version, so both must print the same.
 type binaries struct {
-	goOld, goSource, goDev       string
-	rustOld, rustSource, rustDev string
-	rustNew                      string
-	wired                        bool // main.rs runs the release check around commands
+	goOld, goDev              string
+	rustOld, rustDev, rustNew string
+	wired                     bool // main.rs runs the release check around commands
 }
 
 var build = sync.OnceValues(buildAll)
@@ -69,7 +68,7 @@ func built(t *testing.T) *binaries {
 		t.Skip("the fake GitHub needs SSL_CERT_FILE, which only Linux reads")
 	}
 	if testing.Short() {
-		t.Skip("builds seven binaries")
+		t.Skip("builds six binaries")
 	}
 	if _, err := exec.LookPath("cargo"); err != nil {
 		t.Skip("cargo is not installed")
@@ -116,8 +115,7 @@ func buildAll() (*binaries, error) {
 		args    []string
 	}{
 		{&b.goOld, "go-old", oldVersion, []string{"-tags", "verifierblob", "-overlay", overlay}},
-		{&b.goSource, "go-source", oldVersion, nil},
-		{&b.goDev, "go-dev", devVersion, nil},
+		{&b.goDev, "go-dev", devVersion, []string{"-tags", "verifierblob", "-overlay", overlay}},
 	} {
 		*g.out = in(g.name)
 		args := append([]string{"build", "-ldflags", "-X " + pkg + g.version, "-o", *g.out}, g.args...)
@@ -126,21 +124,16 @@ func buildAll() (*binaries, error) {
 		}
 	}
 	for _, r := range []struct {
-		out      *string
-		name     string
-		version  string
-		verifies bool
+		out     *string
+		name    string
+		version string
 	}{
-		{&b.rustOld, "rust-old", oldVersion, true},
-		{&b.rustNew, "rust-new", newVersion, true},
-		{&b.rustSource, "rust-source", oldVersion, false},
-		{&b.rustDev, "rust-dev", devVersion, false},
+		{&b.rustOld, "rust-old", oldVersion},
+		{&b.rustNew, "rust-new", newVersion},
+		{&b.rustDev, "rust-dev", devVersion},
 	} {
 		*r.out = in(r.name)
-		args := []string{"rustc", "--manifest-path", "rust/Cargo.toml", "--bin", "ytrack", "--", "-Cstrip=symbols"}
-		if r.verifies {
-			args = append(args, "--cfg", "ytrack_test_verifier")
-		}
+		args := []string{"rustc", "--manifest-path", "rust/Cargo.toml", "--bin", "ytrack", "--", "-Cstrip=symbols", "--cfg", "ytrack_test_verifier"}
 		if err := run([]string{"YTRACK_VERSION=" + r.version, "YTRACK_TEST_VERIFIER=" + verifier}, "cargo", args...); err != nil {
 			return nil, err
 		}

@@ -169,7 +169,7 @@ fn gh_token() -> String {
     let mut gh = Command::new("gh");
     gh.args(["auth", "token", "--hostname", "github.com"]);
     let ran = process::run(gh, Duration::from_secs(1), false);
-    let token = String::from_utf8_lossy(&ran.stdout).trim().to_string();
+    let token = String::from_utf8_lossy(&ran.output).trim().to_string();
     if ran.error.is_some() || token.contains([' ', '\t', '\r', '\n']) {
         return String::new();
     }

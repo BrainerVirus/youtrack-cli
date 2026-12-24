@@ -56,7 +56,6 @@ type scenario struct {
 	exe      string // bin/ytrack when empty
 	env      []string
 	args     []string
-	source   bool   // builds without a verifier
 	dev      bool   // development builds
 	upgrades bool   // the binary is replaced; otherwise it must not change
 	code     int    // the exit code
@@ -152,10 +151,8 @@ func scenarios() []scenario {
 		{name: "Scoop", exe: "scoop/apps/ytrack/current/ytrack", says: "scoop update"},
 		{name: "WinGet", exe: "Microsoft/WinGet/Packages/x/ytrack", says: "winget upgrade"},
 		{name: "Homebrew in the background", exe: "Caskroom/ytrack/0.10.1/ytrack", args: []string{"--auto"}, says: "not upgrading in the background"},
-		{name: "a source build", source: true, releases: newer(), says: "go install github.com/BrainerVirus/youtrack-cli/cmd/ytrack@latest"},
-		{name: "a source build and a named release", source: true, releases: newer(), args: []string{"--version", "v0.11.0"}, says: "cmd/ytrack@v0.11.0"},
-		{name: "a source build in the background", source: true, releases: newer(), args: []string{"--auto"}, says: "built from source"},
 		{name: "a development build", dev: true, releases: newer(), code: 1, says: "is a development build"},
+		{name: "a development build and a named release", dev: true, releases: newer(), args: []string{"--version", "v0.11.0"}, upgrades: true, says: "Upgraded ytrack 0.10.1-3-gabc1234 to 0.11.0"},
 		{name: "a development build and --check", dev: true, releases: newer(), args: []string{"--check"}, says: "a development build)"},
 		{name: "a development build in the background", dev: true, releases: newer(), args: []string{"--auto"}, says: "is a development build"},
 
@@ -185,10 +182,7 @@ func TestRustUpgradesLikeGo(t *testing.T) {
 	for _, s := range scenarios() {
 		t.Run("given "+s.name+", both builds do the same", func(t *testing.T) {
 			goBin, rustBin := b.goOld, b.rustOld
-			switch {
-			case s.source:
-				goBin, rustBin = b.goSource, b.rustSource
-			case s.dev:
+			if s.dev {
 				goBin, rustBin = b.goDev, b.rustDev
 			}
 			want, wantState, wantLog := s.run(t, goBin)
