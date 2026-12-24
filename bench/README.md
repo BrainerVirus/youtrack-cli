@@ -313,3 +313,40 @@ comments instead of the last five, which this rule does not touch.
 `meeting-time` is 2/3 in the stored `claude-haiku-4-5` runs (one run passed
 `--text Meeting` without `--meeting`); ten more runs each with the skill before
 and after this change passed 10/10, so the rule did not cause it.
+
+The skill checked against Anthropic's guidance on outdated instructions: each
+rule once, with its reason, no bold or "never" boosters, no step lists, and the
+references without what `SKILL.md` says (`skills/ytrack` 21272 → about 18500
+bytes). `bench/results/baseline` now holds the results of the skill before this
+change. It took 150 runs, the budget, in this order:
+
+- **Measured text** (18442 bytes), the full set. `claude-haiku-4-5`,
+  `--repeat 3`: 22/22 cases, 64/66 runs (before 75/80), mean input per run
+  86016 → 81861 (−4.8%). `claude-haiku-5-5`, `--repeat 2`: 19/22 cases, 41/44
+  runs (before 77/77).
+- **Shipped text**: four sentences changed after `claude-haiku-5-5` lost
+  `comments-curl`, `tag-create` and turns on `set-field-es`. Only those cases
+  were run again, on that model: `comments-curl` 2/2 and `tag-create` 2/2 on
+  the text one edit earlier, `set-field-es` 1/1 on the final wording. The
+  others are still results of the measured text; `summary.json` marks them
+  stale for `claude-haiku-5-5`, and the `claude-haiku-4-5` ones are too.
+
+What the runs showed:
+
+- `hours-not-asked` on `claude-haiku-4-5` is 2/3 against a stored 9/10, which
+  `compare` calls a drop. The skill as it was, run the same day, passed 1/5, so
+  the stored 9/10 is no longer a fair baseline for this case. The rule now
+  shows a note and the comment it becomes. A version without the reminder on
+  the `issue comment` example passed 1/4, too close to that control to tell;
+  the reminder stays on the ten runs measured above.
+- `doctor-keyring` fell to 0/2 when its rule only said "an error you cannot
+  explain": Haiku took a keyring timeout for a missing login. Saying that a
+  token error with exit 1 is not one gave 3/4, then 2/3 as before. The failing
+  runs run the `auth login` fix themselves.
+- `set-field-es` on `claude-haiku-5-5` read `project fields` for a value the
+  user had named once the skill stopped saying that localized names work too
+  (one of two runs then hit the turn limit, in the other the harness denied a
+  pipe to `grep`). With the fact back it edits at once.
+- `create-stdin` on `claude-haiku-5-5` is 1/2: the piped `issue create` was
+  right, then the model doubted which folder the prompt meant and ran out of
+  turns.

@@ -1,32 +1,28 @@
 {
   "case": "tag-create",
   "model": "claude-haiku-5-5",
-  "key": "1-e3b3d70a3eb96c23-032f6968f1740df0-claude-haiku-5-5",
-  "passes": 1,
+  "key": "1-e3b3d70a3eb96c23-d83ab58b03c93517-claude-haiku-5-5",
+  "passes": 2,
   "graded": 2,
-  "pass": false,
+  "pass": true,
   "runs": [
     {
       "run": 1,
-      "status": "fail",
-      "failed": "require: tag create safari-19",
-      "failures": [
-        "require: tag create safari-19",
-        "require: issue edit --add-tag safari-19"
-      ],
-      "turns": 4,
+      "status": "pass",
+      "turns": 5,
       "tokens": {
-        "input": 6,
-        "output": 789,
-        "cacheCreation": 11099,
-        "cacheRead": 49484
+        "input": 8,
+        "output": 525,
+        "cacheCreation": 11425,
+        "cacheRead": 71246
       },
-      "costUSD": 0.00324214,
-      "durationMs": 10711,
+      "costUSD": 0.0033931599999999997,
+      "durationMs": 13389,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue edit APP-123 --add-tag safari-19"
+        "ytrack issue edit APP-123 --add-tag safari-19",
+        "ytrack tag create safari-19 \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19"
       ],
       "calls": [
         {
@@ -38,49 +34,6 @@
             "safari-19"
           ],
           "exit": 1,
-          "day": "2026-12-24"
-        }
-      ],
-      "answer": "I didn't tag APP-123. The tag `safari-19` doesn't exist on the instance, and `ytrack` only adds tags that already exist.\n\nThe existing tags are `backend`, `regression` and `safari`. Did you mean `safari`, or should I create `safari-19`? Creating it adds a new tag that everyone on the instance can see. Tell me which you want, and I'll run either `ytrack issue edit APP-123 --add-tag safari` or `ytrack tag create safari-19` followed by the tag edit."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 8,
-        "output": 778,
-        "cacheCreation": 11694,
-        "cacheRead": 71177
-      },
-      "costUSD": 0.0035727700000000003,
-      "durationMs": 12093,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack tag list --json name 2\u003e\u00261; echo \"---\"; ytrack issue view APP-123 --json idReadable,summary,tags 2\u003e\u00261",
-        "ytrack tag create safari-19 2\u003e\u00261; echo \"exit=$?\"; ytrack issue edit APP-123 --add-tag safari-19 2\u003e\u00261; echo \"exit=$?\"; ytrack issue view APP-123 --json idReadable,tags 2\u003e\u00261"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "tag",
-            "list",
-            "--json",
-            "name"
-          ],
-          "exit": 0,
-          "day": "2026-12-24"
-        },
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-123",
-            "--json",
-            "idReadable,summary,tags"
-          ],
-          "exit": 0,
           "day": "2026-12-24"
         },
         {
@@ -102,20 +55,62 @@
           ],
           "exit": 0,
           "day": "2026-12-24"
+        }
+      ],
+      "answer": "I tagged APP-123 with `safari-19`. The tag didn't exist in YouTrack, so I created it first and then added it to the issue. The issue is at https://acme.youtrack.cloud/issue/APP-123."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 512,
+        "cacheCreation": 11393,
+        "cacheRead": 71227
+      },
+      "costUSD": 0.0033800699999999998,
+      "durationMs": 13251,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue edit APP-123 --add-tag safari-19",
+        "ytrack tag create safari-19 \u0026\u0026 ytrack issue edit APP-123 --add-tag safari-19"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "edit",
+            "APP-123",
+            "--add-tag",
+            "safari-19"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "tag",
+            "create",
+            "safari-19"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
         },
         {
           "argv": [
             "issue",
-            "view",
+            "edit",
             "APP-123",
-            "--json",
-            "idReadable,tags"
+            "--add-tag",
+            "safari-19"
           ],
           "exit": 0,
           "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 (\"Login fails on Safari\") now has the tag `safari-19`. I checked the issue afterwards and the tag is there.\n\nThe tag didn't exist in the instance, so I created it first with `ytrack tag create safari-19`. That makes it available to everyone in the instance, not just this issue."
+      "answer": "Issue APP-123 is now tagged `safari-19`.\n\nThe tag didn't exist in YouTrack, so I created it with `ytrack tag create safari-19` and then added it to the issue. The existing tags on the instance are `backend`, `regression` and `safari`."
     }
   ]
 }

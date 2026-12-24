@@ -46,7 +46,8 @@ covers goes through `ytrack api`.
 
 ```sh
 ytrack issue view APP-123 --json summary,state,assignee,customFields
-ytrack issue view https://acme.youtrack.cloud/issue/APP-123 --comments 5   # latest 5 (no --limit); as JSON, add --json comments
+ytrack issue view https://acme.youtrack.cloud/issue/APP-123 --comments 5   # latest 5 (no --limit)
+ytrack issue view APP-123 --comments 5 --json comments   # the same with each id, author and text
 ytrack issue list -q 'project: APP Assignee: me #Unresolved'
 ytrack issue list --project APP --assignee me --state 'In Progress' --sort 'updated desc'
 ytrack issue list --project APP --all --limit 0 --json idReadable,summary,state
@@ -66,9 +67,8 @@ ytrack query list --json name,query                    # saved searches
 - Unsure of a field name or value in a query?
   `ytrack issue list -q 'State: ' --query-assist` prints YouTrack's
   completions instead of issues.
-- Built-in names are English in commands and in output whatever the server's
-  language (`State`, `In Progress`, `1w 2d 4h`). Names people chose, such as
-  custom fields and work item types, stay as they are.
+- Output has the same names and units whatever the server's language (`State`,
+  `1w 2d 4h`), so a `--jq` filter works on any server.
 - `ytrack issue vote`, `unvote`, `watch` and `unwatch` act as the user, so run
   them only when asked to.
 
@@ -85,13 +85,15 @@ ytrack issue delete APP-123 --yes
 
 - An issue has a `--summary` and a `--description`; a comment has a `--body`.
   `--editor` waits for a human, so pass the text with a flag or a file.
-- `--field 'Name=Value'` takes the project's own names. When the user does not
-  give the exact value, `ytrack project fields APP` lists each field's allowed
-  values and default. On a multi-value field it replaces every value (`A,B` is
-  two; write a comma inside a value as `\,`); to add or remove one, see
+- `--field 'Name=Value'` takes English names and those a localized UI shows,
+  and checks them, so a value the user names needs no lookup. When they only
+  describe it, `ytrack project fields APP` lists the allowed values. On a
+  multi-value field it replaces every value (`A,B` is two; write a comma
+  inside a value as `\,`); to add or remove one, see
   [references/commands.md](references/commands.md).
-- `--tag` (create) and `--add-tag`/`--remove-tag` (edit) take existing tags
-  (`ytrack tag list`); `ytrack tag create <name>` adds a missing one.
+- `--tag` (create) and `--add-tag`/`--remove-tag` (edit) take existing tags.
+  When the one the user named is missing, create it with
+  `ytrack tag create <name>` and add it.
 - `issue delete`, `work-item delete` and `comment delete --permanent` cannot
   be undone: unless the user already asked for exactly that, confirm first.
   Without a terminal every delete needs `--yes`.
