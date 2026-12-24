@@ -261,7 +261,7 @@ func accepted(t *testing.T, store [][]byte, key *ecdsa.PrivateKey, chain ...[]by
 		asked.Store(0)
 		o := runAt(t, bin, in)
 		say += o.stderr
-		if sent := asked.Load() > 0; sent != (o.code == 0) {
+		if sent := asked.Load() > 0; sent != (o.code == 0) || o.code > 1 {
 			t.Errorf("%s: exit %d, %d requests, stderr: %s", bin, o.code, asked.Load(), o.stderr)
 		}
 		return asked.Load() > 0
@@ -365,7 +365,7 @@ var flaws = map[string]func(*forged){
 	"name":                  func(f *forged) { f.subject = tlv(0x30, []byte{5, 0}) },
 	"curve":                 key(ecID, tlv(6, []byte{0x2A}), "\x04"+strings.Repeat("a", 64)),
 	"point":                 key(ecID, p256ID, "\x04"+strings.Repeat("a", 63)),
-	"form of a point":       key(ecID, p256ID, "\x05"+strings.Repeat("a", 64)),
+	"form of a point":       key(ecID, tlv(6, []byte{0x2B, 0x81, 4, 0, 0x23}), "\x05"+strings.Repeat("a", 132)),
 	"point off the curve":   key(ecID, p256ID, "\x04"+strings.Repeat("a", 64)),
 	"point off P-384":       key(ecID, tlv(6, []byte{0x2B, 0x81, 4, 0, 0x22}), "\x04"+strings.Repeat("a", 96)),
 	"compressed point":      key(ecID, p256ID, "\x02"+strings.Repeat("a", 32)),
