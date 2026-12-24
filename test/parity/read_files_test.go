@@ -272,6 +272,9 @@ func noDirs(s string) string {
 // close the connection. Go reads that answer too.
 func TestParityReadRefusedUpload(t *testing.T) {
 	b := builds(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("no /dev/fd on Windows")
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusRequestEntityTooLarge)
 		_, _ = io.WriteString(w, `{"error":"too_large","error_description":"The file is too large"}`)
@@ -300,6 +303,9 @@ type hostFlow struct {
 // which one is asked and what is said about it.
 func TestParityReadHosts(t *testing.T) {
 	b := builds(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("the folder rules here are for a POSIX home directory")
+	}
 	flows := []hostFlow{
 		{name: "by project", args: []string{"view", "NSR-40", "--json", "idReadable,url"}},
 		{name: "by project with a folder rule", args: []string{"view", "NSR-40", "--json", "idReadable"}, dir: "work", pathsA: "~/work/**"},

@@ -83,11 +83,13 @@ func runFlow(t *testing.T, bin, url string, f readFlow) outcome {
 		cmd = exec.CommandContext(ctx, "script", "-qec", line, os.DevNull)
 	}
 	cmd.Dir = work
-	cmd.Env = append([]string{
+	cmd.Env = append(osEnv(), []string{
 		"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "TZ=UTC", "TERM=xterm-256color", "SHELL=/bin/sh", "TMPDIR=" + tmp,
 		"YTRACK_CONFIG_DIR=" + filepath.Join(dir, "config"), "YTRACK_CACHE_DIR=" + filepath.Join(dir, "cache"),
 		"YTRACK_HOST=" + url, "YTRACK_TOKEN=" + fakeToken, "YTRACK_NO_UPDATE_NOTIFIER=1",
-	}, f.env...)
+		"TEMP=" + tmp, "TMP=" + tmp,
+	}...)
+	cmd.Env = append(cmd.Env, f.env...)
 	if f.fd3 != "" {
 		r, w, err := os.Pipe()
 		if err != nil {
@@ -136,6 +138,21 @@ func runFlow(t *testing.T, bin, url string, f readFlow) outcome {
 	// The files left behind count as output.
 	o.stderr += clean(tree(t, work, f.fifo) + tree(t, tmp, ""))
 	return o
+}
+
+// posix reports whether a flow needs what Windows does not have.
+func (f readFlow) posix() bool {
+	odd := f.fd3 != "" || f.fifo != ""
+	for _, v := range f.env {
+		odd = odd || strings.HasPrefix(v, "YTRACK_EDITOR=") || strings.HasPrefix(v, "YTRACK_BROWSER=")
+	}
+	for name := range f.files {
+		odd = odd || strings.ContainsAny(name, "\"\\\t*") || strings.HasSuffix(name, ".")
+	}
+	for _, a := range f.args {
+		odd = odd || strings.HasPrefix(a, "/proc/")
+	}
+	return odd
 }
 
 func shellWord(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -190,6 +207,9 @@ func compareFlows(t *testing.T, flows []readFlow) {
 	for _, f := range flows {
 		t.Run(f.name, func(t *testing.T) {
 			t.Parallel()
+			if runtime.GOOS == "windows" && f.posix() {
+				t.Skip("needs a POSIX shell, pipes or file names")
+			}
 			if f.term > 0 {
 				if _, err := exec.LookPath("script"); err != nil || runtime.GOOS != "linux" {
 					t.Skip("needs util-linux's script")
@@ -282,7 +302,7 @@ func hideComment(yt *cmdtest.FakeYouTrack) { yt.Comments["NSR-40"][1]["deleted"]
 
 // hostile fills the issue with text that would change a terminal.
 func hostile(yt *cmdtest.FakeYouTrack) {
-	bad := "a\x1b[31mb\tc\r\nd\x07\u0085e\u2028 <&>"
+	bad := "a\x1b[31mb\tc\r\nd\x07\u0085e <&>"
 	is := yt.Issues[0]
 	is["summary"], is["description"] = bad, " \n"+bad+"\n\n"+strings.Repeat("long ", 40)
 	yt.Comments["NSR-40"][0]["text"] = "\n" + bad + "\n\nlast\n"
@@ -343,12 +363,18 @@ func onIssue(name string, setup func(*cmdtest.FakeYouTrack), args ...string) rea
 // not: other server states, standard input, editors and browsers.
 func TestParityReadFlows(t *testing.T) {
 	flows := []readFlow{}
+	if runtime.GOOS != "windows" {
+		for _, args := range posixCases {
+			flows = append(flows, readFlow{name: strings.Join(args, " "), args: args})
+		}
+	}
 	for _, args := range namedHostCases {
 		flows = append(flows, readFlow{name: strings.Join(args, " "), args: args})
 	}
 	compareFlows(t, append(flows, []readFlow{
 		onIssue("hostile text", hostile, "view", "NSR-40", "--comments"),
 		onIssue("hostile text as JSON", hostile, "view", "NSR-40", "--json", "summary,description,comments"),
+		onIssue("a line separator in JSON", func(yt *cmdtest.FakeYouTrack) { yt.Issues[0]["summary"] = "a\u2028b" }, "view", "NSR-40", "--json", "summary"),
 		onIssue("hostile text in lists", hostile, "comment", "list", "NSR-40"),
 		onIssue("hostile file names", hostile, "attachments", "NSR-40"),
 		onIssue("odd fields", oddIssue, "view", "NSR-40"),

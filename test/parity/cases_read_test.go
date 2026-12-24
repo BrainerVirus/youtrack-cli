@@ -137,8 +137,6 @@ var readCases = [][]string{
 	{"issue", "comment", "NSR-40", "-b", "x", "--attach", "missing.png"},
 	{"issue", "comment", "NSR-40", "-b", "x", "--attach", "a/x", "--attach", "b/x"},
 	{"issue", "comment", "NSR-40", "-b", "x", "--attach", "."},
-	{"issue", "comment", "NSR-40", "-b", "x", "--attach", ""},
-	{"issue", "comment", "NSR-40", "-b", "x", "--attach", "/"},
 	{"issue", "comment", "add", "--help"},
 	{"issue", "comment", "add"},
 	{"issue", "comment", "add", "NSR-40", "--body", "via add"},
@@ -194,7 +192,6 @@ var readCases = [][]string{
 	{"issue", "attach", "NSR-40", "nope.sh"},
 	{"issue", "attach", "nope", "nope.sh"},
 	{"issue", "attach", "NSR-40", "."},
-	{"issue", "attach", "NSR-40", "/dev/null"},
 	{"issue", "attach", "NSR-40", "a/x", "b/x/"},
 	{"issue", "attach", "NSR-40", "x", "--json", "url"},
 
@@ -213,7 +210,6 @@ var readCases = [][]string{
 	{"issue", "download", "NSR-40", "nope.txt", "trace.log", "8-9"},
 	{"issue", "download", "NSR-40", "--comment", "4-1"},
 	{"issue", "download", "NSR-40", "--comment", "4-2", "trace.log"},
-	{"issue", "download", "NSR-40", "--dir", ""},
 	{"issue", "download", "NSR-40", "--force"},
 	{"issue", "download", "NSR-40", "--json", "id"},
 }
@@ -236,4 +232,12 @@ var namedHostCases = [][]string{
 	{"issue", "comment", "restore", "NSR-40", "4-99"},
 	{"issue", "attachments", "NOPE-1"},
 	{"issue", "download", "NOPE-1"},
+}
+
+// posixCases name files as only a POSIX system does.
+var posixCases = [][]string{
+	{"issue", "comment", "NSR-40", "-b", "x", "--attach", ""},
+	{"issue", "comment", "NSR-40", "-b", "x", "--attach", "/"},
+	{"issue", "attach", "NSR-40", "/dev/null"},
+	{"issue", "download", "NSR-40", "--dir", ""},
 }
