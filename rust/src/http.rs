@@ -4,24 +4,17 @@
 use std::fmt::{self, Debug};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
-use std::path::PathBuf;
 use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use idna::uts46::{AsciiDenyList, DnsLength, Hyphens, Uts46};
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::client::verify_server_name;
 use rustls::crypto::{CryptoProvider, aws_lc_rs};
-use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::server::ParsedCertificate;
-use rustls::{
-    CertificateError, ClientConfig, ClientConnection, DigitallySignedStruct, StreamOwned,
-};
+use rustls::pki_types::{ServerName, UnixTime};
+use rustls::{CertificateError, ClientConfig, ClientConnection, StreamOwned};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use ureq::config::Config;
@@ -37,6 +30,11 @@ use crate::config::env;
 use crate::fault::{Fault, Result, quoted};
 use crate::jq::{Escape, Json, Reader, prettify};
 use crate::output::rfc3339;
+
+mod trust;
+mod x509;
+
+use trust::Trust;
 
 /// Request headers in the order given, with canonical names.
 pub type Headers = Vec<(String, String)>;
@@ -525,7 +523,7 @@ pub fn connections(user_agent: &str, timeout: Duration, wire: Arc<Mutex<Wire>>) 
         .user_agent(user_agent)
         .tls_config(
             TlsConfig::builder()
-                .root_certs(root_certs())
+                .root_certs(RootCerts::PlatformVerifier)
                 .unversioned_rustls_crypto_provider(tls_provider())
                 .build(),
         )
@@ -558,7 +556,7 @@ impl Client {
     }
 
     /// Whether `u` is under the service URL, the only place the token is sent to. When that has a
-    /// path, one with dot segments left is not: the server could resolve them to a place outside.
+    /// path, one with dot segments after it is not: the server could resolve them to a place outside.
     fn in_scope(&self, u: &Url) -> bool {
         let Ok(base) = Url::parse(&self.base) else {
             return false;
@@ -571,7 +569,7 @@ impl Client {
         let Some(rest) = path.strip_prefix(&prefix[..end]) else {
             return false;
         };
-        end == 0 || ((rest.is_empty() || rest[0] == b'/') && !has_dots(&path))
+        end == 0 || ((rest.is_empty() || rest[0] == b'/') && !has_dots(rest))
     }
 
     /// One request and one response, without redirects.
@@ -1392,6 +1390,7 @@ fn tls_message(e: &rustls::Error) -> String {
         CertificateError::Other(e) if e.to_string() == "UnsupportedCriticalExtension" => {
             "unhandled critical extension".into()
         }
+        CertificateError::UnhandledCriticalExtension => "unhandled critical extension".into(),
         other => other.to_string(),
     };
     format!("tls: failed to verify certificate: x509: {why}")
@@ -1880,8 +1879,8 @@ impl Connector<()> for Dial {
                 run_connector: details.run_connector.clone(),
                 register_shutdown: details.register_shutdown.clone(),
             };
-            if let Some(t) = RustlsConnector::default().connect(&to_proxy, Some(link))? {
-                link = Box::new(t);
+            if let Some(t) = Tls::default().connect(&to_proxy, Some(link))? {
+                link = t;
             } else {
                 return Ok(None);
             }
@@ -1894,12 +1893,13 @@ impl Connector<()> for Dial {
 }
 
 /// TLS with the system's trusted certificates.
-///
-/// Go accepts a server certificate that is a CA itself when the system trusts it or its issuer, which
-/// is common on self-hosted servers. rustls's checks refuse any CA used that way, so where ytrack
-/// uses them the connection is made again with OwnCertificate.
 #[derive(Debug, Default)]
-struct Tls(RustlsConnector);
+struct Tls {
+    /// Where the system decides about a server.
+    system: RustlsConnector,
+    /// Where trusted certificates are read from files.
+    files: OnceLock<Arc<ClientConfig>>,
+}
 
 impl Connector<Box<dyn Transport>> for Tls {
     type Out = Box<dyn Transport>;
@@ -1909,362 +1909,48 @@ impl Connector<Box<dyn Transport>> for Tls {
         details: &ConnectionDetails,
         chained: Option<Box<dyn Transport>>,
     ) -> std::result::Result<Option<Self::Out>, ureq::Error> {
-        let again = roots_in_files();
-        match self.0.connect(details, chained) {
-            Ok(done) => Ok(done.map(|t| Box::new(t) as Self::Out)),
-            Err(e) if again && e.to_string().contains("CaUsedAsEndEntity") => {
-                let link = Dial.connect(details, None)?;
-                link.map(|l| own_certificate(details, l)).transpose()
-            }
-            Err(e) => Err(e),
+        if !roots_in_files() {
+            let done = self.system.connect(details, chained)?;
+            return Ok(done.map(|t| Box::new(t) as Self::Out));
         }
-    }
-}
-
-/// Accepts a certificate that is a CA itself, which rustls's own checks never do for a server: one
-/// that is in the system's trust store, or that a CA in the store signed directly. It must be valid
-/// now and for the server's name, and be allowed to identify a server.
-#[derive(Debug)]
-struct OwnCertificate {
-    trusted: Vec<CertificateDer<'static>>,
-    provider: Arc<CryptoProvider>,
-}
-
-impl OwnCertificate {
-    /// Whether `by`, a trusted certificate, is a CA that signed `own`. A CA with name constraints is
-    /// refused, because they are not checked here, and so is another certificate of the server's own
-    /// name and key, which Go does not take for an issuer either.
-    fn signed(&self, by: &CertificateDer, own: &Certificate, now: UnixTime) -> bool {
-        let Some(ca) = read_certificate(by).filter(|ca| ca.subject == own.issuer) else {
-            return false;
+        let link = match chained {
+            Some(link) if details.needs_tls() => link,
+            plain => return Ok(plain),
         };
-        ca.key != own.key
-            && ca.is_ca
-            && ca.may_sign
-            && ca.for_servers
-            && !ca.constrained
-            && ca.from <= now
-            && now <= ca.to
-            // Refuses critical extensions that nothing here knows.
-            && ParsedCertificate::try_from(by).is_ok()
-            && self
-                .provider
-                .signature_verification_algorithms
-                .all
-                .iter()
-                .any(|a| {
-                    a.signature_alg_id().as_ref() == own.algorithm
-                        && a.public_key_alg_id().as_ref() == ca.key_algorithm
-                        && a.verify_signature(ca.key, own.signed, own.signature).is_ok()
-                })
-    }
-}
-
-impl ServerCertVerifier for OwnCertificate {
-    fn verify_server_cert(
-        &self,
-        own: &CertificateDer,
-        _: &[CertificateDer],
-        name: &ServerName,
-        _: &[u8],
-        now: UnixTime,
-    ) -> std::result::Result<ServerCertVerified, rustls::Error> {
-        let parsed = ParsedCertificate::try_from(own)?;
-        let read = read_certificate(own).ok_or(CertificateError::BadEncoding)?;
-        if now < read.from {
-            return Err(CertificateError::NotValidYetContext {
-                time: now,
-                not_before: read.from,
+        let config = match self.files.get() {
+            Some(c) => c.clone(),
+            None => {
+                let provider = tls_provider();
+                let config = ClientConfig::builder_with_provider(provider.clone())
+                    .with_safe_default_protocol_versions()?
+                    .dangerous()
+                    .with_custom_certificate_verifier(Arc::new(Trust::system(provider)))
+                    .with_no_client_auth();
+                self.files.get_or_init(|| Arc::new(config)).clone()
             }
-            .into());
-        }
-        if now > read.to {
-            return Err(CertificateError::ExpiredContext {
-                time: now,
-                not_after: read.to,
-            }
-            .into());
-        }
-        verify_server_name(&parsed, name)?;
-        let known = |t: &CertificateDer| t == own || self.signed(t, &read, now);
-        if !self.trusted.iter().any(known) {
-            return Err(CertificateError::UnknownIssuer.into());
-        }
-        if !read.for_servers {
-            return Err(CertificateError::InvalidPurpose.into());
-        }
-        Ok(ServerCertVerified::assertion())
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer,
-        signed: &DigitallySignedStruct,
-    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
-        let known = &self.provider.signature_verification_algorithms;
-        rustls::crypto::verify_tls12_signature(message, cert, signed, known)
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        message: &[u8],
-        cert: &CertificateDer,
-        signed: &DigitallySignedStruct,
-    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
-        let known = &self.provider.signature_verification_algorithms;
-        rustls::crypto::verify_tls13_signature(message, cert, signed, known)
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        self.provider
-            .signature_verification_algorithms
-            .supported_schemes()
-    }
-}
-
-/// The first DER element of `b`: its tag, its content and what follows it.
-fn der(b: &[u8]) -> Option<(u8, &[u8], &[u8])> {
-    let (tag, first) = (*b.first()?, usize::from(*b.get(1)?));
-    let (start, len) = if first < 0x80 {
-        (2, first)
-    } else {
-        let size = first & 0x7F;
-        let bytes = b.get(2..2 + size).filter(|_| (1..=4).contains(&size))?;
-        (
-            2 + size,
-            bytes.iter().fold(0, |n, b| n << 8 | usize::from(*b)),
-        )
-    };
-    let end = start.checked_add(len)?;
-    Some((tag, b.get(start..end)?, &b[end..]))
-}
-
-/// What OwnCertificate needs of a certificate, as slices of its DER.
-struct Certificate<'a> {
-    /// The part that is signed.
-    signed: &'a [u8],
-    algorithm: &'a [u8],
-    signature: &'a [u8],
-    issuer: &'a [u8],
-    subject: &'a [u8],
-    key_algorithm: &'a [u8],
-    key: &'a [u8],
-    from: UnixTime,
-    to: UnixTime,
-    is_ca: bool,
-    /// Its key usage, if it has one, includes signing certificates.
-    may_sign: bool,
-    /// Its extended key usage, if it has one, includes TLS servers.
-    for_servers: bool,
-    /// It limits the names below it.
-    constrained: bool,
-}
-
-fn read_certificate(cert: &[u8]) -> Option<Certificate<'_>> {
-    let bits = |b| match der(b)? {
-        // A bit string starts with how many bits of its last byte are unused.
-        (0x03, [0, bits @ ..], after) => Some((bits, after)),
-        _ => None,
-    };
-    let (_, whole, _) = der(cert)?;
-    let (_, mut rest, after) = der(whole)?;
-    let signed = &whole[..whole.len() - after.len()];
-    let (_, algorithm, after) = der(after)?;
-    let (signature, _) = bits(after)?;
-    // An optional version, then the serial number.
-    if rest.first() == Some(&0xA0) {
-        rest = der(rest)?.2;
-    }
-    rest = der(rest)?.2;
-    let (_, same, rest) = der(rest)?;
-    let (_, issuer, rest) = der(rest)?;
-    let (_, validity, rest) = der(rest)?;
-    let (_, subject, rest) = der(rest)?;
-    let (_, public_key, mut rest) = der(rest)?;
-    let (_, key_algorithm, after) = der(public_key)?;
-    let (key, _) = bits(after)?;
-    if same != algorithm {
-        return None;
-    }
-    let time = |b: &[u8]| -> Option<UnixTime> {
-        let (tag, text, _) = der(b)?;
-        let text = std::str::from_utf8(text).ok()?.strip_suffix('Z')?;
-        let text = match (tag, text.len()) {
-            (0x17, 12) if text < "50" => format!("20{text}"),
-            (0x17, 12) => format!("19{text}"),
-            (0x18, 14) => text.to_string(),
-            _ => return None,
         };
-        let n = |at: std::ops::Range<usize>| text.get(at)?.parse::<i64>().ok();
-        let days = crate::jq::days(n(0..4)?, n(4..6)?, n(6..8)?);
-        let secs = days * 86_400 + n(8..10)? * 3600 + n(10..12)? * 60 + n(12..14)?;
-        let secs = u64::try_from(secs).unwrap_or(0);
-        Some(UnixTime::since_unix_epoch(Duration::from_secs(secs)))
-    };
-    let mut out = Certificate {
-        signed,
-        algorithm,
-        signature,
-        issuer,
-        subject,
-        key_algorithm,
-        key,
-        from: time(validity)?,
-        to: time(der(validity)?.2)?,
-        is_ca: false,
-        may_sign: true,
-        for_servers: true,
-        constrained: false,
-    };
-    while !rest.is_empty() {
-        let (tag, content, next) = der(rest)?;
-        rest = next;
-        if tag != 0xA3 {
-            continue;
-        }
-        let mut extensions = der(content)?.1;
-        while !extensions.is_empty() {
-            let (_, extension, next) = der(extensions)?;
-            extensions = next;
-            let (_, id, value) = der(extension)?;
-            // Past the optional "critical", an octet string.
-            let (tag, mut value, after) = der(value)?;
-            if tag == 0x01 {
-                value = der(after)?.1;
-            }
-            match id {
-                // Basic constraints: { ca BOOLEAN, ... }
-                [0x55, 0x1D, 0x13] => {
-                    out.is_ca = matches!(der(value)?.1, [0x01, 0x01, 0xFF, ..]);
-                }
-                // Key usage: a bit string whose sixth bit is for signing certificates.
-                [0x55, 0x1D, 0x0F] => {
-                    out.may_sign = der(value)?.1.get(1).is_some_and(|b| b & 0x04 != 0);
-                }
-                // Extended key usage: a list of purposes.
-                [0x55, 0x1D, 0x25] => {
-                    let mut purposes = der(value)?.1;
-                    out.for_servers = false;
-                    while !purposes.is_empty() {
-                        let (_, purpose, next) = der(purposes)?;
-                        purposes = next;
-                        let server = [0x2B, 6, 1, 5, 5, 7, 3, 1];
-                        out.for_servers |= purpose == server || purpose == [0x55, 0x1D, 0x25, 0];
-                    }
-                }
-                // Name constraints.
-                [0x55, 0x1D, 0x1E] => out.constrained = true,
-                _ => {}
-            }
-        }
+        let host = details.uri.host().unwrap_or_default();
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        let name = ServerName::try_from(host.to_string())
+            .map_err(|_| DialError::fixed(format!("invalid host name {host}")))?;
+        let mut tls = ClientConnection::new(config, name)?;
+        let mut link = TransportAdapter::new(link, details.current_time.clone());
+        link.set_timeout(details.timeout);
+        tls.complete_io(&mut link)?;
+        let config = details.config;
+        Ok(Some(Box::new(Secured {
+            stream: StreamOwned::new(tls, link),
+            buffers: LazyBuffers::new(config.input_buffer_size(), config.output_buffer_size()),
+        })))
     }
-    Some(out)
 }
 
 /// Whether certificates are read from files: everywhere but on Windows and Apple's systems, and
 /// there when $SSL_CERT_FILE or $SSL_CERT_DIR is set, which then replace the system's.
 fn roots_in_files() -> bool {
-    !cfg!(any(windows, target_vendor = "apple")) || roots_named()
-}
-
-/// The certificates trusted from files, in the places Go looks in. As there, $SSL_CERT_FILE replaces
-/// only the system's file, and $SSL_CERT_DIR only its directories.
-fn trusted_certificates() -> Vec<CertificateDer<'static>> {
-    let (files, dirs): (&[&str], &[&str]) = if cfg!(any(windows, target_vendor = "apple")) {
-        (&[], &[])
-    } else {
-        (
-            &[
-                "/etc/ssl/certs/ca-certificates.crt",
-                "/etc/pki/tls/certs/ca-bundle.crt",
-                "/etc/ssl/ca-bundle.pem",
-                "/etc/pki/tls/cacert.pem",
-                "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-                "/etc/ssl/cert.pem",
-            ],
-            &["/etc/ssl/certs", "/etc/pki/tls/certs"],
-        )
-    };
-    certificates_in(&env("SSL_CERT_FILE"), &env("SSL_CERT_DIR"), files, dirs)
-}
-
-/// The certificates of the first of `files` and all `dirs`, or of those named instead.
-fn certificates_in(
-    file: &str,
-    dir: &str,
-    files: &[&str],
-    dirs: &[&str],
-) -> Vec<CertificateDer<'static>> {
-    let file = if file.is_empty() {
-        files.iter().map(PathBuf::from).find(|f| f.exists())
-    } else {
-        Some(file.into())
-    };
-    let dirs: Vec<PathBuf> = if dir.is_empty() {
-        dirs.iter().map(PathBuf::from).collect()
-    } else {
-        std::env::split_paths(dir).collect()
-    };
-    let in_dirs = dirs
-        .iter()
-        .filter_map(|d| std::fs::read_dir(d).ok())
-        .flatten()
-        .filter_map(|e| Some(e.ok()?.path()));
-    file.into_iter()
-        .chain(in_dirs)
-        .filter_map(|f| CertificateDer::pem_file_iter(f).ok())
-        .flatten()
-        .filter_map(std::result::Result::ok)
-        .collect()
-}
-
-/// Whether the user names certificates by hand.
-fn roots_named() -> bool {
-    !env("SSL_CERT_FILE").is_empty() || !env("SSL_CERT_DIR").is_empty()
-}
-
-/// What decides whether a server is trusted: the system, unless certificates are named by hand.
-/// The platform verifier is not used for those, because it would read only the named place.
-fn root_certs() -> RootCerts {
-    if !roots_named() {
-        return RootCerts::PlatformVerifier;
-    }
-    let trusted = trusted_certificates();
-    let trusted = trusted
-        .iter()
-        .map(|c| ureq::tls::Certificate::from_der(c).to_owned());
-    trusted.collect::<Vec<_>>().into()
-}
-
-/// A TLS connection to a server whose certificate must pass OwnCertificate.
-fn own_certificate(
-    details: &ConnectionDetails,
-    link: Box<dyn Transport>,
-) -> std::result::Result<Box<dyn Transport>, ureq::Error> {
-    let provider = tls_provider();
-    let verifier = OwnCertificate {
-        trusted: trusted_certificates(),
-        provider: provider.clone(),
-    };
-    let config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth();
-    let host = details.uri.host().unwrap_or_default();
-    let host = host.trim_start_matches('[').trim_end_matches(']');
-    let name = ServerName::try_from(host.to_string())
-        .map_err(|_| DialError::fixed(format!("invalid host name {host}")))?;
-    let mut tls = ClientConnection::new(Arc::new(config), name)?;
-    let mut link = TransportAdapter::new(link, details.current_time.clone());
-    link.set_timeout(details.timeout);
-    tls.complete_io(&mut link)?;
-    let config = details.config;
-    Ok(Box::new(Secured {
-        stream: StreamOwned::new(tls, link),
-        buffers: LazyBuffers::new(config.input_buffer_size(), config.output_buffer_size()),
-    }))
+    !cfg!(any(windows, target_vendor = "apple"))
+        || !env("SSL_CERT_FILE").is_empty()
+        || !env("SSL_CERT_DIR").is_empty()
 }
 
 struct Secured {
@@ -2980,6 +2666,15 @@ mod tests {
         ] {
             assert!(!scoped(yt, bad), "{bad}");
         }
+        // The dots of the service URL itself are the user's.
+        assert!(scoped("https://h/a/../yt", "https://h/a/../yt/x"));
+        for bad in [
+            "https://h/a/../yt/../x",
+            "https://h/yt/x",
+            "https://h/a/../ytx",
+        ] {
+            assert!(!scoped("https://h/a/../yt", bad), "{bad}");
+        }
         // Nothing of the host is outside then.
         assert!(scoped("https://h", "https://h/a/../b"));
     }
@@ -3019,31 +2714,6 @@ mod tests {
     }
 
     #[test]
-    fn given_only_one_ssl_variable_the_system_keeps_the_other_place() {
-        const PEM: &str = "-----BEGIN CERTIFICATE-----\nMA==\n-----END CERTIFICATE-----\n";
-        let root = std::env::temp_dir().join(format!("ytrack-roots-{}", std::process::id()));
-        let (own, system) = (root.join("own"), root.join("system"));
-        for (dir, text) in [(&own, "MQ=="), (&system, "MA==")] {
-            std::fs::create_dir_all(dir.join("d")).expect("a folder");
-            for name in ["f.pem", "d/x.pem"] {
-                let text = PEM.replace("MA==", text);
-                std::fs::write(dir.join(name), text).expect("a file");
-            }
-        }
-        let at = |dir: &std::path::Path, name: &str| dir.join(name).display().to_string();
-        let (file, dir) = (at(&system, "f.pem"), at(&system, "d"));
-        let read = |own_file: &str, own_dir: &str| -> Vec<u8> {
-            let found = certificates_in(own_file, own_dir, &["/nowhere", &file], &[&dir]);
-            found.iter().map(|c| c[0]).collect()
-        };
-        assert_eq!(read("", ""), b"00");
-        assert_eq!(read(&at(&own, "f.pem"), ""), b"10");
-        assert_eq!(read("", &at(&own, "d")), b"01");
-        assert_eq!(read(&at(&own, "f.pem"), &at(&own, "d")), b"11");
-        std::fs::remove_dir_all(root).expect("removed");
-    }
-
-    #[test]
     fn given_dates_out_of_range_a_retry_after_is_ignored() {
         for h in [
             "Fri, 01 Jan 99999999999999999 00:00:00 GMT",
@@ -3055,81 +2725,5 @@ mod tests {
         let far = Duration::from_secs(86_400 * 365);
         assert!(retry_after("Friday, 01-Jan-60 00:00:00 GMT").is_some_and(|d| d > far));
         assert!(retry_after("Fri Jan  1 00:00:00 2100").is_some_and(|d| d > far));
-    }
-
-    /// Certificates valid from 2020 to 2100, all with the first one's key as signer: the CA "root",
-    /// a CA of another name, a "root" that is not a CA, and the server h.example, a CA too.
-    const CERTIFICATES: &str = "\
------BEGIN CERTIFICATE-----
-MIIBUDCB96ADAgECAgEBMAoGCCqGSM49BAMCMA8xDTALBgNVBAMTBHJvb3QwIBcN
-MjAwMTAxMDAwMDAwWhgPMjEwMDAxMDEwMDAwMDBaMA8xDTALBgNVBAMTBHJvb3Qw
-WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASn0CTqFY7wDvPzTMhAyCVwTZSS+w8t
-E7UHY8zQnohhYZgqGEKfmTxUvQOqQEBJ76TV6wwbPiMnxkmJKGtM+8aZo0IwQDAO
-BgNVHQ8BAf8EBAMCAgQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQUAIUdUgJI
-XiascPhmtv+rfHba2TYwCgYIKoZIzj0EAwIDSAAwRQIhAJ79M3tmHPeAp8ORlEAH
-AwrjYevKkC94C5JeXJSS5eKNAiBOWOpTOfkErBAFWXAf3ByY200MEjA4+6KwZrJo
-JvXv/w==
------END CERTIFICATE-----
------BEGIN CERTIFICATE-----
-MIIBUDCB+KADAgECAgECMAoGCCqGSM49BAMCMA8xDTALBgNVBAMTBHJvb3QwIBcN
-MjAwMTAxMDAwMDAwWhgPMjEwMDAxMDEwMDAwMDBaMBAxDjAMBgNVBAMTBW90aGVy
-MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEp9Ak6hWO8A7z80zIQMglcE2UkvsP
-LRO1B2PM0J6IYWGYKhhCn5k8VL0DqkBASe+k1esMGz4jJ8ZJiShrTPvGmaNCMEAw
-DgYDVR0PAQH/BAQDAgIEMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFACFHVIC
-SF4mrHD4Zrb/q3x22tk2MAoGCCqGSM49BAMCA0cAMEQCIEhfoQqqtkJIp+o9o2bK
-KJ+OgATy6UA5mE/EMDqeQw9mAiAOMV9Ak6r/YoMI0M3mOGwq00NSvAJTWUmxqras
-0c6voA==
------END CERTIFICATE-----
------BEGIN CERTIFICATE-----
-MIIBLjCB1aADAgECAgEDMAoGCCqGSM49BAMCMA8xDTALBgNVBAMTBHJvb3QwIBcN
-MjAwMTAxMDAwMDAwWhgPMjEwMDAxMDEwMDAwMDBaMA8xDTALBgNVBAMTBHJvb3Qw
-WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASn0CTqFY7wDvPzTMhAyCVwTZSS+w8t
-E7UHY8zQnohhYZgqGEKfmTxUvQOqQEBJ76TV6wwbPiMnxkmJKGtM+8aZoyAwHjAO
-BgNVHQ8BAf8EBAMCAgQwDAYDVR0TAQH/BAIwADAKBggqhkjOPQQDAgNIADBFAiBT
-oW3AoZX/Za1Ug9qXIbRm1mGfSBV9RRxhtBphPB3UjgIhAPc76pJkmI+nDgR2RyDi
-htYY/RqjULBiWwgmIggnkrY7
------END CERTIFICATE-----
------BEGIN CERTIFICATE-----
-MIIBaTCCAQ+gAwIBAgIBBDAKBggqhkjOPQQDAjAPMQ0wCwYDVQQDEwRyb290MCAX
-DTIwMDEwMTAwMDAwMFoYDzIxMDAwMTAxMDAwMDAwWjARMQ8wDQYDVQQDEwZzZXJ2
-ZXIwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAARjlEwudtUoHurVwV1iHn7IjTas
-R9OykEXPFaVvmDoA3nZY6ONunRANm9g1I1l+nm0fEdkBpR0t+CK5FpGPFwQio1gw
-VjAOBgNVHQ8BAf8EBAMCAgQwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHQ4EFgQULg5B
-hzWWDHzHwn1Km/eeWhx6xDEwFAYDVR0RBA0wC4IJaC5leGFtcGxlMAoGCCqGSM49
-BAMCA0gAMEUCIQCKYNf/MgQVByebjLG1btc19xvbBjyU4vN5vNJU2r0K5QIgSPNn
-Fn31bf+BH8aOPbvSLBZtQ291eWgPadw4fMs0t2Q=
------END CERTIFICATE-----
-";
-
-    #[test]
-    fn given_a_ca_as_server_certificate_it_checks_dates_name_and_issuer() {
-        let all: Vec<CertificateDer> = CertificateDer::pem_slice_iter(CERTIFICATES.as_bytes())
-            .map(|c| c.expect("a certificate"))
-            .collect();
-        let [root, other, not_a_ca, server] = &all[..] else {
-            panic!("four certificates");
-        };
-        let check = |trusted: &CertificateDer<'static>, name: &str, year: u64| {
-            let verifier = OwnCertificate {
-                trusted: vec![trusted.clone()],
-                provider: tls_provider(),
-            };
-            let now = Duration::from_secs((year - 1970) * 31_556_952 + 86_400);
-            let now = UnixTime::since_unix_epoch(now);
-            let name = ServerName::try_from(name).expect("a name");
-            let done = verifier.verify_server_cert(server, &[], &name, &[], now);
-            done.map(|_| ()).map_err(|e| tls_message(&e))
-        };
-        for trusted in [root, server] {
-            assert_eq!(check(trusted, "h.example", 2026), Ok(()));
-            let why = |name: &str, year: u64| check(trusted, name, year).expect_err("refused");
-            assert!(why("h.example", 2019).contains("is before 2020-01-01T00:00:00Z"));
-            assert!(why("h.example", 2101).contains("is after 2100-01-01T00:00:00Z"));
-            assert!(why("g.example", 2026).ends_with("not g.example"));
-        }
-        for trusted in [other, not_a_ca] {
-            let why = check(trusted, "h.example", 2026).expect_err("refused");
-            assert!(why.ends_with("signed by unknown authority"), "{why}");
-        }
     }
 }
