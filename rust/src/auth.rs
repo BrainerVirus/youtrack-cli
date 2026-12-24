@@ -1,7 +1,7 @@
 //! `ytrack auth`: login, logout, status, switch, token and paths.
 
 #[path = "prompt.rs"]
-mod prompt;
+pub mod prompt;
 
 use std::io::{IsTerminal, Read};
 use std::process::{Command, Stdio};

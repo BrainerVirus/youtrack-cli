@@ -20,7 +20,7 @@ pub fn run(app: &App, path: &str, p: &Parsed) -> Result<()> {
             p.no_args()?;
             list::issue_list(app, p)
         }
-        "create" | "edit" | "command" | "delete" | "link" | "unlink" | "star" | "unstar"
+        "create" | "edit" | "command" | "delete" | "link" | "unlink" | "watch" | "unwatch"
         | "vote" | "unvote" => write::run(app, path, p),
         _ => read::run(app, path, p),
     }
