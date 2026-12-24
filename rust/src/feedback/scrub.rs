@@ -612,7 +612,6 @@ mod tests {
                 "cannot reach <url> refused",
             ),
             ("ssh://git@acme.example:team/app.git", "<url>"),
-            ("xhttps://<host-1> a",),
             ("the acme instance", "the <host-1> instance"),
             (
                 "tools.example.org/youtrack chosen as the default host",
