@@ -319,7 +319,7 @@ rules once and with their reason, no bold or boosters, and references that do
 not repeat `SKILL.md`. `bench/results/baseline` holds the results of the skill
 before this change. All 150 budgeted runs were used, and **the shipped text as a
 whole has not been run**: `bench/results` holds one full pass of the text just
-before the last edit (18442 bytes, commit 82aaea4). That edit put original
+before the last edit (18442 bytes). That edit put original
 sentences back wherever the new ones did worse or had too few runs to tell.
 
 | Full pass | Before | Rewritten text |
