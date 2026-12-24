@@ -259,7 +259,7 @@ func TestParityWorkDurations(t *testing.T) {
 	}
 	blanks := []string{"", "", "", " ", " ", "  ", "\t", "\n", "\u00a0", "\v", "\f", ",", "\u0085"}
 	inputs := []string{"", " ", "\u2003", "90", " 90 ", "\u00a090", "1h 30m", "30m 1h", "1hour", "h", "about 2h", "0.5m0.5m", "\x01", "\x7f", "\"", "\\", "é", "\u200b1h", "1h\ufeff"}
-	for len(inputs) < 1500 {
+	for len(inputs) < few(1500) {
 		var b strings.Builder
 		for range 1 + r.IntN(3) {
 			b.WriteString(blanks[r.IntN(len(blanks))] + numbers[r.IntN(len(numbers))] + blanks[r.IntN(len(blanks))] + units[r.IntN(len(units))])
@@ -280,7 +280,7 @@ func TestParityWorkDays(t *testing.T) {
 		"2024-02-29", "2023-02-29", "2000-02-29", "2100-02-29", "1970-01-01", "1969-12-31", "9999-12-31", "9999-12-30", "0000-01-01", "10000-01-01", " 2026-10-07 ", "\u00a02026-10-07", "Auto", "AUTO", "auto ", "today",
 		"2026-10-07T00:00", "2026/10/07", "2026-10-07-", "2026--10-07", "٢٠٢٦-10-07", "+2026-10-07", "2026-+1-07", "2026-10- 7", "2026-010-07",
 	}
-	for len(inputs) < 700 {
+	for len(inputs) < few(700) {
 		year := []string{"2026", "1970", "1969", "9999", "26", "02026", "2024", "1999"}[r.IntN(8)]
 		inputs = append(inputs, fmt.Sprintf([]string{"%s-%02d-%02d", "%s-%d-%d", "%s-%d-%02d", "%s-%03d-%d"}[r.IntN(4)], year, r.IntN(14), r.IntN(34)))
 	}

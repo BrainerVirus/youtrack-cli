@@ -66,6 +66,9 @@ var build = sync.OnceValues(buildAll)
 // exeSuffix ends the name of a program.
 var exeSuffix = map[bool]string{true: ".exe"}[runtime.GOOS == "windows"]
 
+// devBuilds: the only test with development builds needsShell.
+const devBuilds = runtime.GOOS != "windows"
+
 // needsShell skips a test whose fake releases are shell scripts or that sends
 // signals.
 func needsShell(t *testing.T) {
@@ -127,7 +130,7 @@ func buildAll() (*binaries, error) {
 	go func() {
 		var err error
 		for _, g := range [][2]string{{b.goOld, oldVersion}, {b.goDev, devVersion}} {
-			if err == nil {
+			if err == nil && (g[0] != b.goDev || devBuilds) {
 				err = run([]string{"CGO_ENABLED=0"}, "go", "build", "-ldflags", "-X "+pkg+g[1], "-o", g[0], "-tags", "verifierblob", "-overlay", overlay, "./cmd/ytrack-go")
 			}
 			if err == nil {
@@ -146,6 +149,9 @@ func buildAll() (*binaries, error) {
 		{&b.rustDev, "rust-dev", devVersion},
 		{&b.rustRelease, "rust-release", oldVersion},
 	} {
+		if r.name == "rust-dev" && !devBuilds {
+			continue
+		}
 		*r.out = in(r.name)
 		args := []string{"rustc", "--manifest-path", "rust/Cargo.toml", "--bin", "ytrack", "--", "-Cstrip=symbols"}
 		if r.name == "rust-release" {

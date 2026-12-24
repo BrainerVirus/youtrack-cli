@@ -953,7 +953,7 @@ func TestParityRandomChains(t *testing.T) {
 		}
 		return or
 	}
-	count, seed := number("PARITY_CHAINS", 150), number("PARITY_SEED", int(time.Now().UnixNano()%1e9))
+	count, seed := number("PARITY_CHAINS", few(150)), number("PARITY_SEED", int(time.Now().UnixNano()%1e9))
 	t.Logf("PARITY_SEED=%d", seed)
 	var good, bad atomic.Int64
 	t.Run("all", func(t *testing.T) {

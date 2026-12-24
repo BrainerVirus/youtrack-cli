@@ -376,7 +376,7 @@ func TestParityFeedbackScrub(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 6)) // repeatable inputs
 	gate := make(chan struct{}, runtime.GOMAXPROCS(0))
 	const between = "\n~~\n"
-	for i := range 120 {
+	for i := range few(120) {
 		// Many texts in one issue: each run of the Go build also makes the checks.
 		var texts []string
 		for range 25 {

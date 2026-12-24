@@ -45,6 +45,9 @@ opt-level = 1
 lto = false
 codegen-units = 16
 
+[profile.ci.package.ytrack]
+opt-level = 0
+
 [target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]
 rustls-platform-verifier = "0.7.1"
 

@@ -62,6 +62,15 @@ type outcome struct {
 	requests       []string
 }
 
+// few is how many of n random inputs to try: all on Linux, a fifth elsewhere,
+// where the same code reads them and a program takes several times as long to start.
+func few(n int) int {
+	if runtime.GOOS == "linux" {
+		return n
+	}
+	return n / 5
+}
+
 // osEnv is what a program needs to run on Windows at all; empty elsewhere.
 func osEnv() []string {
 	var env []string

@@ -46,7 +46,7 @@ jobs:
           workspaces: rust
           prefix-key: v1-rust
           cache-directories: ~/.cache/golangci-lint
-          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # The whole lint is `make lint`, the same target `workit check lint`
       # runs locally (.workit/checks.json), so the two cannot drift; its tools
       # come from tools/go.mod and rust-toolchain.toml. scripts/lintparity_test.go keeps it that way.
@@ -111,7 +111,7 @@ jobs:
         with:
           workspaces: rust
           prefix-key: v1-rust
-          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # `make lint` has this for Linux; here for the code of this system.
       - run: cargo clippy --locked --all-targets --manifest-path rust/Cargo.toml -- -D warnings
         if: runner.os != 'Linux'
@@ -148,7 +148,7 @@ jobs:
         with:
           workspaces: rust
           prefix-key: v1-rust
-          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # Saved logins must survive the upgrade, so on macOS and Windows this
       # also swaps tokens between the builds in the runner's own keyring.
       - name: Compare with the Go build
@@ -205,7 +205,7 @@ jobs:
         with:
           workspaces: rust
           prefix-key: v1-rust
-          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
           go test -count=1 -v -timeout 15m ./test/upgrade | tee upgrade.log
           grep -q -- '--- PASS: TestGoToRustAndBack ' upgrade.log

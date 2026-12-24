@@ -376,6 +376,7 @@ func TestAuthParity(t *testing.T) {
 // TestAuthBrokenKeyring compares the builds on a bus without a Secret
 // Service and on one that never answers.
 func TestAuthBrokenKeyring(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	if runtime.GOOS != "linux" {
 		t.Skip("the Secret Service is Linux's keyring")

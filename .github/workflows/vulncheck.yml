@@ -44,5 +44,5 @@ jobs:
           key: ${{ hashFiles('Makefile') }}
           cache-targets: false
           cache-directories: bin/tools
-          save-if: ${{ github.ref == 'refs/heads/main' || github.head_ref == 'feature/rust-port' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: make vulncheck

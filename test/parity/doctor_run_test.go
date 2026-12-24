@@ -542,13 +542,30 @@ type doctorGroup struct {
 // TestParityDoctor compares the report, the requests and the files left.
 func TestParityDoctor(t *testing.T) {
 	t.Parallel()
-	compareDoctor(t, doctorGroup{"install", doctorInstallCases}, doctorGroup{"files", doctorFileCases}, doctorGroup{"fix", doctorFixCases})
+	hosts, _ := doctorHosts()
+	compareDoctor(t, doctorGroup{"install", doctorInstallCases}, doctorGroup{"files", doctorFileCases}, doctorGroup{"hosts", hosts}, doctorGroup{"fix", doctorFixCases})
 }
 
-// TestParityDoctorHosts does the same with nothing beside it: some of its hosts
+// TestParityDoctorSlowHosts does the same with nothing beside it: these hosts
 // answer just in time, or just too late.
-func TestParityDoctorHosts(t *testing.T) {
-	compareDoctor(t, doctorGroup{"hosts", doctorHostCases})
+func TestParityDoctorSlowHosts(t *testing.T) {
+	_, slow := doctorHosts()
+	if len(slow) < 4 {
+		t.Fatalf("only %d cases with a time limit", len(slow))
+	}
+	compareDoctor(t, doctorGroup{"hosts", slow})
+}
+
+// doctorHosts are doctorHostCases, without and with a time limit.
+func doctorHosts() (others, limited []doctorCase) {
+	for _, c := range doctorHostCases {
+		if slices.ContainsFunc(c.env, func(v string) bool { return strings.HasPrefix(v, "YTRACK_TIMEOUT=") }) {
+			limited = append(limited, c)
+		} else {
+			others = append(others, c)
+		}
+	}
+	return others, limited
 }
 
 func compareDoctor(t *testing.T, groups ...doctorGroup) {
