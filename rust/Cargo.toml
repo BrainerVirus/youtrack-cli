@@ -9,11 +9,10 @@ publish = false
 base64 = "0.23.1"
 flate2 = "1.1.11"
 idna = "1.1.0"
-jaq-core = "3.1.2"
-jaq-json = "2.0.3"
-jaq-std = "3.0.4"
-jiff = { version = "1", default-features = false, features = ["std"] }
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+libm = "0.2.16"
 rpassword = "7.5.5"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 saphyr = "0.4.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
