@@ -70,6 +70,7 @@ func (d *discard) WriteHeader(int)             {}
 // TestParityOddAnswers gives both builds answers with names in letters that
 // Unicode folds in groups, a negative count, and a DELETE that breaks off.
 func TestParityOddAnswers(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	for _, c := range []struct {
 		name    string
@@ -105,6 +106,7 @@ func TestParityOddAnswers(t *testing.T) {
 
 // TestParityFold matches every pair of these letters and classes in any case.
 func TestParityFold(t *testing.T) {
+	t.Parallel()
 	const text = `"kKKsSſσςΣßẞİıiIǅǄǆµμΜᾳᾼᾀᾈβϐé5ⓐⅣªˣ٣ा𐌀 _"`
 	var list []string
 	for _, class := range []string{`[^a-z]`, `[a-z]`, `\\w`, `\\W`, `[^\\w]`, `[^\\W]`, `\\p{Lu}`, `\\P{Lu}`, `[^\\P{Lu}]`, `\\p{Ll}`, `[^\\p{Ll}]`, `[[:^alpha:]]`, `[[:upper:]]`, `[Α-Ω]`, `[^σ]`, "ς", "ǅ", "ß", "i", "K", "ᾼ", `\\p{Lt}`, `\\p{N}`, `\\p{Nd}`, `\\pL`, `\\PL`, `\\p{Letter}`, `\\p{greek}`, `\\p{^Greek}`, `\\p{So}`, `\\p{Assigned}`, `\\p{Any}`, `\\p{ASCII}`, `\\p{lc}`, `\\p{Old_Italic}`, `\\p{Mc}`, `\\p{Nope}`} {
@@ -125,6 +127,7 @@ func TestParityFold(t *testing.T) {
 
 // TestParityOddNames names files and folders in Latin-1, which is not UTF-8.
 func TestParityOddNames(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("other systems store names as Unicode")
 	}

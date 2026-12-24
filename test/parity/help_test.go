@@ -14,6 +14,7 @@ import (
 // TestParityHelp asks for the help of every command there is, plain and in
 // color, by flag and through `ytrack help`.
 func TestParityHelp(t *testing.T) {
+	t.Parallel()
 	ios, _, _, _ := iostreams.Test()
 	var paths []string
 	var walk func(c *cobra.Command)

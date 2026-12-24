@@ -434,6 +434,7 @@ issue unwatch NSR-40
 
 // TestParityWriteScenes runs writeScenes.
 func TestParityWriteScenes(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	for _, scene := range writeScenes {
 		t.Run(scene.name, func(t *testing.T) {
@@ -449,6 +450,7 @@ func TestParityWriteScenes(t *testing.T) {
 // TestParityWriteFaults breaks each request of each command in turn, in
 // every way a server or a proxy can.
 func TestParityWriteFaults(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	faults := map[string]reply{
 		"400":       {400, `{"error":"bad_request","error_description":"No <way>"}`},
@@ -520,6 +522,7 @@ func TestParityWriteFaults(t *testing.T) {
 
 // TestParityWriteHosts checks which host a write goes to.
 func TestParityWriteHosts(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	// Only B has NSR.
 	onB := func(l *lab) {
@@ -583,6 +586,7 @@ project fields NSR
 // TestParityWriteInput covers what comes from standard input, a file, the
 // configuration and the color settings.
 func TestParityWriteInput(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	l := newLab(t)
 	with := func(name, text string) map[string]string {
@@ -700,6 +704,7 @@ func (e authEnv) onTerminal(t *testing.T, bin string, columns int, command, edit
 // TestParityWriteTerminal compares what a terminal shows: questions,
 // confirmations, colors and tables.
 func TestParityWriteTerminal(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	if _, err := exec.LookPath("script"); err != nil || runtime.GOOS != "linux" {
 		t.Skip("needs util-linux's script")

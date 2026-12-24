@@ -253,6 +253,7 @@ func attachFlow(name, body string, setup func(*cmdtest.FakeYouTrack), files map[
 
 // TestParityReadUploads attaches files to issues and comments.
 func TestParityReadUploads(t *testing.T) {
+	t.Parallel()
 	two := map[string]string{"a.png": "a", "b.png": "b"}
 	names := []string{
 		"a.sql", "b.sh", "notes.html", "UPPER.HTML", "x.JSON", "Makefile", "empty", "a.md", "a.rs", "b.C", "a.c", "a.tar.gz", "a.unknownext", "dot.", ".hidden",
@@ -362,6 +363,7 @@ func onIssue(name string, setup func(*cmdtest.FakeYouTrack), args ...string) rea
 // TestParityReadFlows covers what a plain run against the sample server does
 // not: other server states, standard input, editors and browsers.
 func TestParityReadFlows(t *testing.T) {
+	t.Parallel()
 	flows := []readFlow{}
 	if runtime.GOOS != "windows" {
 		for _, args := range posixCases {
@@ -420,6 +422,7 @@ func TestParityReadFlows(t *testing.T) {
 // TestParityReadTerminal runs the commands on color terminals, wide and
 // narrow, and answers their questions.
 func TestParityReadTerminal(t *testing.T) {
+	t.Parallel()
 	flows := []readFlow{}
 	for _, width := range []int{200, 50, 20} {
 		on := func(name string, setup func(*cmdtest.FakeYouTrack), args ...string) {
@@ -474,6 +477,7 @@ func TestParityReadTerminal(t *testing.T) {
 // TestParityReadAnswers gives every command answers that are errors, not JSON
 // or empty.
 func TestParityReadAnswers(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	const fail = `{"error":"Oops","error_description":"It <failed>"}`
 	const any, object, list = 0, 1, 2

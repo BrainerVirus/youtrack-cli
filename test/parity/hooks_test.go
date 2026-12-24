@@ -33,6 +33,7 @@ type hooks struct {
 // accepted its arguments. Nothing leaves the machine: requests to GitHub reach a
 // proxy here that refuses them, and YouTrack is a server that knows nothing.
 func TestParityHooks(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	var asked sync.Map
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

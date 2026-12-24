@@ -448,10 +448,12 @@ func sameVersion(t *testing.T, goBin, bin string) {
 // TestSkillParity runs skillFlows with both builds. After each flow the Go
 // build reads what the port left, as after a downgrade.
 func TestSkillParity(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	for name, bin := range ports {
 		for _, f := range skillFlows {
 			t.Run(name+"/"+f.name, func(t *testing.T) {
+				t.Parallel()
 				sameVersion(t, goBin, bin)
 				ours, theirs := newHome(t), newHome(t)
 				for i, s := range slices.Concat(f.steps, []skillStep{seeded("list", "--json"), seeded("sync")}) {
@@ -511,6 +513,7 @@ func TestSkillRace(t *testing.T) {
 // TestSkillRefresh runs an ordinary command over copies of an older release
 // with both builds.
 func TestSkillRefresh(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	for name, bin := range ports {
 		for _, words := range []string{"version", "auth", "auth paths", "help", "completion bash", "doctor", "skill print", "__complete issue l", "issue list --help"} {

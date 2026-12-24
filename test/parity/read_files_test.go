@@ -24,6 +24,7 @@ import (
 
 // TestParityReadDownloads saves attachments from the sample server.
 func TestParityReadDownloads(t *testing.T) {
+	t.Parallel()
 	add := func(names ...string) func(*cmdtest.FakeYouTrack) {
 		return func(yt *cmdtest.FakeYouTrack) {
 			for i, n := range names {
@@ -123,6 +124,7 @@ func fileServer(t *testing.T, rec *recorder, elsewhere string, ref func(url stri
 // TestParityReadFileAddresses downloads from every kind of address and answer.
 // The token must stay below the service URL.
 func TestParityReadFileAddresses(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	at := func(path string) func(string) string { return func(string) string { return path } }
 	under := func(old, now string) func(string) string {
@@ -273,6 +275,7 @@ func noDirs(s string) string {
 // close the connection. Both builds must show that answer, not the write that
 // failed.
 func TestParityReadRefusedUpload(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	refuse := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusRequestEntityTooLarge)
@@ -318,6 +321,7 @@ type hostFlow struct {
 // TestParityReadHosts names issues by ID and URL on two hosts and compares
 // which one is asked and what is said about it.
 func TestParityReadHosts(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("the folder rules here are for a POSIX home directory")

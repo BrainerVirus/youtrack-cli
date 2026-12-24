@@ -361,10 +361,12 @@ func compareFlow(t *testing.T, goBin, bin, bus string, files map[string]string, 
 
 // TestAuthParity runs authFlows with both builds, without a keyring.
 func TestAuthParity(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	for name, bin := range ports {
 		for _, f := range authFlows {
 			t.Run(name+"/"+f.name, func(t *testing.T) {
+				t.Parallel()
 				compareFlow(t, goBin, bin, "unix:path=/nonexistent/bus", f.files, f.steps)
 			})
 		}
@@ -462,6 +464,7 @@ func TestAuthKeyring(t *testing.T) {
 // makes. It compares exit codes, requests and files but not the screen: the
 // terminal may echo what was typed before a question was asked.
 func TestAuthPrompts(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	if _, err := exec.LookPath("script"); err != nil || runtime.GOOS != "linux" {
 		t.Skip("needs util-linux's script")

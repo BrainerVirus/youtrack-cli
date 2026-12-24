@@ -151,8 +151,9 @@ func TestCIRunsWhatTheTestTargetsRun(t *testing.T) {
 	if want := recipe("test-rust"); !slices.Contains(runs, want) {
 		t.Errorf("ci.yml rust job runs %q, not make test-rust's %q", runs, want)
 	}
+	runs, _ = jobRuns(t, "ci.yml", "parity")
 	if want := recipe("parity"); want == "" || !strings.Contains(strings.Join(runs, "\n"), "\n"+want+" ") {
-		t.Errorf("ci.yml rust job runs %q, not make parity's %q", runs, want)
+		t.Errorf("ci.yml parity job runs %q, not make parity's %q", runs, want)
 	}
 }
 

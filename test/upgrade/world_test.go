@@ -81,6 +81,9 @@ func built(t *testing.T) *binaries {
 	if testing.Short() {
 		t.Skip("builds seven binaries")
 	}
+	if os.Getenv("UPGRADE_SUITE") == "elsewhere" {
+		t.Skip("CI's upgrade job runs this")
+	}
 	if _, err := exec.LookPath("cargo"); err != nil {
 		t.Skip("cargo is not installed")
 	}

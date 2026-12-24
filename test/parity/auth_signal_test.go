@@ -154,6 +154,7 @@ func TestAuthInterrupt(t *testing.T) {
 // TestAuthNotUTF8 uses folder rules whose names are not UTF-8, which Go writes
 // as !!binary, and changes the file with both builds.
 func TestAuthNotUTF8(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	const folder = "caf\xe9"
 	files := map[string]string{

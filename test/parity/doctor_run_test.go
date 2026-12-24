@@ -535,6 +535,7 @@ var doctorFixCases = []doctorCase{
 
 // TestParityDoctor compares the report, the requests and the files left.
 func TestParityDoctor(t *testing.T) {
+	t.Parallel()
 	needsUnix(t)
 	if os.Geteuid() == 0 {
 		t.Skip("root reads and writes anywhere")
@@ -553,6 +554,7 @@ func TestParityDoctor(t *testing.T) {
 // TestParityDoctorTogether checks that hosts are asked at the same time: each
 // waits until the other was asked too.
 func TestParityDoctorTogether(t *testing.T) {
+	t.Parallel()
 	needsUnix(t)
 	l := newDoctorLab(t)
 	c := doctorCase{args: "doctor", files: with(twoLogin), want: "2 logged-in host(s)", before: func(_ http.ResponseWriter, r *http.Request, _ string, n int) bool {
@@ -612,6 +614,7 @@ func TestParityDoctorKeyring(t *testing.T) {
 
 // TestParityDoctorTerminal compares colors and the question on a terminal.
 func TestParityDoctorTerminal(t *testing.T) {
+	t.Parallel()
 	needsUnix(t)
 	l := newDoctorLab(t)
 	for _, c := range []struct {
@@ -647,6 +650,7 @@ func TestParityDoctorTerminal(t *testing.T) {
 // TestParityDoctorFeedback compares the issue about a failing setup whose
 // hosts are asked, and looks for names that only the hosts told.
 func TestParityDoctorFeedback(t *testing.T) {
+	t.Parallel()
 	needsUnix(t)
 	l := newDoctorLab(t)
 	args := "feedback --dry-run --title it_fails_for_zquill --actual Zoe_Quill_at_{A}_and_{B}_from_10.1.2.3"

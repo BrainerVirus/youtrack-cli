@@ -85,11 +85,13 @@ func yamlStrings(breaks bool) []string {
 // TestAuthYAML makes both builds rewrite a hosts.yml full of generated logins
 // and paths. Each must be able to read what the other wrote.
 func TestAuthYAML(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	a, b := twoServers(t)
 	for name, bin := range ports {
 		for _, breaks := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/line breaks %t", name, breaks), func(t *testing.T) {
+				t.Parallel()
 				want := yamlStrings(breaks)
 				var text, readable strings.Builder
 				text.WriteString("hosts:\n")
@@ -237,6 +239,7 @@ var refused = map[string]string{
 
 // TestAuthHandEdited runs both builds over handEdited and refused.
 func TestAuthHandEdited(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	steps := []step{
 		ytrack("auth", "status", "--json", "host,url,storage,paths,state"),
@@ -265,6 +268,7 @@ func TestAuthHandEdited(t *testing.T) {
 // TestAuthHostEscapes logs in at service URLs with percent escapes. The key
 // names the keyring entry, so another key would log the user out.
 func TestAuthHostEscapes(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	var steps []step
 	for _, path := range []string{

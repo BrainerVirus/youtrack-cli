@@ -29,6 +29,7 @@ import (
 // TestParityRedirects follows Location headers of every form from a service
 // under /youtrack. The token must never reach a place outside it.
 func TestParityRedirects(t *testing.T) {
+	t.Parallel()
 	var location atomic.Value
 	rec := &recorder{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,6 +84,7 @@ func TestParityRedirects(t *testing.T) {
 
 // TestParityPaths compares the request of odd paths given to api.
 func TestParityPaths(t *testing.T) {
+	t.Parallel()
 	rec := &recorder{}
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { rec.add(received(r)) }))
 	defer srv.Close()
@@ -97,6 +99,7 @@ func TestParityPaths(t *testing.T) {
 // TestParityDottedService has a service URL with ".." in its path, which is
 // sent as it is. What follows it may still not leave the service.
 func TestParityDottedService(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	rec := &recorder{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -131,6 +134,7 @@ func TestParityDottedService(t *testing.T) {
 // TestParityProxyValues tries values of HTTP_PROXY and NO_PROXY. A proxy that
 // is used answers; without one the name does not resolve.
 func TestParityProxyValues(t *testing.T) {
+	t.Parallel()
 	rec := &recorder{}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec.add(received(r))
@@ -232,6 +236,7 @@ func secure(t *testing.T, cert tls.Certificate, version uint16) (url string, ask
 // TestParityIssuedCA connects to servers whose certificate is a CA that
 // another trusted certificate signed, what `openssl req -x509 -CA` makes.
 func TestParityIssuedCA(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	loopback := []net.IP{net.IPv4(127, 0, 0, 1)}
 	hour := time.Hour
@@ -349,6 +354,7 @@ func TestParityIssuedCA(t *testing.T) {
 // certificate without having its key, which only the handshake's signature
 // tells.
 func TestParityStolenCertificate(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	cert, text := certificate{ca: true, from: -time.Hour, to: time.Hour, ips: []net.IP{net.IPv4(127, 0, 0, 1)}}.own(t)
 	thief, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -379,6 +385,7 @@ func TestParityStolenCertificate(t *testing.T) {
 // TestParityDowngrade follows a redirect from https to http on the same
 // address, and one to https from http.
 func TestParityDowngrade(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	var asked atomic.Int64
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -414,6 +421,7 @@ func TestParityDowngrade(t *testing.T) {
 // logged in, which deserves a warning, and to one that only an issue URL names,
 // which is refused.
 func TestParityTokenWarning(t *testing.T) {
+	t.Parallel()
 	var asked atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
 	defer srv.Close()
@@ -446,6 +454,7 @@ func TestParityTokenWarning(t *testing.T) {
 
 // TestParityHeads sends response heads and header values past the usual.
 func TestParityHeads(t *testing.T) {
+	t.Parallel()
 	rec := &recorder{}
 	raw := func(w http.ResponseWriter, text string) {
 		c, _, err := http.NewResponseController(w).Hijack()
@@ -480,6 +489,7 @@ func TestParityHeads(t *testing.T) {
 // away to wait for, and some that are no date. Go tries again only then. The
 // longest wait is 30 seconds.
 func TestParityRetryAfter(t *testing.T) {
+	t.Parallel()
 	for _, v := range []string{"Friday, 01-Jan-60 00:00:00 GMT", "Fri Jan  1 00:00:00 2100", "Fri, 01 Jan 2100 00:00:00 GMT", "Fri, 01 Jan 99999999999999999 00:00:00 GMT", "Fri, 99999999999999999 Jan 2030 00:00:00 GMT", "Fri, 01 Jan 2100 00:00:00 UTC", "31", "1"} {
 		t.Run(v, func(t *testing.T) {
 			t.Parallel()
@@ -549,6 +559,7 @@ func TestParityMemory(t *testing.T) {
 
 // TestParityShapes answers commands with JSON of another shape, or none.
 func TestParityShapes(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{"", " ", "<html>", `[{"idReadable":`, `[{]`, "nope", `"`, "[1,]", "[] trailing"} {
 		rec := &recorder{}
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -563,6 +574,7 @@ func TestParityShapes(t *testing.T) {
 // TestParityPlainServer asks a server without TLS over https, which is what a
 // wrong scheme in a login or an issue URL does.
 func TestParityPlainServer(t *testing.T) {
+	t.Parallel()
 	rec := &recorder{}
 	srv := httptest.NewServer(http.NotFoundHandler())
 	defer srv.Close()

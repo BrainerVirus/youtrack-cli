@@ -809,6 +809,7 @@ reduce range(100000) as $i (0; . + $i)
 
 // TestParityQueries runs every query with its output not on a terminal.
 func TestParityQueries(t *testing.T) {
+	t.Parallel()
 	url := docServer(t, map[string]string{"/api/doc": document})
 	list := append(lines(queries), ".a\n| map(\n.x)", ".a\n| map(\n)", "\n\n.[", " ", "# only")
 	same(t, list, func(q string) invocation {
@@ -819,6 +820,7 @@ func TestParityQueries(t *testing.T) {
 // TestParityMath sweeps the math functions. Those of exact must print the same
 // digits; the others come from another library and may differ in the last ones.
 func TestParityMath(t *testing.T) {
+	t.Parallel()
 	url := docServer(t, map[string]string{"/api/doc": document})
 	exact := "floor ceil round trunc sqrt fabs cbrt log log10 logb significand fmod drem ldexp"
 	others := "log2 sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 exp10 expm1 log1p gamma tgamma lgamma erf erfc j0 j1 y0 y1 atan2 hypot pow jn yn"
@@ -1049,6 +1051,7 @@ a {{- .n -}} b {{ .n }} c
 
 // TestParityTemplates runs every template.
 func TestParityTemplates(t *testing.T) {
+	t.Parallel()
 	url := docServer(t, map[string]string{"/api/doc": document})
 	list := append(lines(templates), "a\n{{- .n }}\n{{ .n -}}\n b", "x\n\n  {{.s.y}}", "a\n{{if .n}}\n{{nope}}", "{{.n\n\n", "{{range .a}}{{.}}\n{{end}}")
 	run := func(tmpl string) invocation {
@@ -1065,6 +1068,7 @@ func TestParityTemplates(t *testing.T) {
 
 // TestParityColor covers colored JSON, whole and filtered.
 func TestParityColor(t *testing.T) {
+	t.Parallel()
 	url := docServer(t, map[string]string{"/api/doc": document, "/api/two": "{} [] [{}]", "/api/empty": "", "/api/bad": `nope`})
 	color := []string{"CLICOLOR_FORCE=1"}
 	list := []string{".", ".o", ".n", ".s", ".a", "[]", "{}", "[[],{}]", ".csv", "5", "[.html]", "nope"}
@@ -1079,6 +1083,7 @@ func TestParityColor(t *testing.T) {
 // TestParityWidth lays out tables for a terminal: one that GH_FORCE_TTY makes
 // up, and a real one of 130 columns whose output goes to a pipe.
 func TestParityWidth(t *testing.T) {
+	t.Parallel()
 	word := strings.Repeat("wide ", 20)
 	url := docServer(t, map[string]string{"/api/doc": `{"s":"` + word + `"}`})
 	template := `{{tablerow .s .s}}{{tablerow "a" "b"}}`
@@ -1105,6 +1110,7 @@ func TestParityWidth(t *testing.T) {
 
 // TestParityDocuments feeds documents that are not, or barely, JSON.
 func TestParityDocuments(t *testing.T) {
+	t.Parallel()
 	docs := []string{
 		"<html>", "", "  ", `{"a":1`, "[1,2", `{"a" 1}`, "{a:1}", "[1,]", `{"a":1,}`, `{"a":tru}`, "nul", "01", "1.", "-", "1e", `"abc`,
 		`"a\x"`, `"a\u12"`, "\"\t\"", "{} x", "[1 2]", `"\ud800"`, `"\ud83d\ude00"`, `{"a":1,"a":2}`, "1e400", "[1e400]", `{"a":{"b":}}`,
@@ -1273,6 +1279,7 @@ func requestMux(elsewhere string) *http.ServeMux {
 
 // TestParityRequests compares whole requests, redirects, retries and headers.
 func TestParityRequests(t *testing.T) {
+	t.Parallel()
 	rec := &recorder{}
 	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		rec.add("ELSEWHERE " + received(r))
@@ -1307,6 +1314,7 @@ func TestParityRequests(t *testing.T) {
 
 // TestParityIPv6 connects to a server on the IPv6 loopback address.
 func TestParityIPv6(t *testing.T) {
+	t.Parallel()
 	l, err := net.Listen("tcp", "[::1]:0")
 	if err != nil {
 		t.Skip("no IPv6 here")
@@ -1323,6 +1331,7 @@ func TestParityIPv6(t *testing.T) {
 // TestParityProxy sends requests for a host that does not exist through a
 // proxy on loopback.
 func TestParityProxy(t *testing.T) {
+	t.Parallel()
 	rec := &recorder{}
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec.add(received(r))
@@ -1388,6 +1397,7 @@ func (c certificate) own(t *testing.T) (tls.Certificate, []byte) {
 // TestParityTLS connects to servers whose certificate is their own, trusted by
 // SSL_CERT_FILE or not. The time in an expiry error differs in every run.
 func TestParityTLS(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	loopback := []net.IP{net.IPv4(127, 0, 0, 1)}
 	server := []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
@@ -1450,6 +1460,7 @@ func TestParityTLS(t *testing.T) {
 
 // TestParityDebug compares the --debug log, whose times differ in every run.
 func TestParityDebug(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Date", "Thu, 24 Dec 2026 00:00:00 GMT")

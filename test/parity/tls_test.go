@@ -426,6 +426,7 @@ var issuerFlaws = map[string]func(*forged){
 // TestParityFlaws has a chain of a trusted certificate, an intermediate and the
 // server's with one flaw at a time. No build may send the token.
 func TestParityFlaws(t *testing.T) {
+	t.Parallel()
 	builds(t)
 	check := func(name string, spoil func(root, middle, server *forged)) {
 		t.Run(name, func(t *testing.T) {
@@ -585,6 +586,7 @@ func TestParityFlaws(t *testing.T) {
 
 // TestParityChains has chains that are good, which both builds must accept.
 func TestParityChains(t *testing.T) {
+	t.Parallel()
 	builds(t)
 	check := func(name string, key *ecdsa.PrivateKey, store [][]byte, chain ...[]byte) {
 		t.Run(name, func(t *testing.T) {
@@ -712,6 +714,7 @@ func subjectOf(name string) func(*forged) {
 // TestParityTrustPlaces puts the trusted certificate in a file, in a directory
 // and behind a link there.
 func TestParityTrustPlaces(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	root := authorityOf("root", nil)
 	server := serverOf(root)
@@ -755,6 +758,7 @@ func TestParityTrustPlaces(t *testing.T) {
 // TestParityTrustedProxy asks a proxy over TLS, which gets the token of a
 // request to http, with a trusted certificate that has expired.
 func TestParityTrustedProxy(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	for name, age := range map[string]time.Duration{"valid": time.Hour, "expired": -time.Hour} {
 		t.Run(name, func(t *testing.T) {
@@ -782,6 +786,7 @@ func TestParityTrustedProxy(t *testing.T) {
 // stores with some of their certificates. PARITY_CHAINS says how many, and
 // PARITY_SEED repeats a run.
 func TestParityRandomChains(t *testing.T) {
+	t.Parallel()
 	builds(t)
 	number := func(name string, or int) int {
 		if n, err := strconv.Atoi(os.Getenv(name)); err == nil {

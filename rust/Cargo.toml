@@ -38,6 +38,13 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# A release that builds fast, for the parity suite in CI: it behaves the same, only bigger and slower.
+[profile.ci]
+inherits = "release"
+opt-level = 1
+lto = false
+codegen-units = 16
+
 [target."cfg(windows)".dependencies]
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_Console", "Win32_System_Registry"] }

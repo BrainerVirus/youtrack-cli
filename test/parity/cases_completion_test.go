@@ -245,6 +245,7 @@ func complete(t *testing.T, bin string, env, words []string) (outcome, time.Dura
 // TestCompletionWithoutAnswer asks for issues and projects where there is no
 // login or no server that answers: nothing is suggested, within the limit.
 func TestCompletionWithoutAnswer(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	silent, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -367,6 +368,7 @@ end
 // here, as an installed completion, and compares what Tab offers with each
 // binary called ytrack on PATH.
 func TestCompletionInShells(t *testing.T) {
+	t.Parallel()
 	goBin, ports := binaries(t)
 	yt := cmdtest.NewFakeYouTrack(t, "")
 	yt.SeedSampleIssues()

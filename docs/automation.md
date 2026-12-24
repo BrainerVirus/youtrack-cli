@@ -134,9 +134,10 @@ Issues and labels use the workflow's own token where it is enough.
 3. Add a ruleset on `main`: pull requests required (squash only, no
    approvals needed, since the `upstream/*` PRs are opened with the
    maintainer's token and cannot be self-approved), the `CI` checks `lint`,
-   and `test (…)` and `rust (…)` for `ubuntu-latest`, `macos-latest` and
-   `windows-latest` required (`rust` tests what ships; without it a crate
-   update could merge on the Go tests alone), no force pushes or deletion, and
+   and `test (…)`, `rust (…)`, `parity (…)` and `upgrade (…)` for
+   `ubuntu-latest`, `macos-latest` and `windows-latest` required (the last
+   three test what ships; without them a crate update could merge on the Go
+   tests alone), no force pushes or deletion, and
    Repository admin as the only bypass. Without required checks auto-merge would merge at once instead of
    waiting for CI. The `Workflows` job `lint-workflows` (actionlint and
    zizmor) stays optional: it runs only when `.github/` changes, so requiring

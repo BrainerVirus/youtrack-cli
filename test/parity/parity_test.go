@@ -111,15 +111,18 @@ func run(t *testing.T, bin string, args []string) outcome {
 // with the Go binary PARITY_GO on output, exit code and the requests it sends.
 // It is skipped without them.
 func TestParity(t *testing.T) {
+	t.Parallel()
 	goBin, ports := os.Getenv("PARITY_GO"), os.Getenv("PARITY_PORTS")
 	if goBin == "" || ports == "" {
 		t.Skip("set PARITY_GO=<path> and PARITY_PORTS=<name>=<path>,...")
 	}
 	for _, args := range slices.Concat(listCases, apiCases, authCases, completionCases, doctorCases, readCases, skillCases, upgradeCases, workCases, writeCases) {
-		want := run(t, goBin, args)
 		for port := range strings.SplitSeq(ports, ",") {
 			name, bin, _ := strings.Cut(port, "=")
-			t.Run(name+"/"+strings.Join(args, " "), func(t *testing.T) { compare(t, run(t, bin, args), want) })
+			t.Run(name+"/"+strings.Join(args, " "), func(t *testing.T) {
+				t.Parallel()
+				compare(t, run(t, bin, args), run(t, goBin, args))
+			})
 		}
 	}
 }

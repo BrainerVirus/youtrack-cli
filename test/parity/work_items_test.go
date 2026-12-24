@@ -80,6 +80,7 @@ func onWork(t *testing.T, name string, maxTop int, args []string, instead ...ans
 
 // TestParityWorkNotFound compares messages that name the host.
 func TestParityWorkNotFound(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{
 		{"work-item", "list", "NOPE-1"},
 		{"work-item", "list", "https://a.example/issue/NSR-40"},
@@ -118,6 +119,7 @@ var workRequests = []struct {
 
 // TestParityWorkFailures lets each request of each command fail in turn.
 func TestParityWorkFailures(t *testing.T) {
+	t.Parallel()
 	for _, c := range workRequests {
 		for _, at := range c.sends {
 			for _, how := range []answer{
@@ -145,6 +147,7 @@ func TestParityWorkFailures(t *testing.T) {
 
 // TestParityWorkAnswers compares answers the sample data does not have.
 func TestParityWorkAnswers(t *testing.T) {
+	t.Parallel()
 	const odd = `[{}, {"id":"1-1","date":null,"duration":null,"author":null,"type":null,"text":null,"issue":null},
 {"id":"1-2","date":0,"duration":{},"author":{},"type":{},"text":"a\u001b[31mb\tc\nd \u2028 <&>","issue":{}},
 {"id":"1-3","date":1791331199999,"duration":{"minutes":61,"presentation":""},"author":{"login":"jdoe","fullName":null},"type":{"name":"T"},"issue":{"idReadable":"NSR-41"}},
@@ -244,6 +247,7 @@ func sameInputs(t *testing.T, inputs []string, in func(input string) invocation)
 
 // TestParityWorkDurations compares how both builds read and word durations.
 func TestParityWorkDurations(t *testing.T) {
+	t.Parallel()
 	url := echoServer(t)
 	r := rand.New(rand.NewPCG(1, 2)) // repeatable inputs
 	numbers := []string{
@@ -269,6 +273,7 @@ func TestParityWorkDurations(t *testing.T) {
 
 // TestParityWorkDays compares how both builds read and word days.
 func TestParityWorkDays(t *testing.T) {
+	t.Parallel()
 	url := echoServer(t)
 	r := rand.New(rand.NewPCG(3, 4)) // repeatable inputs
 	inputs := []string{
@@ -288,6 +293,7 @@ func TestParityWorkDays(t *testing.T) {
 // real one, so it uses zones on both sides of UTC: at any time some of them
 // are in another day.
 func TestParityWorkToday(t *testing.T) {
+	t.Parallel()
 	b, url := builds(t), echoServer(t)
 	names := []string{"UTC", "Local", "", "Nope/Nope", "America", "zone.tab", "../Tokyo", "/usr/share/zoneinfo/Asia/Tokyo", `\x`, "EST5EDT", "EST5EDT4,M3.2.0,M11.1.0", ":", "etc/gmt+12", "pacific/kiritimati"}
 	for h := -14; h <= 12; h++ {
@@ -327,6 +333,7 @@ func TestParityWorkToday(t *testing.T) {
 
 // TestParityLocalTime compares the zone jq and templates call local.
 func TestParityLocalTime(t *testing.T) {
+	t.Parallel()
 	b, url := builds(t), echoServer(t)
 	for _, tz := range []string{"", ":", "UTC", "Europe/Berlin", ":Europe/Berlin", "/usr/share/zoneinfo/Asia/Tokyo", "europe/berlin", "Nope/Nope", "EST5EDT4,M3.2.0,M11.1.0", "../Tokyo"} {
 		for _, output := range [][]string{
@@ -378,6 +385,7 @@ func (s step) onURL(host string) step {
 // TestParityWorkHosts compares which host each command uses, with two logged
 // in, a folder rule and issue URLs. Every host is on loopback.
 func TestParityWorkHosts(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	const open = "default_host: \"{A}\"\nhosts:\n  \"{A}\": {url: \"http://{A}\", user: jdoe, storage: file}\n  \"{B}\": {url: \"http://{B}\", user: jroe, storage: file}\n"
 	fenced := strings.Replace(open, "user: jroe", "user: jroe, paths: [\"~/work/**\"]", 1)
@@ -481,6 +489,7 @@ func onTerminal(t *testing.T, bin string, width int, input string, env, args []s
 
 // TestParityWorkTerminal compares colors, widths and questions.
 func TestParityWorkTerminal(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	for _, c := range []struct{ line, input string }{
 		{"work-item list NSR-40", ""},

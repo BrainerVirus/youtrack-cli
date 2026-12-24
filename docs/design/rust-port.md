@@ -208,7 +208,7 @@ client, so no async runtime or second HTTP library is linked. That starts from
 ## How it is built and released
 
 - `rust-toolchain.toml` pins the compiler for everyone; `scripts/upstream` opens an issue for a new one.
-- `.github/workflows/build.yml` builds each of the six platforms on a machine of its own kind and runs
+- `.github/workflows/build.yml` builds each of the six platforms on a machine that can run it, and runs
   the result there. `release.yml` calls it for a tag, packs the archives with `scripts/release`, signs
   the checksums with cosign and publishes. The job that signs compiles nothing. This replaced
   GoReleaser, which builds on one machine and could not run what it built.

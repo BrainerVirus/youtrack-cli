@@ -9,6 +9,7 @@ import (
 // Beyond being the same in both builds, what they print must not depend on
 // the language.
 func TestParityLanguage(t *testing.T) {
+	t.Parallel()
 	b := builds(t)
 	l := newLab(t)
 	seed := func(l *lab) {

@@ -1,6 +1,6 @@
 name: Build
 
-# The release build of every platform, each on a machine of its own kind, so the
+# The release build of every platform, each on a machine that can run it, so the
 # binary also runs before it ships. release.yml calls it for a tag; a pull request
 # that touches the build runs it without releasing anything.
 on:
@@ -39,7 +39,8 @@ jobs:
           # musl, so one binary runs on every Linux, old or without glibc.
           - { os: ubuntu-latest, platform: linux_amd64, target: x86_64-unknown-linux-musl }
           - { os: ubuntu-24.04-arm, platform: linux_arm64, target: aarch64-unknown-linux-musl }
-          - { os: macos-15-intel, platform: darwin_amd64, target: x86_64-apple-darwin }
+          # On an Apple silicon runner, whose Rosetta also runs it: the Intel ones need twice the time.
+          - { os: macos-latest, platform: darwin_amd64, target: x86_64-apple-darwin }
           - { os: macos-latest, platform: darwin_arm64, target: aarch64-apple-darwin }
           - { os: windows-latest, platform: windows_amd64, target: x86_64-pc-windows-msvc }
           - { os: windows-11-arm, platform: windows_arm64, target: aarch64-pc-windows-msvc }

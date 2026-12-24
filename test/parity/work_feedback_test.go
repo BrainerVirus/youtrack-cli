@@ -198,6 +198,7 @@ func (h feedbackHome) private(more ...string) []string {
 // TestParityFeedback compares the issue each build shows and sends, with fake
 // programs on PATH.
 func TestParityFeedback(t *testing.T) {
+	t.Parallel()
 	const ghOn = `if [ "$1" = auth ]; then echo noise; echo noise >&2; exit 0; fi`
 	const ghOff = `if [ "$1" = auth ]; then exit 1; fi`
 	t.Run("shown, not sent", func(t *testing.T) {
@@ -296,6 +297,7 @@ func TestParityFeedback(t *testing.T) {
 
 // TestParityFeedbackPrompts answers the questions on a terminal.
 func TestParityFeedbackPrompts(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, input string
 		args        []string
@@ -347,6 +349,7 @@ func TestParityFeedbackPrompts(t *testing.T) {
 // TestParityFeedbackScrub compares the scrubbed text of many random mixes of
 // private names, addresses, paths, tokens and words that must stay.
 func TestParityFeedbackScrub(t *testing.T) {
+	t.Parallel()
 	h := newFeedbackHome(t)
 	mangled := strings.NewReplacer("/", "-", ".", "-").Replace(h.home)
 	parts := []string{
@@ -406,6 +409,7 @@ func TestParityFeedbackScrub(t *testing.T) {
 // TestParityFeedbackCommand compares the command line in the issue. Nothing
 // here runs: each line is only text for --command.
 func TestParityFeedbackCommand(t *testing.T) {
+	t.Parallel()
 	h := newFeedbackHome(t)
 	for _, line := range []string{
 		"ytrack", "ytrack --help", "ytrack issue view --help KRN-1", "ytrack issue list -h", "ytrack --version", "ytrack -v x", "ytrack help issue", "ytrack completion bash",
