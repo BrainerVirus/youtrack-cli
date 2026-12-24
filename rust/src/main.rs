@@ -29,7 +29,9 @@ use std::process::ExitCode;
 
 use config::App;
 use fault::{Fault, Result, guidance, quoted, usage};
-use flags::{CmdSpec, Parsed, command_path, load_spec, suggest_commands, suggest_flags};
+use flags::{
+    CmdSpec, Parsed, command_path, load_spec, number_hint, suggest_commands, suggest_flags,
+};
 use output::{Io, Style, paint, print, sanitize};
 
 /// Set by the release build; it must be the plain release version (docs/design/rust-port.md).
@@ -71,8 +73,8 @@ fn unknown_command<T>(path: &str, words: &[String]) -> Result<T> {
 
 fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
     let path = spec.path.clone();
-    // `auth paths` has subcommands and also runs by itself.
-    let group = !spec.subs.is_empty() && path != "auth paths";
+    // These have subcommands and also run by themselves.
+    let group = !spec.subs.is_empty() && path != "auth paths" && path != "issue comment";
     let p = match Parsed::parse(spec, words) {
         Ok(p) => p,
         Err(f) if group && !f.args.is_empty() => return unknown_command(&path, &f.args),
@@ -199,7 +201,11 @@ fn report(io: &Io, f: &Fault, ran: &str) {
         )
     );
     if let Fault::Usage { suggest, .. } = f {
-        let g = guidance(suggest);
+        let g = if suggest.is_empty() {
+            load_spec(ran).map_or(String::new(), |s| number_hint(&s, &words()))
+        } else {
+            guidance(suggest)
+        };
         if !g.is_empty() {
             eprintln!("{}", sanitize(&g, false));
         }
@@ -212,11 +218,16 @@ fn report(io: &Io, f: &Fault, ran: &str) {
     }
 }
 
-fn main() -> ExitCode {
-    let words: Vec<String> = std::env::args_os()
+/// The command line after the program's name.
+fn words() -> Vec<String> {
+    std::env::args_os()
         .skip(1)
         .map(|w| w.to_string_lossy().into_owned())
-        .collect();
+        .collect()
+}
+
+fn main() -> ExitCode {
+    let words = words();
     let mut io = Io::system();
     if color_off(&words) {
         (io.color, io.err_color) = (false, false);

@@ -34,6 +34,7 @@ use ureq::{Agent, http};
 
 use crate::config::env;
 use crate::fault::{Fault, Result, quoted};
+use crate::jq::{Escape, Json, Reader, prettify};
 use crate::output::rfc3339;
 
 /// Request headers in the order given, with canonical names.
@@ -72,6 +73,26 @@ struct ErrorBody {
     error_description: Option<String>,
 }
 
+/// A body too large to hold in memory. It is opened again for each redirect that resends it.
+pub struct Upload<'a> {
+    pub content_type: String,
+    /// Exactly what the reader gives; a reader that cannot must fail instead of ending early.
+    pub length: u64,
+    pub open: &'a dyn Fn() -> std::io::Result<Box<dyn Read>>,
+}
+
+#[derive(Clone, Copy)]
+enum Payload<'a> {
+    Bytes(&'a [u8]),
+    Upload(&'a Upload<'a>),
+}
+
+/// Where the body of a successful answer goes instead of memory.
+struct Sink<'a> {
+    to: &'a mut dyn Write,
+    written: u64,
+}
+
 /// A request that got no response, as Go words it.
 struct NetError {
     msg: String,
@@ -108,6 +129,7 @@ impl Response {
             Some(ureq::Error::Io(e)) if e.kind() == ErrorKind::UnexpectedEof => {
                 Err("unexpected EOF".into())
             }
+            Some(ureq::Error::Io(e)) => Err(e.to_string()),
             Some(e) => Err(e.to_string()),
         }
     }
@@ -148,7 +170,8 @@ pub struct Url {
     /// The path as written, still escaped.
     pub path: String,
     pub query: Option<String>,
-    has_user: bool,
+    /// The user info of the URL, "" without any. Never print it whole.
+    user: String,
 }
 
 impl Url {
@@ -184,12 +207,20 @@ impl Url {
                 .into(),
             path: escape_path(path),
             query,
-            has_user: authority.contains('@'),
+            user: authority.rsplit_once('@').map_or("", |(u, _)| u).into(),
         })
     }
 
-    /// A Location header against this URL.
+    /// A Location header, or another reference of the server, against this URL. Errors quote it as
+    /// it was given.
     fn join(&self, location: &str) -> std::result::Result<Url, String> {
+        self.resolve(location).map_err(|e| {
+            let why = e.rsplit_once("\": ").map_or(e.as_str(), |(_, why)| why);
+            format!("parse {}: {why}", quoted(location))
+        })
+    }
+
+    fn resolve(&self, location: &str) -> std::result::Result<Url, String> {
         let scheme = location.split([':', '/', '?', '#']).next().unwrap_or("");
         if location[scheme.len()..].starts_with("://") && !scheme.is_empty() {
             return Url::parse(location);
@@ -213,8 +244,14 @@ impl Url {
         Ok(u)
     }
 
+    /// The URL without its query and with any password hidden, as Go shows it.
     fn redacted(&self) -> String {
-        format!("{}://{}{}", self.scheme, self.host, self.path)
+        let user = match self.user.split_once(':') {
+            Some((name, _)) => format!("{name}:xxxxx@"),
+            None if self.user.is_empty() => String::new(),
+            None => format!("{}@", self.user),
+        };
+        format!("{}://{user}{}{}", self.scheme, self.host, self.path)
     }
 
     fn target(&self) -> String {
@@ -232,7 +269,7 @@ impl Url {
 
 impl fmt::Display for Url {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(&self.redacted())?;
+        write!(f, "{}://{}{}", self.scheme, self.host, self.path)?;
         match &self.query {
             Some(q) => write!(f, "?{q}"),
             None => Ok(()),
@@ -348,7 +385,8 @@ impl Client {
         method: &str,
         url: &Url,
         headers: &Headers,
-        body: Option<&[u8]>,
+        body: Option<Payload>,
+        sink: Option<&mut Sink>,
     ) -> std::result::Result<Response, NetError> {
         let authorized = !self.token.is_empty() && self.in_scope(url);
         let mut sent = headers.clone();
@@ -365,7 +403,7 @@ impl Client {
             ));
         }
         let started = Instant::now();
-        let result = self.exchange(method, url, sent, authorized, body);
+        let result = self.exchange(method, url, sent, authorized, body, sink);
         if self.debug {
             let took = go_duration(started.elapsed());
             match &result {
@@ -381,13 +419,15 @@ impl Client {
         result
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn exchange(
         &self,
         method: &str,
         url: &Url,
         sent: Headers,
         authorized: bool,
-        body: Option<&[u8]>,
+        body: Option<Payload>,
+        sink: Option<&mut Sink>,
     ) -> std::result::Result<Response, NetError> {
         let given = |name: &str| sent.iter().any(|(n, v)| n == name && !v.is_empty());
         // As Go does: ask for gzip and undo it, unless the caller chose an encoding.
@@ -416,7 +456,8 @@ impl Client {
                 req = req.header(name, value);
             }
         }
-        let bodyless = body.is_none_or(<[u8]>::is_empty);
+        let body = body.filter(|b| !matches!(b, Payload::Bytes([])));
+        let bodyless = body.is_none();
         if bodyless && matches!(method, "POST" | "PUT" | "PATCH") {
             req = req.header("Content-Length", "0");
         }
@@ -435,8 +476,23 @@ impl Client {
             timeout: false,
             transient: false,
         };
-        let result = match body.filter(|b| !b.is_empty()) {
-            Some(bytes) => self.agent.run(req.body(bytes).map_err(built)?),
+        let result = match body {
+            Some(Payload::Bytes(bytes)) => self.agent.run(req.body(bytes).map_err(built)?),
+            Some(Payload::Upload(upload)) => {
+                let mut reader = (upload.open)().map_err(ureq::Error::Io)?;
+                let req = req.header("Content-Length", upload.length);
+                let body = ureq::SendBody::from_reader(&mut *reader);
+                self.agent.run(req.body(body).map_err(built)?)
+            }
+            // A download may take as long as it needs: only the wait for the answer and each
+            // pause in it are limited.
+            None if sink.is_some() => {
+                let req = req.body(()).map_err(built)?;
+                let limit = Some(self.timeout);
+                let config = self.agent.configure_request(req).timeout_global(None);
+                let config = config.timeout_connect(limit).timeout_recv_response(limit);
+                self.agent.run(config.timeout_per_read(limit).build())
+            }
             None => self.agent.run(req.body(()).map_err(built)?),
         };
         let mut resp = result.map_err(NetError::from)?;
@@ -459,14 +515,24 @@ impl Client {
             .collect();
         let mut received = vec![];
         let mut cut = None;
-        if method != "HEAD" {
-            let body = resp.body_mut().with_config().limit(u64::MAX);
-            cut = body.reader().read_to_end(&mut received).err();
-        }
         let packed = headers
             .iter()
             .any(|(n, v)| n == "Content-Encoding" && v.eq_ignore_ascii_case("gzip"));
-        if gzip && packed {
+        let sink = sink.filter(|_| (200..300).contains(&code));
+        let streamed = sink.is_some();
+        if let Some(sink) = sink {
+            let body = resp.body_mut().with_config().limit(u64::MAX).reader();
+            cut = if gzip && packed {
+                sink.fill(flate2::read::MultiGzDecoder::new(body))
+            } else {
+                sink.fill(body)
+            }
+            .err();
+        } else if method != "HEAD" {
+            let body = resp.body_mut().with_config().limit(u64::MAX);
+            cut = body.reader().read_to_end(&mut received).err();
+        }
+        if gzip && packed && !streamed {
             headers.retain(|(n, _)| n != "Content-Encoding" && n != "Content-Length");
             let packed = std::mem::take(&mut received);
             if !packed.is_empty() {
@@ -495,7 +561,8 @@ impl Client {
         method: &str,
         url: &str,
         headers: &Headers,
-        body: Option<&[u8]>,
+        body: Option<Payload>,
+        mut sink: Option<&mut Sink>,
     ) -> std::result::Result<Response, NetError> {
         let fail = |url: &str, e: NetError| NetError {
             msg: format!("{} {}: {}", verb(method), quoted(url), e.msg),
@@ -527,7 +594,7 @@ impl Client {
         let mut hops = 0;
         loop {
             let resp = self
-                .round_trip(&hop, &url, &headers, body)
+                .round_trip(&hop, &url, &headers, body, sink.as_deref_mut())
                 .map_err(|e| fail(&url.to_string(), e))?;
             let location = resp.header("Location").to_string();
             if !matches!(resp.code, 301 | 302 | 303 | 307 | 308) || location.is_empty() {
@@ -577,7 +644,7 @@ impl Client {
                     next.redacted(),
                     self.base
                 )
-            } else if next.has_user {
+            } else if !next.user.is_empty() {
                 "refusing redirect to a URL with credentials".into()
             } else {
                 String::new()
@@ -627,7 +694,7 @@ impl Client {
             );
             let half = 250_000_000 * attempt;
             let mut wait = Duration::from_nanos(half + jitter % (half + 1));
-            let result = self.follow(method, &url, headers, body);
+            let result = self.follow(method, &url, headers, body.map(Payload::Bytes), None);
             let why = match &result {
                 Ok(r) if attempt < last && matches!(r.code, 429 | 502 | 503 | 504) => {
                     match retry_after(r.header("Retry-After")) {
@@ -642,14 +709,7 @@ impl Client {
                 _ => String::new(),
             };
             if why.is_empty() {
-                let short = url.split(['?', '#']).next().unwrap_or_default();
-                return result.map_err(|e| {
-                    if e.timeout {
-                        self.timed_out(method, short)
-                    } else {
-                        Fault::Other(e.msg)
-                    }
-                });
+                return result.map_err(|e| self.unanswered(e, method, &url));
             }
             attempt += 1;
             if self.debug {
@@ -660,6 +720,14 @@ impl Client {
                 ));
             }
             sleep(wait);
+        }
+    }
+
+    fn unanswered(&self, e: NetError, method: &str, url: &str) -> Fault {
+        if e.timeout {
+            self.timed_out(method, url.split(['?', '#']).next().unwrap_or_default())
+        } else {
+            Fault::Other(e.msg)
         }
     }
 
@@ -724,18 +792,21 @@ impl Client {
         }
         let r = self.send(method, path, &headers, body.map(str::as_bytes))?;
         self.check(&r)?;
-        if let Err(why) = r.body() {
-            let short = path.split('?').next().unwrap_or_default();
-            let why = match r.cut {
-                Some(ureq::Error::Timeout(_)) => self
-                    .timed_out(method, &format!("{}{short}", self.base))
-                    .message()
-                    .to_string(),
-                _ => why,
-            };
-            return Err(Fault::Other(format!("decoding {short} response: {why}")));
-        }
-        Ok(r.received)
+        self.whole(r, method, path)
+    }
+
+    /// The body of an answer, or a Fault that says how reading it failed.
+    fn whole(&self, r: Response, method: &str, path: &str) -> Result<Vec<u8>> {
+        let why = match (r.body(), &r.cut) {
+            (Ok(_), _) => return Ok(r.received),
+            (_, Some(ureq::Error::Timeout(_))) => {
+                let short = path.split('?').next().unwrap_or_default();
+                let f = self.timed_out(method, &format!("{}{short}", self.base));
+                f.message().to_string()
+            }
+            (Err(why), _) => why,
+        };
+        Err(Fault::Other(format!("decoding {path} response: {why}")))
     }
 
     pub fn json<T: DeserializeOwned>(
@@ -744,22 +815,151 @@ impl Client {
         path: &str,
         body: Option<&str>,
     ) -> Result<T> {
-        decode(&self.call(method, path, body)?, path)
+        decode(path, &self.call(method, path, body)?, &mut vec![])
+    }
+
+    /// POSTs a body that is read while it is sent.
+    pub fn upload(&self, path: &str, body: &Upload) -> Result<Vec<u8>> {
+        let headers = vec![("Content-Type".into(), body.content_type.clone())];
+        let url = format!("{}{path}", self.base);
+        let r = self
+            .follow("POST", &url, &headers, Some(Payload::Upload(body)), None)
+            .map_err(|e| self.unanswered(e, "POST", &url))?;
+        self.check(&r)?;
+        self.whole(r, "POST", path)
+    }
+
+    /// Writes the file at `reference`, a URL the server gave, to `to` and returns its size.
+    ///
+    /// The reference is absolute or a path from the server's root, which includes the service path.
+    /// One on another origin, or with credentials, is refused and not fetched. A download is not
+    /// tried again.
+    pub fn download(&self, reference: &str, to: &mut dyn Write) -> Result<u64> {
+        let invalid = |e: String| Fault::Other(format!("invalid file URL: {e}"));
+        let base = Url::parse(&self.base).map_err(invalid)?;
+        let url = base.join(reference).map_err(invalid)?;
+        let refuse = |why: &str| {
+            let shown = url.redacted();
+            Err(Fault::Other(format!(
+                "refusing to download from {shown}{why}"
+            )))
+        };
+        if !matches!(url.scheme.as_str(), "http" | "https") {
+            return refuse(": not http(s)");
+        }
+        if !url.user.is_empty() {
+            return refuse(": the URL holds credentials");
+        }
+        if url.scheme != base.scheme || !url.host.eq_ignore_ascii_case(&base.host) {
+            return refuse(&format!(": outside {}", base.redacted()));
+        }
+        let url = url.to_string();
+        let headers = vec![("Accept".into(), "*/*".into())];
+        let mut sink = Sink { to, written: 0 };
+        let r = self
+            .follow("GET", &url, &headers, None, Some(&mut sink))
+            .map_err(|e| self.unanswered(e, "GET", &url))?;
+        self.check(&r)?;
+        match (r.body(), &r.cut) {
+            (Ok(_), _) => Ok(sink.written),
+            (_, Some(ureq::Error::Timeout(_))) => {
+                Err(self.timed_out("GET", url.split('?').next().unwrap_or_default()))
+            }
+            (Err(why), _) => Err(Fault::Other(why)),
+        }
+    }
+
+    /// Reads the collection at `path`, which has a query already, from item `skip` on: `limit`
+    /// items, or all of them for 0. `take` gets each page and how many of its items are wanted, and
+    /// returns how many it had. A server may cap $top, so a short first page does not end the walk.
+    pub fn pages(
+        &self,
+        path: &str,
+        mut skip: usize,
+        limit: usize,
+        mut take: impl FnMut(&str, &[u8], usize) -> Result<usize>,
+    ) -> Result<()> {
+        const PAGE: usize = 100;
+        let (mut left, mut cap, mut first) = (limit, PAGE, true);
+        let started = Instant::now();
+        loop {
+            if started.elapsed() > self.timeout * 10 {
+                let after = go_duration(self.timeout * 10);
+                return Err(Fault::Other(format!(
+                    "paginated request stopped after {after} (10 times the request timeout)"
+                )));
+            }
+            let top = if limit > 0 { left.min(PAGE) } else { PAGE };
+            let path = format!("{path}&$skip={skip}&$top={top}");
+            let body = self.call("GET", &path, None)?;
+            let wanted = if limit > 0 { left } else { usize::MAX };
+            let n = take(&path, &body, wanted)?;
+            left = left.saturating_sub(n);
+            if (limit > 0 && left == 0) || n == 0 || (!first && n < top.min(cap)) {
+                return Ok(());
+            }
+            if first {
+                cap = top.min(n);
+            }
+            first = false;
+            skip += n;
+        }
     }
 }
 
-/// Reads the first JSON value of an answer, as Go's Decoder does; bad JSON is worded as there.
-pub fn decode<'a, T: Deserialize<'a>>(bytes: &'a [u8], path: &str) -> Result<T> {
-    let mut from = serde_json::Deserializer::from_slice(bytes);
-    T::deserialize(&mut from).map_err(|e| {
-        let why = match crate::jq::Reader::new(bytes).value(0) {
-            Err(_) if bytes.trim_ascii().is_empty() => "EOF".into(),
-            Err(why) if why == "unexpected end of JSON input" => "unexpected EOF".into(),
-            Err(why) => why,
-            Ok(_) => e.to_string(),
-        };
-        Fault::Other(format!("decoding {path} response: {why}"))
-    })
+impl Sink<'_> {
+    fn fill(&mut self, mut from: impl Read) -> std::io::Result<()> {
+        let mut part = vec![0; 64 << 10];
+        loop {
+            match from.read(&mut part) {
+                Ok(0) => return Ok(()),
+                Ok(n) => {
+                    self.to.write_all(&part[..n])?;
+                    self.written += n as u64;
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+/// The first JSON value of a response, as Go's decoder reads it: what follows is ignored, and half
+/// a surrogate pair or a byte that is not UTF-8 becomes U+FFFD. `mended` holds the text when it had
+/// to be changed for that.
+pub fn decode<'a, T: Deserialize<'a>>(
+    path: &str,
+    body: &'a [u8],
+    mended: &'a mut Vec<u8>,
+) -> Result<T> {
+    fn first<'a, T: Deserialize<'a>>(text: &'a [u8]) -> serde_json::Result<T> {
+        T::deserialize(&mut serde_json::Deserializer::from_slice(text))
+    }
+    if let Ok(v) = first(body) {
+        return Ok(v);
+    }
+    let fail = |why: String| Fault::Other(format!("decoding {path} response: {why}"));
+    let mut reader = Reader::new(body);
+    if reader.peek().is_none() {
+        return Err(fail("EOF".into()));
+    }
+    let mut text = String::new();
+    reader
+        .value(0)
+        .map(|v| match v {
+            // Go leaves an object empty for null.
+            Json::Null => text.push_str("{}"),
+            v => prettify(&mut text, &v, "", false, Escape::Go, 0),
+        })
+        .map_err(|e| {
+            fail(if e == "unexpected end of JSON input" {
+                "unexpected EOF".into()
+            } else {
+                e
+            })
+        })?;
+    *mended = text.into_bytes();
+    first(mended).map_err(|e| fail(format!("json: {e}")))
 }
 
 const REDACTED: &str = "[REDACTED]";
@@ -1869,6 +2069,7 @@ impl Transport for Tcp {
     }
 
     fn await_input(&mut self, t: NextTimeout) -> std::result::Result<bool, ureq::Error> {
+        let t = t.for_read();
         let until = time_left(t)?.map(|d| Instant::now() + d);
         loop {
             let left = until.map(|u| u.saturating_duration_since(Instant::now()));
@@ -1952,6 +2153,7 @@ impl<In: Transport> Connector<In> for Tap {
             whole_url: via.is_some(),
             credentials: via.and_then(|p| p.credentials()),
             fresh: false,
+            unsent: None,
         }))
     }
 }
@@ -1963,6 +2165,8 @@ struct Tapped {
     credentials: Option<String>,
     /// A request went out and its status line has not arrived.
     fresh: bool,
+    /// Why the server stopped reading a request body. It may have answered before it did.
+    unsent: Option<std::io::Error>,
 }
 
 impl Debug for Tapped {
@@ -1986,7 +2190,16 @@ impl Transport for Tapped {
             wire.target.take()
         };
         let Some(target) = target else {
-            return self.inner.transmit_output(amount, t);
+            if self.unsent.is_some() {
+                return Ok(());
+            }
+            return match self.inner.transmit_output(amount, t) {
+                Err(ureq::Error::Io(e)) if closed(&e) => {
+                    self.unsent = Some(e);
+                    Ok(())
+                }
+                done => done,
+            };
         };
         self.fresh = true;
         let sent = self.inner.buffers().output()[..amount].to_vec();
@@ -2011,7 +2224,14 @@ impl Transport for Tapped {
     }
 
     fn await_input(&mut self, t: NextTimeout) -> std::result::Result<bool, ureq::Error> {
-        let more = self.inner.await_input(t)?;
+        let more = match (self.inner.await_input(t), self.unsent.take()) {
+            (Ok(true), unsent) => {
+                self.unsent = unsent;
+                true
+            }
+            (_, Some(e)) if self.fresh => return Err(e.into()),
+            (done, _) => done?,
+        };
         if self.fresh {
             let input = self.inner.buffers().input();
             if let Some(end) = input.windows(2).position(|w| w == b"\r\n") {
@@ -2028,12 +2248,20 @@ impl Transport for Tapped {
     }
 
     fn is_open(&mut self) -> bool {
-        self.inner.is_open()
+        self.unsent.is_none() && self.inner.is_open()
     }
 
     fn is_tls(&self) -> bool {
         self.inner.is_tls()
     }
+}
+
+/// Whether a write failed because the other side closed the connection.
+fn closed(e: &std::io::Error) -> bool {
+    matches!(
+        e.kind(),
+        ErrorKind::BrokenPipe | ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted
+    )
 }
 
 pub fn now_ms() -> i64 {
