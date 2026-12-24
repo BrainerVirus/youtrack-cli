@@ -74,10 +74,21 @@ not ship.
 ## Other ways ytrack is installed
 
 - **Homebrew:** the cask downloads the same archives. Nothing changes.
-- **`go install`:** those builds do not upgrade themselves; they print
-  `go install …/cmd/ytrack@latest`. Once the Go code is gone, that would fail with a compiler message.
-  `cmd/ytrack` stays as a small Go program that says ytrack is now a prebuilt binary and prints the
-  install command for the platform.
+- **`go install`:** those builds carry no verifier, so `ytrack upgrade` prints
+  `go install …/cmd/ytrack@latest`, and installed copies cannot be changed. Once the Go code is gone,
+  `cmd/ytrack` becomes a small Go program that finishes the move by itself: on its first run it
+  downloads the release of its own version, checks the signature for that exact tag with sigstore-go,
+  the SHA-256 and the new binary's `ytrack version`, replaces itself, and runs the command it was
+  given. The user runs the one command they always ran, and the Rust build upgrades itself from then
+  on. The program prints one line on stderr, because a download should not be silent; stdout and the
+  exit code are the command's own.
+
+  Tried on 2026-12-24 with `go install …@latest` from a local module proxy and the real v0.10.1
+  release: the first run took 7 s, and later runs are the plain binary. Offline or in a read-only
+  folder it fails, changes nothing and tries again on the next run. Still to handle:
+  - The tag exists some minutes before its release files do: say so and ask to retry.
+  - Systems without a release build (FreeBSD, 32-bit): say how to build from source.
+  - Windows, where the running file has to be moved aside.
 - **`install.sh`, `install.ps1`:** same names, so nothing changes.
 
 ## Signature verification
