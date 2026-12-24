@@ -1,7 +1,9 @@
 //! The durations and dates of work items, by workit's rules, and the time zone that decides "today".
 
+use std::sync::OnceLock;
+
 use jiff::civil::Date;
-use jiff::tz::TimeZone;
+use jiff::tz::{TimeZone, TimeZoneDatabase};
 
 use crate::config::{Config, env, os_error};
 use crate::fault::{Fault, Result, quoted};
@@ -160,7 +162,11 @@ fn read_zone(name: &str, folders: &[String]) -> std::result::Result<TimeZone, St
     Err(first.unwrap_or_else(|| format!("unknown time zone {name}")))
 }
 
+/// Where the system keeps its zones; Windows has no such folder.
 fn zone_folders() -> Vec<String> {
+    if cfg!(windows) {
+        return vec![];
+    }
     ["share/zoneinfo", "share/lib/zoneinfo", "lib/locale/TZ"]
         .map(|f| format!("/usr/{f}"))
         .into_iter()
@@ -168,9 +174,15 @@ fn zone_folders() -> Vec<String> {
         .collect()
 }
 
-/// The system's zone: $TZ as Go reads it (a name or a file, else UTC), or /etc/localtime.
+/// The system's zone, which does not change while a command runs.
+pub fn system() -> &'static TimeZone {
+    static ZONE: OnceLock<TimeZone> = OnceLock::new();
+    ZONE.get_or_init(find_system)
+}
+
+/// $TZ as Go reads it (a name or a file, else UTC), or /etc/localtime.
 #[cfg(unix)]
-fn system() -> TimeZone {
+fn find_system() -> TimeZone {
     let zone = match std::env::var("TZ") {
         Err(_) => read_zone("localtime", &["/etc".into()]),
         Ok(tz) => match tz.strip_prefix(':').unwrap_or(&tz) {
@@ -182,12 +194,20 @@ fn system() -> TimeZone {
     zone.unwrap_or(TimeZone::UTC)
 }
 
+/// The zone of the Windows settings. Go does not read $TZ there.
 #[cfg(not(unix))]
-fn system() -> TimeZone {
-    TimeZone::system()
+fn find_system() -> TimeZone {
+    TimeZone::try_system_with_tz_env(None).unwrap_or(TimeZone::UTC)
 }
 
-/// The zone called `name`, from $ZONEINFO or the system's database.
+/// A zone of the database inside this program, which only the Windows build has. Its lookup ignores
+/// case, which Go's does not.
+fn bundled(name: &str) -> Option<TimeZone> {
+    let zone = TimeZoneDatabase::bundled().get(name).ok()?;
+    (zone.iana_name() == Some(name) && !zone.is_unknown()).then_some(zone)
+}
+
+/// The zone called `name`, from $ZONEINFO, the system's database or the bundled one.
 fn named(name: &str) -> std::result::Result<TimeZone, String> {
     if name.contains("..") || name.starts_with(['/', '\\']) {
         return Err("time: invalid location name".into());
@@ -197,13 +217,13 @@ fn named(name: &str) -> std::result::Result<TimeZone, String> {
     if !own.is_empty() {
         folders.insert(0, own);
     }
-    read_zone(name, &folders)
+    read_zone(name, &folders).or_else(|why| bundled(name).ok_or(why))
 }
 
 /// config.yml's timezone, else the system's.
 pub fn zone(c: &Config) -> Result<TimeZone> {
     match c.timezone().trim() {
-        "" | "Local" => Ok(system()),
+        "" | "Local" => Ok(system().clone()),
         "UTC" => Ok(TimeZone::UTC),
         name => named(name).map_err(|why| {
             let shown = quoted(c.timezone());

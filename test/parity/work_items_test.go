@@ -325,6 +325,23 @@ func TestParityWorkToday(t *testing.T) {
 	}
 }
 
+// TestParityLocalTime compares the zone jq and templates call local.
+func TestParityLocalTime(t *testing.T) {
+	b, url := builds(t), echoServer(t)
+	for _, tz := range []string{"", ":", "UTC", "Europe/Berlin", ":Europe/Berlin", "/usr/share/zoneinfo/Asia/Tokyo", "europe/berlin", "Nope/Nope", "EST5EDT4,M3.2.0,M11.1.0", "../Tokyo"} {
+		for _, output := range [][]string{
+			{"--jq", `1782000000, 1767571200 | localtime, strflocaltime("%F %T %Z %z")`},
+			{"--jq", `"2026-07-01 CEST" | strptime("%F %Z") | mktime`},
+			{"--template", `{{timefmt "2006-01-02 15:04 MST" "2026-07-01T10:00:00Z"}}`},
+		} {
+			t.Run(tz+" "+output[1], func(t *testing.T) {
+				in := invocation{url: url, env: []string{"TZ=" + tz}, args: append([]string{"api", "/x"}, output...)}
+				compare(t, runAt(t, b.rust, in), runAt(t, b.golang, in))
+			})
+		}
+	}
+}
+
 // seededEnv is a home with two hosts: only the second one has project NSR, or
 // both do.
 func seededEnv(t *testing.T, both bool, files map[string]string) authEnv {
