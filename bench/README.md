@@ -327,9 +327,9 @@ change. It took 150 runs, the budget, in this order:
 - **Shipped text**: four sentences changed after `claude-haiku-5-5` lost
   `comments-curl`, `tag-create` and turns on `set-field-es`. Only those cases
   were run again, on that model: `comments-curl` 2/2 and `tag-create` 2/2 on
-  the text one edit earlier, `set-field-es` 1/1 on the final wording. The
-  others are still results of the measured text; `summary.json` marks them
-  stale for `claude-haiku-5-5`, and the `claude-haiku-4-5` ones are too.
+  the text one edit earlier, `set-field-es` 1/1 on the final wording. All
+  other stored results, every `claude-haiku-4-5` one included, are those of
+  the measured text: a full run on the shipped text is still to be done.
 
 What the runs showed:
 
