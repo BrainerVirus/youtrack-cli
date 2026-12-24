@@ -98,23 +98,55 @@ private. Before anything is shown, every field is scrubbed:
 
 | Found | Becomes |
 | --- | --- |
-| tokens (`perm:…`, `perm-…`, `Bearer …`, `token=…`) and long secret-like strings | `<token>`, `<secret>` |
+| tokens: `perm:…` and `perm-…` in any case, also right after other text, `Bearer …`, and those of GitHub, GitLab, Slack and AWS and JSON web tokens | `<token>` |
+| the value after `=` or `:` of a key that ends in `token`, `password`, `passphrase`, `secret`, `api_key`, `access_key` or `private_key` (`my_token=…`, `db-password: …`, `accessToken: …`), or that goes on before an `=` (`TOKEN_PROD=…`); long secret-like strings. Words such as `missing`, `rejected` or `none` stay | `<secret>` |
 | scp-style git remotes (`git@host:org/repo.git`) and `ssh://` URLs with a user | `<remote>` |
 | e-mail addresses, whole | `<user>` |
 | your home folder, in any case, slash or symlink form, and any `/home/x`, `/Users/x` or `C:\Users\x` | `~` |
-| a home folder mangled into a folder name (`-home-you-work-app`), with the rest of that name | `~-<path>` |
+| a home folder mangled into a folder name (`-home-you-work-app`), with the rest of that name; right after a letter or digit, another user's only when a usual folder follows the name (`x-home-kim-src-app`, not `go-home-early`) | `~-<path>` |
 | a path holding the current folder's name, in any form (`D:\src\app\…`), and that name or a project-like parent folder's under your home, as a word in any case or spelling (`acme-app`, `AcmeApp`, `ACME_APP`, `acmeapp`) | `<path>` |
 | IPv4 and IPv6 addresses | `<ip>` |
 | each logged-in YouTrack host (URL, host key, host name, a Cloud instance's name) | `<host-1>`, `<host-2>`, … |
 | other `*.youtrack.cloud` and `*.myjetbrains.com` names | `<host>` |
+| names of other servers (see below), and the path after one | `<host>`, `<host>/<path>` |
 | query strings, in a URL or not; URLs on other sites (except this repository's) and URLs with a user | `?<query>`; `<url>` |
 | logins and full names, your OS user name (in any case) | `<user>` |
 | the machine's host name with any domain after it (in any case) | `<machine>` |
-| issue IDs in any case (`APP-123`, `app-123`), then project short names seen in them or in the project cache (any case from three letters on) | `<PROJ-N>`, `<PROJ>` |
+| issue IDs in any case (`APP-123`, `app-123`), then project short names seen in them or in the project cache (in any case; one of two letters that is also a word, such as `IT`, only as the project writes it) | `<PROJ-N>`, `<PROJ>` |
 
-Scrubbing cannot recognize what ytrack does not know: names of other people
-and of saved searches in what you write stay as they are. Read the printed
-issue before you send it.
+The names above are found as whole words. A letter outside ASCII next to one
+does not hide it (`éAcmeGroup`, `的Kim`), unless the name is shorter than six
+letters and the letter goes on in the same case: `Ana` ends `mañana`.
+
+A server's name without `https://` looks much like a file (`main.rs`), a jq
+path (`.issue.summary`) or a name in code (`os.Args`), so ytrack hides one
+only when it:
+
+- ends in `.internal`, `.corp`, `.lan`, `.intranet`, `.local`, `.example`,
+  `.com`, `.net`, `.org`, `.cloud` or one of a few countries' domains
+  (`db.internal`, `empresa.cl`)
+- has three parts or more and ends in another common domain
+  (`git.acme.io`)
+- has a port and does not end in a file extension (`files.zone:8080`, not
+  `main.rs:42`)
+- follows a word such as `host`, `server`, `proxy` or `dial tcp`; a name of
+  one part only with a port, after `host=`, or in Go's
+  `dial tcp: lookup buildbox`
+
+Sites about ytrack and the tools it is built with stay, such as `github.com`,
+`docs.rs` and `www.jetbrains.com`.
+
+Scrubbing cannot recognize what ytrack does not know. These stay as you wrote
+them:
+
+- names of other people and of saved searches
+- a server's one-part name in a sentence (`it runs on buildbox`), or a short
+  one such as `acme.io` alone
+- a secret in a sentence or after a flag (`the password is …`,
+  `--password …`)
+- the path of a GitHub repository written without `https://`
+
+Read the printed issue before you send it.
 
 The failing command keeps only its command and flag names, `--json` field
 lists, `--limit` and other numbers; every other argument becomes `<arg>` (an

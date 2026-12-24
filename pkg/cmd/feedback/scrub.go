@@ -10,13 +10,15 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Scrubber removes private data from text bound for a public issue: work
 // data never leaves the machine. Each rule replaces what it finds with a
 // placeholder:
 //
-//	tokens (perm:…, perm-…, Bearer …, token=…), long secret-like strings  <token>, <secret>
+//	tokens (perm:…, perm-…, Bearer …), the value of a key that ends in
+//	token, password, secret and the like, long secret-like strings        <token>, <secret>
 //	URLs on a known host: scheme, <host-N> and path; any query string     ?<query>
 //	other URLs and any URL with a user, except into this repository       <url>
 //	scp-style git remotes, and ssh:// or git+ssh:// URLs with a user      <remote>
@@ -29,11 +31,12 @@ import (
 //	with -, _, . or blanks between its parts or none                      <path>
 //	known YouTrack hosts (URL, host key, host name), other
 //	*.youtrack.cloud and *.myjetbrains.com names                          <host-N>, <host>
+//	names of other servers (see bareHostRe) and the path after one        <host>, <path>
 //	IPv4 and IPv6 addresses                                               <ip>
 //	logins, full names, the OS user name                                  <user>
 //	the machine's host name, with any domain after it                     <machine>
 //	issue IDs (APP-123, app-123) in any case, then known project short
-//	names (any case from three letters on)                                <PROJ-N>, <PROJ>
+//	names (in any case, but for two letters that are a word: it, on)      <PROJ-N>, <PROJ>
 //
 // It cannot recognize what it does not know: names of other people and of
 // saved searches in free text stay, so the preview must be read.
@@ -58,13 +61,21 @@ type Scrubber struct {
 // ytrack command, and these (\p{L} classes above all) cost more to compile
 // than any other package's init.
 var (
-	tokenRe  = lazyRegexp(`\bperm[:-][A-Za-z0-9+/=._:-]+`)
-	bearerRe = lazyRegexp(`(?i)\b(bearer|basic)\s+[A-Za-z0-9+/=._~-]+`)
-	secretKV = lazyRegexp(`(?i)\b(token|password|passwd|secret|api[_-]?key)(["']?\s*[:=]\s*["']?)([^\s"',&]+)`)
-	longRe   = lazyRegexp(`[A-Za-z0-9_+=-]{32,}`)
-	urlRe    = lazyRegexp("\\b[A-Za-z][A-Za-z0-9+.-]*://[^\\s\"'<>()\\[\\]{}`]+")
-	queryRe  = lazyRegexp("\\?[A-Za-z0-9_.%~+\\[\\]-]+=[^\\s\"'<>()`]*")
-	cloudRe  = lazyRegexp(`(?i)\b[a-z0-9][a-z0-9-]*\.(youtrack\.cloud|myjetbrains\.com)\b`)
+	// tokenRe is a permanent token, also right after other text, or a
+	// token of GitHub, GitLab, Slack or AWS, or a JSON web token.
+	tokenRe  = lazyRegexp(`(?i:perm)[:-][A-Za-z0-9+/=._:-]+|\b(?:gh[opsur]_|github_pat_|glpat-|xox[abeprs]-|AKIA|eyJ)[A-Za-z0-9_.-]{10,}`)
+	bearerRe = lazyRegexp(`(?i)\b(bearer|basic)\s+([A-Za-z0-9+/=._~-]+)`)
+	// secretKV is a key that ends in one of these words (my_token,
+	// AWS_SECRET_ACCESS_KEY) or, right before =, has more after it
+	// (TOKEN_PROD=x), what separates it from its value, and the value: all of
+	// it when it is in quotes.
+	secretKV = lazyRegexp(`(?i)((?:token|password|passwd|passphrase|secret|[_-]pass|[_-]pwd|(?:api|access|private|secret)[_-]?key)[0-9]*)` +
+		`((?:\\?["'])?\s*(?::=|=>|={1,3}|:)\s*|[_-][A-Za-z0-9_-]+=)(?:("[^"\n]+"|'[^'\n]+')|((?:\\?["'])?)([^\s"',&]+(?:,[^\s"',&]+)*))`)
+	longRe = lazyRegexp(`[A-Za-z0-9_+=-]{32,}`)
+	// urlRe is a URL; brackets are part of it only around an IPv6 address.
+	urlRe   = lazyRegexp("\\b[A-Za-z][A-Za-z0-9+.-]*://(?:(?:[^\\s\"'<>()\\[\\]{}`/]*@)?\\[[0-9A-Fa-f.]*:[^\\s\"'<>()\\[\\]{}`]*\\][^\\s\"'<>()\\[\\]{}`]*|[^\\s\"'<>()\\[\\]{}`]+)")
+	queryRe = lazyRegexp("\\?[A-Za-z0-9_.%~+\\[\\]-]+=[^\\s\"'<>()`]*")
+	cloudRe = lazyRegexp(`(?i)\b[a-z0-9][a-z0-9-]*\.(youtrack\.cloud|myjetbrains\.com)\b`)
 	// emailRe ends in a label that starts with a letter, so user@192.0.2.1
 	// is an address, not an e-mail.
 	emailRe = lazyRegexp(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}[\p{L}\p{N}-]*`)
@@ -73,10 +84,16 @@ var (
 	remoteRe = lazyRegexp(`\b[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:([A-Za-z0-9._~-]+/[A-Za-z0-9._~/-]+|[A-Za-z0-9._~-]+\.git\b)`)
 	// mangledRe is any user's home folder mangled into one name, with
 	// what follows it: -home-x-…, -Users-x-…, C--Users-x-….
-	mangledRe = lazyRegexp(`(?i)(^|[^A-Za-z0-9._-])(?:[a-z]-)?-(?:home|Users)-[A-Za-z0-9._]+(-[A-Za-z0-9._-]*)?`)
+	mangledRe = lazyRegexp(`(?i)(^|[^A-Za-z0-9-])(?:[a-z]-)?-(?:home|Users)-[A-Za-z0-9._]+(-[A-Za-z0-9._-]*)?`)
+	// gluedHomeRe is one after a letter, digit or dash, where a word such as
+	// go-home-early may be meant: a usual folder must follow the name.
+	gluedHomeRe = lazyRegexp(`([A-Za-z0-9-])(?:[A-Z]-)?-(?:home|Users)-[A-Za-z0-9._]+(?:-[A-Za-z0-9._]+)?--?` +
+		`(?:(?i:documents|desktop|downloads|projects?|repos?|src|source|code|dev|git|github|gitlab|workspaces?|appdata|library|config)\b|work-)[A-Za-z0-9._-]*`)
 	homesRe   = lazyRegexp(`(?i)(/home/|/Users/|\b[A-Z]:[\\/]Users[\\/])[^/\\\s"'` + "`" + `]+`)
 	ipv4Re    = lazyRegexp(`\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b`)
-	ipv6Re    = lazyRegexp(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
+	ipv6Re    = lazyRegexp(`([G-Zg-z_]?)([0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)([G-Zg-z_]?)`)
+	smallRe   = lazyRegexp(`^[0-9]{1,3}$`)
+	pathRe    = lazyRegexp(`^:[A-Za-z_][^=]*$`)
 	tokenSep  = lazyRegexp("[^\\s\"'`()<>\\[\\]{},;]+")
 	issueIDRe = lazyRegexp(`(?i)\b([A-Z][A-Z0-9_]+)-[0-9]+\b`)
 )
@@ -94,7 +111,20 @@ var notSecret = map[string]bool{
 	"bearer": true, "basic": true,
 	"true": true, "false": true, "null": true, "nil": true, "none": true, "empty": true, "unset": true,
 	"missing": true, "invalid": true, "expired": true, "required": true,
+	"no": true, "not": true, "rejected": true, "revoked": true, "denied": true, "unknown": true, "failed": true, "malformed": true, "wrong": true,
 }
+
+// authWords follow "basic" and "bearer" in prose.
+var authWords = wordSet(`auth authentication authorization token tokens header headers scheme credentials login usage example examples`)
+
+// shortWords are words, commands, units and file extensions of two letters.
+// A project's short name of two letters that is one of them goes only as the
+// project writes it (IT, not it).
+var shortWords = wordSet(`ah al am an as at be by de do eh el en es go ha he hi if in is it la le lo me mi my ni no of oh ok on or
+	os se si so su te to tu un up us va ve vs we ya yo
+	ad ai bz cc cd ci cp cs db dd ds eq fd fn fs gb gh gt gz hs id io ip jq js kb kt lf ln ls lt mb md ml mm ms mv nb ne nl
+	ns pc pl pr ps py qa rb rc rm rs rx sh so tb ts tx tz ui vb vi vm vt wc xz eg ie pt
+	h1 h2 h3 k8 s3 u8 v1 v2 v3 v4`)
 
 // ownRepo is the only URL kept as is: a link into ytrack's own repository.
 const ownRepo = "https://github.com/BrainerVirus/youtrack-cli"
@@ -119,15 +149,30 @@ func (sc Scrubber) Scrub(s string) string {
 	}
 	s = strings.ReplaceAll(s, "\x00", "")
 	s = tokenRe().ReplaceAllStringFunc(s, func(string) string { return mark("<token>") })
-	s = bearerRe().ReplaceAllStringFunc(s, func(m string) string {
-		return bearerRe().FindStringSubmatch(m)[1] + " " + mark("<token>")
-	})
-	s = secretKV().ReplaceAllStringFunc(s, func(m string) string {
-		g := secretKV().FindStringSubmatch(m)
-		if notSecret[strings.ToLower(g[3])] {
-			return m // a plain word: "the token: GET /api/…"
+	s = replaceGroups(bearerRe(), s, func(g []string) string {
+		if authWords[strings.ToLower(g[2])] {
+			return g[0]
 		}
-		return g[1] + g[2] + mark("<secret>")
+		return g[1] + " " + mark("<token>")
+	})
+	s = replaceGroups(secretKV(), s, func(g []string) string {
+		quote, value := g[4], g[5]
+		if g[3] != "" {
+			quote, value = g[3][:1], g[3][1:len(g[3])-1]
+		}
+		if notSecret[strings.ToLower(strings.TrimRight(value, ".;:!?)"))] {
+			return g[0] // a plain word: "the token: GET /api/…"
+		}
+		if quote == "" && (strings.HasSuffix(g[2], ":") && pathRe().MatchString(value) || strings.Trim(value, "=>") == "") {
+			return g[0] // code: Token::parse, token == ""
+		}
+		if strings.HasSuffix(g[2], "=") && strings.ContainsAny(g[2][:1], "_-") && smallRe().MatchString(value) {
+			return g[0] // a count: TOKEN_LENGTH=64
+		}
+		if g[3] == "" {
+			return g[1] + g[2] + quote + mark("<secret>")
+		}
+		return g[1] + g[2] + quote + mark("<secret>") + quote
 	})
 	s = longRe().ReplaceAllStringFunc(s, func(m string) string {
 		if secretLike(m) {
@@ -151,16 +196,20 @@ func (sc Scrubber) Scrub(s string) string {
 			continue
 		}
 		re := regexp.MustCompile(`(?i)` + regexp.QuoteMeta(h) + `(-[A-Za-z0-9._-]*)?([^A-Za-z0-9._-]|$)`)
-		s = re.ReplaceAllStringFunc(s, func(m string) string {
-			g := re.FindStringSubmatch(m)
+		s = replaceGroups(re, s, func(g []string) string {
 			return mangledTail(g[1], mark) + g[2]
 		})
 	}
-	s = homesRe().ReplaceAllString(s, "~")
-	s = mangledRe().ReplaceAllStringFunc(s, func(m string) string {
-		g := mangledRe().FindStringSubmatch(m)
+	s = homesRe().ReplaceAllStringFunc(s, func(m string) string {
+		if m == "/users/me" {
+			return m // YouTrack's API: /api/users/me
+		}
+		return "~"
+	})
+	s = replaceGroups(mangledRe(), s, func(g []string) string {
 		return g[1] + mangledTail(g[2], mark)
 	})
+	s = gluedHomeRe().ReplaceAllStringFunc(s, func(m string) string { return m[:1] + "~-" + mark("<path>") })
 	s = sc.scrubDirPaths(s, mark)
 	s = sc.scrubDirNames(s, mark)
 	for _, h := range hosts {
@@ -178,7 +227,12 @@ func (sc Scrubber) Scrub(s string) string {
 		return m
 	}
 	s = ipv4Re().ReplaceAllStringFunc(s, ip)
-	s = ipv6Re().ReplaceAllStringFunc(s, ip)
+	s = replaceGroups(ipv6Re(), s, func(g []string) string {
+		if inCode(g[1], g[2], g[3]) {
+			return g[0]
+		}
+		return g[1] + ip(g[2]) + g[3]
+	})
 	people := slices.Clone(sc.People)
 	slices.SortFunc(people, func(a, b string) int { return len(b) - len(a) })
 	for _, p := range people {
@@ -190,18 +244,21 @@ func (sc Scrubber) Scrub(s string) string {
 		// Its first label with whatever domain follows it, then the whole
 		// name (when that label is too short to scrub alone).
 		if short, _, _ := strings.Cut(sc.Machine, "."); len(short) >= 3 && hasLetter(short) {
-			s = replaceBetween(s, "(?i)", regexp.QuoteMeta(short)+`(?:\.[A-Za-z0-9-]*[A-Za-z0-9])*`, mark("<machine>"))
+			core := regexp.QuoteMeta(short) + `(?:\.[A-Za-z0-9-]*[A-Za-z0-9])*`
+			s = replaceBetween(s, "(?i)", core, mark("<machine>"))
+			s = replaceGlued(s, "(?i)"+core, mark("<machine>"), false)
 		}
 		s = replaceWord(s, sc.Machine, mark("<machine>"))
 	}
+	s = scrubBareHosts(s, mark)
 	projects := slices.Clone(sc.Projects)
 	known := func(key string) bool {
 		return slices.ContainsFunc(projects, func(p string) bool { return strings.EqualFold(p, key) })
 	}
-	s = issueIDRe().ReplaceAllStringFunc(s, func(m string) string {
-		key := issueIDRe().FindStringSubmatch(m)[1]
+	s = replaceGroups(issueIDRe(), s, func(g []string) string {
+		key := g[1]
 		if notIssue[strings.ToLower(key)] && !known(key) {
-			return m
+			return g[0]
 		}
 		if !known(key) {
 			projects = append(projects, key)
@@ -212,8 +269,7 @@ func (sc Scrubber) Scrub(s string) string {
 	for _, p := range projects {
 		switch {
 		case !hasLetter(p) || len(p) < 2:
-		case len(p) == 2:
-			// A two-letter key in lower case reads as a word (it, on).
+		case len(p) == 2 && shortWords[strings.ToLower(p)]:
 			s = replaceWordCase(s, p, mark("<PROJ>"))
 		default:
 			s = replaceWord(s, p, mark("<PROJ>"))
@@ -345,8 +401,16 @@ func (sc Scrubber) scrubDirNames(s string, mark func(string) string) string {
 		for next := re.ReplaceAllString(s, repl); next != s; next = re.ReplaceAllString(s, repl) {
 			s = next
 		}
+		s = replaceGlued(s, "(?i)"+strings.Join(quoted, `[-_. ]?`), mark("<path>"), true)
 	}
 	return s
+}
+
+// inCode reports whether what looks like an IPv6 address is part of a path in
+// code: the d::f of std::fs, between the letters before and after.
+func inCode(before, s, after string) bool {
+	return before != "" && (!strings.HasPrefix(s, ":") || strings.HasPrefix(s, "::")) ||
+		after != "" && !strings.HasSuffix(s, ":") || !strings.ContainsAny(s, "0123456789")
 }
 
 func hasLetter(s string) bool { return strings.IndexFunc(s, unicode.IsLetter) >= 0 }
@@ -440,6 +504,25 @@ func scrubURL(raw string, hosts []hostName, mark func(string) string) string {
 	return mark("<url>") + trail
 }
 
+// replaceGroups replaces every match of re in s by what with makes of its
+// groups, the whole match first. Matching the found text again on its own
+// would not do: \b and the like need the text around it.
+func replaceGroups(re *regexp.Regexp, s string, with func(g []string) string) string {
+	var b strings.Builder
+	at := 0
+	for _, loc := range re.FindAllStringSubmatchIndex(s, -1) {
+		g := make([]string, len(loc)/2)
+		for i := range g {
+			if loc[2*i] >= 0 {
+				g[i] = s[loc[2*i]:loc[2*i+1]]
+			}
+		}
+		b.WriteString(s[at:loc[0]] + with(g))
+		at = loc[1]
+	}
+	return b.String() + s[at:]
+}
+
 // replaceFold replaces every case-insensitive occurrence of old in s.
 func replaceFold(s, old, repl string) string {
 	if old == "" {
@@ -451,6 +534,7 @@ func replaceFold(s, old, repl string) string {
 
 // replaceWord replaces old in s where it stands as a whole word (not inside
 // a longer name or path element), in any case.
+// or next to a letter outside ASCII (see replaceGlued).
 func replaceWord(s, old, repl string) string { return replaceWordRe(s, "(?i)", old, repl) }
 
 // replaceWordCase is replaceWord in old's case only: project short names
@@ -458,8 +542,68 @@ func replaceWord(s, old, repl string) string { return replaceWordRe(s, "(?i)", o
 func replaceWordCase(s, old, repl string) string { return replaceWordRe(s, "", old, repl) }
 
 func replaceWordRe(s, flags, old, repl string) string {
-	return replaceBetween(s, flags, regexp.QuoteMeta(old), repl)
+	s = replaceBetween(s, flags, regexp.QuoteMeta(old), repl)
+	return replaceGlued(s, flags+regexp.QuoteMeta(old), repl, false)
 }
+
+// replaceGlued replaces the pattern core in s where it stands next to a
+// letter outside ASCII that is likely another word's: the writing has no case
+// (的Kim), the case changes there (éKim), or the name has six characters or
+// more. A short one in the same case stays: Ana ends "mañana". under is
+// whether _ separates words too.
+func replaceGlued(s, core, repl string, under bool) string {
+	re := regexp.MustCompile(core)
+	var b strings.Builder
+	kept := 0
+	for at := 0; at < len(s); {
+		m := re.FindStringIndex(s[at:])
+		if m == nil {
+			break
+		}
+		start, end := at+m[0], at+m[1]
+		if !standsAlone(s, start, end, under) {
+			_, n := utf8.DecodeRuneInString(s[start:])
+			at = start + n
+			continue
+		}
+		b.WriteString(s[kept:start] + repl)
+		at, kept = end, end
+	}
+	return b.String() + s[kept:]
+}
+
+// standsAlone reports whether no word goes on across either end of
+// s[start:end].
+func standsAlone(s string, start, end int, under bool) bool {
+	name := []rune(s[start:end])
+	long, first, last := len(name) >= 6, name[0], name[len(name)-1]
+	second := name[min(1, len(name)-1)]
+	open := func(r rune) bool {
+		return r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) || r == '_' && under
+	}
+	if start > 0 {
+		r, _ := utf8.DecodeLastRuneInString(s[:start])
+		if r < utf8.RuneSelf && !open(r) {
+			return false
+		}
+		if r >= utf8.RuneSelf && !long && cased(r) && cased(first) &&
+			(!unicode.IsUpper(first) || !unicode.IsLower(r) && !unicode.IsLower(second)) {
+			return false
+		}
+	}
+	if end < len(s) {
+		r, _ := utf8.DecodeRuneInString(s[end:])
+		if r < utf8.RuneSelf && !open(r) {
+			return false
+		}
+		if r >= utf8.RuneSelf && !long && cased(r) && cased(last) && unicode.IsLower(last) == unicode.IsLower(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func cased(r rune) bool { return unicode.IsUpper(r) || unicode.IsLower(r) }
 
 // replaceBetween replaces the pattern core in s where it stands between
 // non-name characters or the text's ends.

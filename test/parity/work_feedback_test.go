@@ -343,6 +343,12 @@ func TestParityFeedbackScrub(t *testing.T) {
 		"2001:db8::1", "fe80::1%eth0", "::1", "::", "12:30:45", "1.2.3.4.5", "256.1.1.1", "01.2.3.4", "1:2:3:4:5:6:7:8", "a:b:c",
 		"?a=b&c=d", "?a b", "why?x=", "user", "PROJ", "<user>", "$1", "${1}", "\\", "`", "日本語", "ß", "ſ", "\u212a", "é",
 		"ß" + mangled + "-src-app", "İ" + mangled, "ﬁ-home-other-src", "ǰ-Users-other-dev-x", "Baſic dXNlcg==", "paſsword: hunter2", "toolſ.example.org", "x.myjetbrainſ.com", "C:\\Uſers\\Ana\\x", "/uſers/ana/x", "\u00a0", "\u2028", "0", "42",
+		// Private data ytrack was told nothing about, or glued to other text.
+		"my_token=abc", "YOUTRACK_TOKEN=abc", "db-password: x", "dbPassword: 'a b, c'", "{\\\"token\\\":\\\"abc\\\"}", "secret_key := x", "Token::parse", "TOKEN_PROD=x", "TOKEN_LENGTH=64", "token-store: file", "pass", "*", ".repo.org", ".acme.com", "db.internal", "secret::a=b", "token == \"\"", "/api/users/me", "now.local()", "api.Example", "self.lexer.at", "host = \"db1\"", "token: missing.", "token => \"\"", "AWS_SECRET_ACCESS_KEY=x", "old_pass=1", "xperm:a.b", "PERM:am9obg==.x", "glpat-abcdefghij0123456789", "basic auth", "Bearer tokens",
+		"internal.example", "db.internal.example:5432", "gitlab.acme.com", "wiki.empresa.cl", "acme.io", "nas.local", "settings.local", "files.zone:80", "HÖST.internal.example", "日本.example", "host", "Server ", "dial tcp ", "dial tcp: lookup ", "hostname=", "proxy: ", "buildbox", "localhost:80", ".com", "github.com", "api.github.com/x", "docs.rs", "main.rs:42", "config.yml", ".issue.summary", "os.Args", "u.Host", "a.b.io(",
+		"https://[::1]:80/secretpath", "https://u:p@[fe80::1]/x", "https://[a]/x", "http://höst.example/x", "https://日本.example:80/x", "std::fs::read", "ip:fe80::1", "f32::a",
+		"Kim", "ßKim", "Ana", "MAÑANA", "mañana", "éAcmeGroup", "É", "的", "ª", "ʰ", "Ⅳ", "²", "\u0301", "ǅ", "ñ", "Ñ", "zq", "ZQ-1", "KRN的", "éKRN", "KRNé", "éjperez",
+		"x-home-sam-src-acme", "9-home-sam-work-x", "x.-home-sam-acme", "_-Users-sam-x", "xC--Users-sam-Documents-acme", "all-users-can-read", "\x01", ";", "(x)",
 	}
 	joins := []string{" ", " ", " ", "\n", ", ", ".", "", "-", "_", "/", ":", "(", ")", "'", "\"", "=", "@", "?", "\t", "<", ">"}
 	r := rand.New(rand.NewPCG(5, 6)) // repeatable inputs

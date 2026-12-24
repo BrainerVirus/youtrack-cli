@@ -2,11 +2,13 @@
 //!
 //! Each rule replaces what it finds with a placeholder. In order: tokens and secret-like strings,
 //! URLs, git remotes, query strings, e-mail addresses, the home folder in every spelling, the project
-//! folder's names, known YouTrack hosts, IP addresses, people, this machine's name, issue IDs and
-//! project short names. The order matters: an e-mail address goes whole, before a host in it.
+//! folder's names, known YouTrack hosts, IP addresses, people, this machine's name, other servers,
+//! issue IDs and project short names. The order matters: an e-mail address goes whole, before a host in it.
 //!
 //! It cannot recognize what it does not know: names of other people and of saved searches stay, so
 //! the preview must be read.
+
+mod hosts;
 
 use std::cmp::Reverse;
 use std::net::IpAddr;
@@ -15,12 +17,23 @@ use std::path::{Component, Path};
 use crate::fold::{lower, same_text};
 use crate::http::{Url, unescape};
 use crate::jq::Regex;
+use hosts::scrub_hosts;
 
 const ISSUE_ID: &str = r"(?i)\b([A-Z][A-Z0-9_]+)-[0-9]+\b";
 const CLOUD: &str = r"(?i)\b[a-z0-9][a-z0-9-]*\.(youtrack\.cloud|myjetbrains\.com)\b";
-const SECRET: &str =
-    r#"(?i)\b(token|password|passwd|secret|api[_-]?key)(["']?\s*[:=]\s*["']?)([^\s"',&]+)"#;
-const URL: &str = r#"\b[A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>()\[\]{}`]+"#;
+/// A permanent token, also right after other text, or a token of GitHub, GitLab, Slack or AWS, or a
+/// JSON web token.
+const TOKEN: &str = r"(?i:perm)[:-][A-Za-z0-9+/=._:-]+|\b(?:gh[opsur]_|github_pat_|glpat-|xox[abeprs]-|AKIA|eyJ)[A-Za-z0-9_.-]{10,}";
+/// A key that ends in one of these words (my_token, AWS_SECRET_ACCESS_KEY) or, right before =, has
+/// more after it (TOKEN_PROD=x), what separates it from its value, and the value: all of it when it
+/// is in quotes.
+const SECRET: &str = concat!(
+    r#"(?i)((?:token|password|passwd|passphrase|secret|[_-]pass|[_-]pwd|(?:api|access|private|secret)[_-]?key)[0-9]*)"#,
+    r#"((?:\\?["'])?\s*(?::=|=>|={1,3}|:)\s*|[_-][A-Za-z0-9_-]+=)"#,
+    r#"(?:("[^"\n]+"|'[^'\n]+')|((?:\\?["'])?)([^\s"',&]+(?:,[^\s"',&]+)*))"#
+);
+/// Brackets are part of it only around an IPv6 address.
+const URL: &str = r#"\b[A-Za-z][A-Za-z0-9+.-]*://(?:(?:[^\s"'<>()\[\]{}`/]*@)?\[[0-9A-Fa-f.]*:[^\s"'<>()\[\]{}`]*\][^\s"'<>()\[\]{}`]*|[^\s"'<>()\[\]{}`]+)"#;
 const QUERY: &str = r#"\?[A-Za-z0-9_.%~+\[\]-]+=[^\s"'<>()`]*"#;
 /// It ends in a label that starts with a letter: user@192.0.2.1 is an address, not an e-mail.
 const EMAIL: &str = r"[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L}[\p{L}\p{N}-]*";
@@ -28,14 +41,62 @@ const EMAIL: &str = r"[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)*\.\p{L
 const REMOTE: &str = r"\b[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:([A-Za-z0-9._~-]+/[A-Za-z0-9._~/-]+|[A-Za-z0-9._~-]+\.git\b)";
 /// Any user's home folder made into one name, with what follows: -home-x-…, C--Users-x-….
 const MANGLED: &str =
-    r"(?i)(^|[^A-Za-z0-9._-])(?:[a-z]-)?-(?:home|Users)-[A-Za-z0-9._]+(-[A-Za-z0-9._-]*)?";
+    r"(?i)(^|[^A-Za-z0-9-])(?:[a-z]-)?-(?:home|Users)-[A-Za-z0-9._]+(-[A-Za-z0-9._-]*)?";
+/// One after a letter, digit or dash, where a word such as go-home-early may be meant: a usual
+/// folder must follow the name.
+const GLUED_HOME: &str = concat!(
+    r"([A-Za-z0-9-])(?:[A-Z]-)?-(?:home|Users)-[A-Za-z0-9._]+(?:-[A-Za-z0-9._]+)?--?",
+    r"(?:(?i:documents|desktop|downloads|projects?|repos?|src|source|code|dev|git|github|gitlab|workspaces?|appdata|library|config)\b|work-)[A-Za-z0-9._-]*"
+);
+/// With the letter before and after it.
+const IPV6: &str = r"([G-Zg-z_]?)([0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*)([G-Zg-z_]?)";
 const HOMES: &str = r#"(?i)(/home/|/Users/|\b[A-Z]:[\\/]Users[\\/])[^/\\\s"'`]+"#;
 
 /// Values after "token:" and the like that are prose or settings, never a credential.
-const NOT_SECRET: [&str; 20] = [
-    "get", "post", "put", "patch", "delete", "head", "options", "bearer", "basic", "true", "false",
-    "null", "nil", "none", "empty", "unset", "missing", "invalid", "expired", "required",
+const NOT_SECRET: [&str; 29] = [
+    "get",
+    "post",
+    "put",
+    "patch",
+    "delete",
+    "head",
+    "options",
+    "bearer",
+    "basic",
+    "true",
+    "false",
+    "null",
+    "nil",
+    "none",
+    "empty",
+    "unset",
+    "missing",
+    "invalid",
+    "expired",
+    "required",
+    "no",
+    "not",
+    "rejected",
+    "revoked",
+    "denied",
+    "unknown",
+    "failed",
+    "malformed",
+    "wrong",
 ];
+
+/// They follow "basic" and "bearer" in prose.
+const AUTH_WORDS: &str = "auth authentication authorization token tokens header headers scheme \
+    credentials login usage example examples";
+
+/// Words, commands, units and file extensions of two letters. A project's short name of two letters
+/// that is one of them goes only as the project writes it (IT, not it).
+const SHORT_WORDS: &str = "\
+    ah al am an as at be by de do eh el en es go ha he hi if in is it la le lo me mi my ni no of oh ok \
+    on or os se si so su te to tu un up us va ve vs we ya yo \
+    ad ai bz cc cd ci cp cs db dd ds eq fd fn fs gb gh gt gz hs id io ip jq js kb kt lf ln ls lt mb md \
+    ml mm ms mv nb ne nl ns pc pl pr ps py qa rb rc rm rs rx sh so tb ts tx tz ui vb vi vm vt wc xz eg \
+    ie pt h1 h2 h3 k8 s3 u8 v1 v2 v3 v4";
 
 /// The start of NAME-123 words that are not issue IDs, unless a known project has that name.
 const NOT_ISSUE: [&str; 25] = [
@@ -186,6 +247,75 @@ fn replace_between(text: &mut Text, flags: &str, core: &str, new: &str) {
 
 fn replace_word(text: &mut Text, old: &str, new: &str) {
     replace_between(text, "(?i)", &literal(old), new);
+    replace_glued(text, &format!("(?i){}", literal(old)), new, false);
+}
+
+/// Whether `list`, words between blanks, has the word.
+fn listed(list: &str, word: &str) -> bool {
+    list.split_whitespace().any(|w| w == word)
+}
+
+/// Signs that Rust gives a case and Go does not: ª, ʰ, ⓐ and Ⅳ.
+fn sign(c: char) -> bool {
+    c.is_numeric() || matches!(c, 'ª' | 'º' | '\u{2B0}'..='\u{2FF}' | 'Ⓐ'..='ⓩ')
+}
+
+fn small(c: char) -> bool {
+    c.is_lowercase() && !sign(c)
+}
+
+fn cased(c: char) -> bool {
+    (c.is_uppercase() || c.is_lowercase()) && !sign(c)
+}
+
+/// Replaces `core` where it stands next to a letter outside ASCII that is likely another word's:
+/// the writing has no case (的Kim), the case changes there (éKim), or the name has six characters
+/// or more. A short one in the same case stays: Ana ends "mañana". `under` is whether _ separates
+/// words too.
+fn replace_glued(text: &mut Text, core: &str, new: &str, under: bool) {
+    let Ok(re) = Regex::new(core) else {
+        text.clear();
+        return;
+    };
+    let mut out = Text::new();
+    let (mut at, mut kept) = (0, 0);
+    while let Some((start, end)) = re.find(text, at).and_then(|m| m[0]) {
+        if !stands_alone(text, start, end, under) {
+            at = start + 1;
+            continue;
+        }
+        out.extend(&text[kept..start]);
+        out.extend(new.chars());
+        (at, kept) = (end, end);
+    }
+    if kept > 0 {
+        out.extend(&text[kept..]);
+        *text = out;
+    }
+}
+
+/// Whether no word goes on across either end of `text[start..end]`.
+fn stands_alone(text: &[char], start: usize, end: usize, under: bool) -> bool {
+    let name = &text[start..end];
+    let long = name.len() >= 6;
+    let (first, last) = (name[0], name[name.len() - 1]);
+    let second = name[1.min(name.len() - 1)];
+    let part = |c: char| c.is_ascii_alphanumeric() || c == '_' && !under;
+    let before = start.checked_sub(1).map(|i| text[i]);
+    let starts = before.is_none_or(|c| {
+        if c.is_ascii() {
+            return !part(c);
+        }
+        let split = first.is_uppercase() && (small(c) || small(second));
+        long || !cased(c) || !cased(first) || split
+    });
+    let ends = text.get(end).is_none_or(|&c| {
+        if c.is_ascii() {
+            return !part(c);
+        }
+        long || !cased(c) || !cased(last) || small(last) != small(c)
+    });
+    starts && ends
 }
 
 /// Placeholders, held back as marks that no later rule can match.
@@ -197,6 +327,13 @@ impl Marks {
         self.0.push(placeholder.into());
         format!("\0{}\0", self.0.len() - 1)
     }
+}
+
+/// Whether what looks like an IPv6 address is part of a path in code: the d::f of std::fs.
+fn in_code(before: &str, s: &str, after: &str) -> bool {
+    !before.is_empty() && (!s.starts_with(':') || s.starts_with("::"))
+        || !after.is_empty() && !s.ends_with(':')
+        || !s.contains(|c: char| c.is_ascii_digit())
 }
 
 fn has_letter(s: &str) -> bool {
@@ -438,19 +575,21 @@ impl Scrubber {
             }
         }
         replace(t, CLOUD, |_| marks.add("<host>"));
-        for pattern in [
-            r"\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b",
-            r"[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*",
-        ] {
-            replace(t, pattern, |m| {
-                let found = m.get(0);
-                let address = found.trim_matches(['.', ':']);
-                if address.len() >= 3 && address.parse::<IpAddr>().is_ok() {
-                    return found.replacen(address, &marks.add("<ip>"), 1);
-                }
-                found
-            });
-        }
+        let mut address = |found: String| {
+            let address = found.trim_matches(['.', ':']);
+            if address.len() >= 3 && address.parse::<IpAddr>().is_ok() {
+                return found.replacen(address, &marks.add("<ip>"), 1);
+            }
+            found
+        };
+        replace(t, r"\b[0-9]{1,3}(\.[0-9]{1,3}){3}\b", |m| address(m.get(0)));
+        replace(t, IPV6, |m| {
+            let (before, found, after) = (m.get(1), m.get(2), m.get(3));
+            if in_code(&before, &found, &after) {
+                return m.get(0);
+            }
+            before + &address(found) + &after
+        });
         for p in longest_first(&self.people) {
             if is_name(p.trim()) {
                 replace_word(t, p.trim(), &marks.add("<user>"));
@@ -463,9 +602,11 @@ impl Scrubber {
             if is_name(label) {
                 let core = literal(label) + r"(?:\.[A-Za-z0-9-]*[A-Za-z0-9])*";
                 replace_between(t, "(?i)", &core, &marks.add("<machine>"));
+                replace_glued(t, &format!("(?i){core}"), &marks.add("<machine>"), false);
             }
             replace_word(t, &self.machine, &marks.add("<machine>"));
         }
+        scrub_hosts(t, marks);
         self.issues(t, marks);
         let mut out: String = text.into_iter().collect();
         for (i, placeholder) in marks.0.iter().enumerate().rev() {
@@ -484,8 +625,13 @@ impl Scrubber {
             let pattern = format!("(?i){form}(-[A-Za-z0-9._-]*)?([^A-Za-z0-9._-]|$)");
             replace(t, &pattern, |m| mangled_tail(&m.get(1), marks) + &m.get(2));
         }
-        replace(t, HOMES, |_| "~".into());
+        replace(t, HOMES, |m| match m.get(0) {
+            // YouTrack's API: /api/users/me.
+            me if me == "/users/me" => me,
+            _ => "~".into(),
+        });
         replace(t, MANGLED, |m| m.get(1) + &mangled_tail(&m.get(2), marks));
+        replace(t, GLUED_HOME, |m| m.get(1) + "~-" + &marks.add("<path>"));
     }
 
     /// Paths that hold a folder's name, then the name itself in any case and spelling.
@@ -511,6 +657,7 @@ impl Scrubber {
             let pattern = format!(r"(?i)(^|[^\p{{L}}\p{{N}}]){core}($|[^\p{{L}}\p{{N}}])");
             let mark = marks.add("<path>");
             while replace(t, &pattern, |m| m.get(1) + &mark + &m.get(2)) {}
+            replace_glued(t, &format!("(?i){core}"), &mark, true);
         }
     }
 
@@ -531,26 +678,45 @@ impl Scrubber {
             if !has_letter(p) || p.len() < 2 {
                 continue;
             }
-            // A two-letter key in lower case reads as a word (it, on).
-            let flags = if p.len() == 2 { "" } else { "(?i)" };
-            replace_between(t, flags, &literal(p), &marks.add("<PROJ>"));
+            let word = p.len() == 2 && listed(SHORT_WORDS, &lower(p));
+            let flags = if word { "" } else { "(?i)" };
+            let mark = marks.add("<PROJ>");
+            replace_between(t, flags, &literal(p), &mark);
+            replace_glued(t, &format!("{flags}{}", literal(p)), &mark, false);
         }
     }
 }
 
 fn secrets(t: &mut Text, marks: &mut Marks) {
-    replace(t, r"\bperm[:-][A-Za-z0-9+/=._:-]+", |_| {
-        marks.add("<token>")
-    });
-    replace(t, r"(?i)\b(bearer|basic)\s+[A-Za-z0-9+/=._~-]+", |m| {
+    replace(t, TOKEN, |_| marks.add("<token>"));
+    replace(t, r"(?i)\b(bearer|basic)\s+([A-Za-z0-9+/=._~-]+)", |m| {
+        if listed(AUTH_WORDS, &lower(&m.get(2))) {
+            return m.get(0);
+        }
         format!("{} {}", m.get(1), marks.add("<token>"))
     });
     replace(t, SECRET, |m| {
-        let value = lower(&m.get(3));
-        if NOT_SECRET.contains(&value.as_str()) {
+        let quoted = m.get(3);
+        let (quote, value, end) = match quoted.chars().next() {
+            Some(q) => (q.to_string(), quoted[1..quoted.len() - 1].into(), q.into()),
+            None => (m.get(4), m.get(5), String::new()),
+        };
+        let word = lower(value.trim_end_matches(['.', ';', ':', '!', '?', ')']));
+        // Token::parse and token == "" are code.
+        let path = m.get(2).ends_with(':')
+            && quote.is_empty()
+            && value.strip_prefix(':').is_some_and(|v| {
+                v.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && !v.contains('=')
+            });
+        // A count: TOKEN_LENGTH=64.
+        let count = m.get(2).starts_with(['_', '-'])
+            && (1..=3).contains(&value.len())
+            && value.bytes().all(|b| b.is_ascii_digit());
+        let equals = quote.is_empty() && value.bytes().all(|b| matches!(b, b'=' | b'>'));
+        if NOT_SECRET.contains(&word.as_str()) || path || equals || count {
             return m.get(0);
         }
-        m.get(1) + &m.get(2) + &marks.add("<secret>")
+        m.get(1) + &m.get(2) + &quote + &marks.add("<secret>") + &end
     });
     replace(t, r"[A-Za-z0-9_+=-]{32,}", |m| {
         let run = m.get(0);
@@ -875,6 +1041,237 @@ mod tests {
             ("/home/alex", &["alex"]),
         ] {
             assert_eq!(project_dirs("/home/alex", dir), want, "{dir}");
+        }
+    }
+
+    /// Both tables below are those of pkg/cmd/feedback/forms_test.go.
+    fn forms() -> Scrubber {
+        Scrubber {
+            home: "/home/alex".into(),
+            hosts: names(&[
+                "https://acme.youtrack.cloud",
+                "acme.youtrack.cloud",
+                "http://[2001:db8::7]:80",
+                "[2001:db8::7]:80",
+            ]),
+            people: names(&["alex", "Kim", "Ana", "Jordan Example"]),
+            machine: "orbit-laptop".into(),
+            projects: names(&["KRN", "ZQ", "IT"]),
+            dirs: names(&["AcmeGroup"]),
+        }
+    }
+
+    #[test]
+    fn given_private_data_it_was_not_told_about_it_hides_it() {
+        let rows = [
+            ("my_token=abc", "my_token=<secret>"),
+            ("YOUTRACK_TOKEN=abc", "YOUTRACK_TOKEN=<secret>"),
+            ("db-password: x", "db-password: <secret>"),
+            ("db_password: x", "db_password: <secret>"),
+            ("accessToken: abc", "accessToken: <secret>"),
+            (
+                "AWS_SECRET_ACCESS_KEY=abc",
+                "AWS_SECRET_ACCESS_KEY=<secret>",
+            ),
+            ("client_secret = 'a b c'", "client_secret = '<secret>'"),
+            (
+                r#"{"dbPassword":"correct horse, battery"}"#,
+                r#"{"dbPassword":"<secret>"}"#,
+            ),
+            (r#"{\"token\":\"abc\"}"#, r#"{\"token\":\"<secret>"}"#),
+            ("password2=abc", "password2=<secret>"),
+            ("token := abc", "token := <secret>"),
+            ("token => abc", "token => <secret>"),
+            ("DB_PASS=abc", "DB_PASS=<secret>"),
+            ("ssh_passphrase=abc", "ssh_passphrase=<secret>"),
+            ("xperm:a.b.c", "x<token>"),
+            ("PERM:am9obg==.x", "<token>"),
+            ("my_perm-am9obg==.x", "my_<token>"),
+            ("glpat-abcdefghij0123456789", "<token>"),
+            ("internal.example", "<host>"),
+            ("db.internal.example:5432", "<host>:5432"),
+            ("on db.internal.example.", "on <host>."),
+            ("gitlab.acme.com/team/secret-app", "<host>/<path>"),
+            ("gitlab.acme.com:team/secret-app.git", "<host>:<path>"),
+            ("wiki.empresa.cl and empresa.cl", "<host> and <host>"),
+            ("nas.local, build.corp, ci.lan", "<host>, <host>, <host>"),
+            (
+                "dial tcp: lookup buildbox on 192.0.2.1:53: no such host",
+                "dial tcp: lookup <host> on <ip>:53: no such host",
+            ),
+            (
+                "dial tcp buildbox:9000: refused",
+                "dial tcp <host>:9000: refused",
+            ),
+            (
+                "host acme.io, server: files.acme",
+                "host <host>, server: <host>",
+            ),
+            ("--host=buildbox", "--host=<host>"),
+            ("proxy.zone.acme:3128", "<host>:3128"),
+            ("src/db.internal.example/x", "src/<host>/<path>"),
+            ("alex.internal.example", "<host>"),
+            ("höst.internal.example", "<host>"),
+            ("https://höst.example/secretpath", "<url>"),
+            ("https://日本.example/secretpath", "<url>"),
+            ("https://[::1]:80/secretpath", "<url>"),
+            ("https://[fe80::1%25eth0]/secretpath?a=b", "<url>"),
+            ("https://u:p@[::1]:80/secretpath", "<url>"),
+            (
+                "http://[2001:db8::7]:80/issue/KRN-1",
+                "http://<host-2>/issue/<PROJ-N>",
+            ),
+            ("db.internal.example(primary)", "<host>(primary)"),
+            ("TOKEN_PROD=abc", "TOKEN_PROD=<secret>"),
+            ("api_key_prod=abc", "api_key_prod=<secret>"),
+            ("password: a,b", "password: <secret>"),
+            ("token::x_token=abc", "token:<secret>"),
+            ("web.db.internal and db.internal", "<host> and <host>"),
+            ("NO_PROXY=*.acme.org,.acme.com", "NO_PROXY=*.<host>,.<host>"),
+            ("host db1.acme:80ª", "host <host>:80ª"),
+            ("addr:fe80::1 and x", "addr:<ip> and x"),
+            ("éAcmeGroup", "é<path>"),
+            ("ÉAcmeGroup的", "É<path>的"),
+            ("éacme-group", "é<path>"),
+            ("ßKim", "ß<user>"),
+            ("的kim的", "的<user>的"),
+            ("ÉKim", "É<user>"),
+            ("éAcme的", "é<host-1>的"),
+            ("éOrbit-Laptop", "é<machine>"),
+            ("x-home-sam-src-acme-site", "x~-<path>"),
+            ("9-home-sam-src-acme-site", "9~-<path>"),
+            ("x.-home-sam-acme-site", "x.~-<path>"),
+            ("x_-Users-sam-acme-site", "x_~-<path>"),
+            ("xC--Users-sam-Documents-acme", "x~-<path>"),
+            ("éKRN, KRN的, krn的", "é<PROJ>, <PROJ>的, <PROJ>的"),
+            ("KRNé", "<PROJ>é"),
+            ("zq and Zq", "<PROJ> and <PROJ>"),
+            ("的zq", "的<PROJ>"),
+        ];
+        check(&forms(), &rows);
+    }
+
+    #[test]
+    fn given_harmless_technical_text_it_stays() {
+        let s = forms();
+        for text in [
+            "ytrack issue list --json id,summary --limit 5",
+            "ytrack auth login --with-token",
+            "ytrack --host is ignored",
+            "--dry-run and --yes",
+            "git rebase --onto main",
+            "cargo test --locked",
+            "go test -race ./...",
+            "make lint-workflows",
+            "ytrack api /issues -X POST --paginate",
+            "main.rs",
+            "main.rs:42:7",
+            "scrub.go:120",
+            "config.yml",
+            "hosts.yml:3",
+            "docker-compose.local.yml",
+            "~/.local/share/ytrack",
+            "settings.local",
+            "config.yml.example",
+            ".env.example",
+            "install.sh and install.ps1",
+            "ytrack.exe",
+            "Cargo.lock:12",
+            "libssl.so.3",
+            "feedback.test",
+            "index.d.ts",
+            "README.md:10",
+            "server main.go:12",
+            "host config.yml",
+            "0.11.0",
+            "1.2.3",
+            "v0.10.1",
+            "go1.27.1",
+            "server 1.2.3",
+            "ytrack 0.11.0 (release), linux/amd64",
+            "took 1.5s",
+            "HTTP/1.1 404",
+            "12:30:45",
+            "0.10.1..0.11.0",
+            "github.com/BrainerVirus/youtrack-cli",
+            "github.com/spf13/cobra.(*Command).execute",
+            "golang.org/x/sys/unix",
+            "gopkg.in/yaml.v3",
+            "docs.rs/ureq",
+            "crates.io",
+            "std::fs::read",
+            "Cache::add",
+            "a::b",
+            "Token::parse(x)",
+            "os.Args",
+            "http.Client.Do",
+            "u.Host is empty",
+            "strings.Builder",
+            "res.data.at(0)",
+            "internal/youtrack/transport",
+            "serde_json::Value",
+            "now.local()",
+            "api.Example",
+            "if token == \"\" {",
+            "token => \"\"",
+            "cannot reach /api/users/me",
+            "offset: self.lexer.at",
+            "let host = punycode(x)",
+            "--with-token: no token on standard input",
+            "api.github.com",
+            "https://github.com/BrainerVirus/youtrack-cli/issues",
+            "brainervirus.github.io/youtrack-cli",
+            "www.jetbrains.com/help/youtrack",
+            "*.youtrack.cloud",
+            "raw.githubusercontent.com",
+            "rekor.sigstore.dev",
+            ".issue.summary",
+            ".[] | .issue.summary",
+            ".repo.org",
+            ".items[0].name",
+            ".token == null",
+            "select(.state.name)",
+            ".issue.fields.de",
+            "default_host: none",
+            "storage: keyring",
+            "hosts.default.storage",
+            "timeout: 30",
+            "token-store: keyring",
+            "TOKEN_LENGTH=64",
+            "token rejected",
+            "token: missing",
+            "token: missing.",
+            "the token: not found",
+            "my_token: expired",
+            "invalid token",
+            "a password is required",
+            "host not found",
+            "server error: 500",
+            "lookup failed: no such host",
+            "dial tcp: connection refused",
+            "basic usage",
+            "basic auth failed",
+            "Bearer token rejected",
+            "localhost:8080",
+            "dial tcp localhost:8080: refused",
+            "exit status 1",
+            "permission denied",
+            "panic: runtime error: index out of range [3] with length 3",
+            "go-home-early",
+            "take-home-pay",
+            "work-from-home-policy",
+            "all-users-can-read",
+            "mañana, campaña y banana",
+            "MAÑANA",
+            "élan",
+            "it is on",
+            "see e.g. the docs",
+            "i.e. nothing",
+            "node.js",
+            "x86_64.rpm",
+            "no TTY: use --yes",
+        ] {
+            assert_eq!(s.scrub(text), text);
         }
     }
 }
