@@ -34,7 +34,7 @@ use ureq::{Agent, http};
 
 use crate::config::env;
 use crate::fault::{Fault, Result, quoted};
-use crate::jq::{Escape, Reader, prettify};
+use crate::jq::{Escape, Json, Reader, prettify};
 use crate::output::rfc3339;
 
 /// Request headers in the order given, with canonical names.
@@ -738,9 +738,17 @@ impl Client {
         ))
     }
 
-    /// " from <host> (chosen <why>)" when another host could have been meant, else "".
-    pub fn hint(&self) -> &str {
-        &self.from
+    /// "; <host> chosen <why>", for a message that already names the host, when another one could
+    /// have been meant, else "".
+    pub fn hint(&self) -> String {
+        let named = self
+            .from
+            .strip_prefix(" from ")
+            .and_then(|f| f.strip_suffix(')'));
+        let parts = named.and_then(|f| f.split_once(" (chosen "));
+        parts.map_or(String::new(), |(host, why)| {
+            format!("; {host} chosen {why}")
+        })
     }
 
     /// Turns any answer but a 2xx into a Fault.
@@ -938,7 +946,11 @@ pub fn decode<'a, T: Deserialize<'a>>(
     let mut text = String::new();
     reader
         .value(0)
-        .map(|v| prettify(&mut text, &v, "", false, Escape::Go, 0))
+        .map(|v| match v {
+            // Go leaves an object empty for null.
+            Json::Null => text.push_str("{}"),
+            v => prettify(&mut text, &v, "", false, Escape::Go, 0),
+        })
         .map_err(|e| {
             fail(if e == "unexpected end of JSON input" {
                 "unexpected EOF".into()
