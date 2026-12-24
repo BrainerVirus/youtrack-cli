@@ -1,8 +1,12 @@
 [package]
 name = "ytrack"
-version = "0.10.1"
+# Not a release's: that comes from its tag, as YTRACK_VERSION.
+version = "0.0.0"
 edition = "2024"
 description = "Unofficial command-line interface for JetBrains YouTrack"
+license = "MIT"
+homepage = "https://brainervirus.github.io/youtrack-cli/"
+repository = "https://github.com/BrainerVirus/youtrack-cli"
 publish = false
 
 [dependencies]

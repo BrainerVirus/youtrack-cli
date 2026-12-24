@@ -448,7 +448,7 @@
   <div class="scene">
     <div class="copy">
       <p>ytrack checks release signatures itself, with the Sigstore project's own library. You need no cosign and no other tool.</p>
-      <p>The release's checksums file must be signed by this repository's release workflow for the very tag being installed: Fulcio certificate chain, transparency log or signed timestamp, and certificate transparency. A signature of another release is refused.</p>
+      <p>The release's checksums file must be signed by this repository's release workflow for the very tag being installed: a Fulcio certificate chain with certificate transparency, an entry in the public transparency log, and a time that the log or a signed timestamp attests. A signature of another release is refused.</p>
       <p>Any failed check refuses the upgrade and leaves the installed binary as it was. Turn background upgrades off with <code>YTRACK_NO_AUTO_UPGRADE=1</code>.</p>
       <p class="more"><a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/install.md#upgrades">Read docs/install.md on upgrades</a> and the <a href="https://github.com/BrainerVirus/youtrack-cli/blob/main/docs/design/rust-port.md#signature-verification">verifier's design note</a></p>
     </div>

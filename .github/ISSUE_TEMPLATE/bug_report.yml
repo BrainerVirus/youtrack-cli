@@ -6,14 +6,14 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. **Never paste a token, cookie or `Authorization` header.**
+        Thanks for reporting. `ytrack feedback` fills this in for you and hides private data. **Never paste a token, cookie or `Authorization` header.**
         `--debug` output redacts credentials, but check it for private issue text or hostnames before pasting.
   - type: input
     id: version
     attributes:
       label: ytrack version
       description: Output of `ytrack version`
-      placeholder: "ytrack version 0.3.2 (2026-11-05)"
+      placeholder: "ytrack version 0.11.1 (2026-12-24)"
     validations:
       required: true
   - type: dropdown
@@ -30,7 +30,7 @@ body:
     id: install
     attributes:
       label: Installed with
-      placeholder: "install.sh / install.ps1 / go install / built from source"
+      placeholder: "install.sh / install.ps1 / ytrack upgrade / go install / built from source"
   - type: dropdown
     id: youtrack
     attributes:

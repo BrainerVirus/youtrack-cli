@@ -1,3 +1,6 @@
+# ytrack is written in Rust: the Go code is the version it replaced, kept to compare with, and is not
+# released. GitHub names a project's language by the size of its code.
+*.go linguist-detectable=false
 # Golden files are compared byte for byte; a CRLF checkout on Windows would break them.
 **/testdata/*.golden text eol=lf
 # Signed release fixtures are verified byte for byte (digest and signature).
