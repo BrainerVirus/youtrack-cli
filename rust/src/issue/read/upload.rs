@@ -328,7 +328,46 @@ fn built_in(ext: &str) -> Option<&'static str> {
     })
 }
 
+/// The type the registry gives an extension, whatever its case, before Go's own table.
+#[cfg(windows)]
+fn by_extension(ext: &str) -> Option<String> {
+    use windows_sys::Win32::System::Registry::{
+        HKEY_CLASSES_ROOT, RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegGetValueW,
+    };
+    let lower = ext.to_lowercase();
+    let own = || built_in(&lower).map(String::from);
+    if ext.len() < 2 {
+        return own();
+    }
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, name) = (wide(ext), wide("Content Type"));
+    let mut text = [0u16; 256];
+    let mut size = u32::try_from(size_of_val(&text)).unwrap_or_default();
+    // SAFETY: both names end in NUL and outlive the call, and `size` is the size of `text` in
+    // bytes, which the call never writes past.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CLASSES_ROOT,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND,
+            std::ptr::null_mut(),
+            text.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    let end = text.iter().position(|c| *c == 0).unwrap_or(text.len());
+    let kind = String::from_utf16_lossy(&text[..end]);
+    // Go ignores the "text/plain" that some programs register for JavaScript.
+    let wrong = lower == ".js" && kind.starts_with("text/plain");
+    if status != 0 || wrong || !kind.contains('/') {
+        return own();
+    }
+    Some(kind)
+}
+
 /// The type Go's own table or the system's gives an extension: as written, else in any case.
+#[cfg(not(windows))]
 fn by_extension(ext: &str) -> Option<String> {
     const GLOBS: [&str; 2] = ["/usr/local/share/mime/globs2", "/usr/share/mime/globs2"];
     const TYPES: [&str; 4] = [
@@ -349,6 +388,7 @@ fn by_extension(ext: &str) -> Option<String> {
     from_types(&texts.collect::<Vec<_>>().join("\n"), ext)
 }
 
+#[cfg(any(not(windows), test))]
 /// Looks in a freedesktop globs2 file, whose lines are weight:type:*.ext. The first line of an
 /// extension counts, and of those that differ only by case the last extension.
 fn from_globs(globs: &str, ext: &str) -> Option<String> {
@@ -374,6 +414,7 @@ fn from_globs(globs: &str, ext: &str) -> Option<String> {
     any_case.map(String::from)
 }
 
+#[cfg(any(not(windows), test))]
 /// Looks in mime.types files, whose lines are a type and its extensions. The last line counts.
 fn from_types(types: &str, ext: &str) -> Option<String> {
     let lower = ext.to_lowercase();
