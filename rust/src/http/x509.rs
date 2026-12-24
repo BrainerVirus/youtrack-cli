@@ -90,6 +90,15 @@ impl<'a> Der<'a> {
         }
     }
 
+    /// Bits that are whole bytes, as keys and signatures are. Go shifts others, which spoils them.
+    fn bytes(&mut self) -> Option<&'a [u8]> {
+        let whole = matches!(
+            self.0,
+            [3, _, 0, ..] | [3, 0x81, _, 0, ..] | [3, 0x82, _, _, 0, ..]
+        );
+        self.bits().filter(|_| whole)
+    }
+
     /// The bytes of a bit string. Its unused bits are zero.
     fn bits(&mut self) -> Option<&'a [u8]> {
         let (unused, bytes) = self.take(BITS)?.0.split_first()?;
@@ -216,7 +225,7 @@ impl<'a> Certificate<'a> {
         }
         let signed = whole.whole(SEQUENCE)?;
         let algorithm = whole.take(SEQUENCE)?;
-        let signature = whole.bits()?;
+        let signature = whole.bytes()?;
         let mut rest = Der(signed).take(SEQUENCE)?;
         let version = match rest.optional(0xA0)? {
             Some(mut v) => v.count(INTEGER).filter(|n| *n <= 2 && v.0.is_empty())? + 1,
@@ -236,7 +245,7 @@ impl<'a> Certificate<'a> {
         let key_info = rest.whole(SEQUENCE)?;
         let mut parts = Der(key_info).take(SEQUENCE)?;
         let key_algorithm = parts.take(SEQUENCE)?;
-        let key = parts.bits()?;
+        let key = parts.bytes()?;
         check_key(key_algorithm, key)?;
         let mut out = Certificate {
             raw,

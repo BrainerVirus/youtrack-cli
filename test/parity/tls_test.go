@@ -371,12 +371,15 @@ var flaws = map[string]func(*forged){
 	"form of a point":       key(ecID, tlv(6, []byte{0x2B, 0x81, 4, 0, 0x23}), "\x05"+strings.Repeat("a", 132)),
 	"point off the curve":   key(ecID, p256ID, "\x04"+strings.Repeat("a", 64)),
 	"point off P-384":       key(ecID, tlv(6, []byte{0x2B, 0x81, 4, 0, 0x22}), "\x04"+strings.Repeat("a", 96)),
-	"compressed point":      key(ecID, p256ID, "\x02"+strings.Repeat("a", 32)),
-	"RSA without NULL":      key(rsaID, nil, string(tlv(0x30, tlv(2, bytes.Repeat([]byte{1}, 256)), tlv(2, []byte{3})))),
-	"RSA modulus":           key(rsaID, []byte{5, 0}, string(tlv(0x30, tlv(2, bytes.Repeat([]byte{0xF1}, 256)), tlv(2, []byte{3})))),
-	"RSA exponent":          key(rsaID, []byte{5, 0}, string(tlv(0x30, tlv(2, bytes.Repeat([]byte{1}, 256)), tlv(2, []byte{0})))),
-	"short Ed25519":         key([]byte{0x2B, 0x65, 0x70}, nil, "a"),
-	"Ed25519 parameters":    key([]byte{0x2B, 0x65, 0x70}, []byte{5, 0}, strings.Repeat("a", 32)),
+	"key of odd bits": func(f *forged) {
+		f.spki = tlv(0x30, tlv(0x30, tlv(6, ecID), p256ID), tlv(3, []byte{1}, []byte("\x04"+strings.Repeat("a", 63)+"b")))
+	},
+	"compressed point":   key(ecID, p256ID, "\x02"+strings.Repeat("a", 32)),
+	"RSA without NULL":   key(rsaID, nil, string(tlv(0x30, tlv(2, bytes.Repeat([]byte{1}, 256)), tlv(2, []byte{3})))),
+	"RSA modulus":        key(rsaID, []byte{5, 0}, string(tlv(0x30, tlv(2, bytes.Repeat([]byte{0xF1}, 256)), tlv(2, []byte{3})))),
+	"RSA exponent":       key(rsaID, []byte{5, 0}, string(tlv(0x30, tlv(2, bytes.Repeat([]byte{1}, 256)), tlv(2, []byte{0})))),
+	"short Ed25519":      key([]byte{0x2B, 0x65, 0x70}, nil, "a"),
+	"Ed25519 parameters": key([]byte{0x2B, 0x65, 0x70}, []byte{5, 0}, strings.Repeat("a", 32)),
 }
 
 var (
