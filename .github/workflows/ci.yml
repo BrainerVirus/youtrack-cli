@@ -28,7 +28,7 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +41,7 @@ jobs:
             tools/go.sum
       # The whole lint is `make lint`, the same target `workit check lint`
       # runs locally (.workit/checks.json), so the two cannot drift; its tools
-      # come from tools/go.mod. scripts/lintparity_test.go keeps it that way.
+      # come from tools/go.mod and rust-toolchain.toml. scripts/lintparity_test.go keeps it that way.
       - run: make lint
 
   test:
@@ -50,7 +50,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # On Linux this builds seven binaries for the upgrade suite (test/upgrade).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -62,11 +63,11 @@ jobs:
       - run: go test ./...
         if: runner.os != 'Linux'
       # The race detector needs cgo, which the Windows runner lacks by default.
-      - run: go test -race ./...
+      - run: make test-go
         if: runner.os == 'Linux'
 
-  # The Rust port (docs/design/rust-port.md): its own tests, then the same
-  # command lines through the Go and the Rust build, which must match.
+  # ytrack itself: its own tests, then the same command lines through it and the
+  # Go reference (cmd/ytrack-go), which must match (docs/design/rust-port.md).
   rust:
     strategy:
       fail-fast: false
@@ -77,9 +78,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      # One release version for both builds: only releases keep the skill current.
-      YTRACK_VERSION: 0.99.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,10 +91,8 @@ jobs:
         with:
           workspaces: rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo fmt --check --manifest-path rust/Cargo.toml
-        if: runner.os == 'Linux'
+      # What `make test-rust` runs; the Windows runner has no make.
       - run: cargo test --locked --manifest-path rust/Cargo.toml
-      - run: cargo build --release --locked --manifest-path rust/Cargo.toml
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq dbus-daemon fish gnome-keyring zsh
         if: runner.os == 'Linux'
       # Saved logins must survive the upgrade, so on macOS and Windows this
@@ -106,13 +102,8 @@ jobs:
           PARITY_OS_KEYRING: "1"
           TESTS: ${{ runner.os == 'Linux' && '^Test(Auth|Completion|Parity|Skill)' || '^Test(AuthKeyring|Completion|Parity|Skill)' }}
         run: |
-          exe=$(go env GOEXE)
-          pkg=github.com/BrainerVirus/youtrack-cli/internal/build
-          go build -ldflags "-X $pkg.Version=$YTRACK_VERSION" -o "bin/ytrack-go$exe" ./cmd/ytrack-go
-          root=$(go list -m -f '{{.Dir}}')
-          export PARITY_GO="$root/bin/ytrack-go$exe"
-          export PARITY_PORTS="rust=$root/rust/target/release/ytrack$exe"
-          go test -count=1 -run "$TESTS" ./test/parity
+          # The script `make parity` runs.
+          scripts/parity.sh -run "$TESTS"
           # By name, so a skipped test cannot pass for a tested one.
-          go test -count=1 -v -run '^TestAuthKeyring$' ./test/parity | tee keyring.log
+          scripts/parity.sh -v -run '^TestAuthKeyring$' | tee keyring.log
           grep -q -- '--- PASS: TestAuthKeyring ' keyring.log

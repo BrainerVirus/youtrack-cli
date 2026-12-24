@@ -2,8 +2,9 @@ name: Dependabot auto-merge
 
 # Approves Dependabot's minor and patch PRs (security updates included) and
 # turns on auto-merge (squash), so they land once the ruleset's required CI
-# checks pass; majors and the release-signing actions get the needs-review
-# label instead, and a major also opens one upstream-review issue. The
+# checks pass; majors and the dependencies behind signatures and HTTPS (the
+# cosign action, the sigstore, rustls, aws-lc-rs and ureq crates) get the
+# needs-review label instead, and a major also opens one upstream-review issue. The
 # decision is scripts/upstream's `dependabot` command, unit-tested; see
 # docs/automation.md.
 #

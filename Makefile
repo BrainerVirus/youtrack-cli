@@ -1,38 +1,52 @@
 VERSION ?= $(shell git describe --tags --dirty 2>/dev/null || echo dev)
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null)
-DATE    ?= $(shell date -u +%Y-%m-%d)
-PKG     := github.com/BrainerVirus/youtrack-cli/internal/build
-LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PKG).Date=$(DATE)
+# The commit's date, as in a release, so the same commit builds the same binary.
+DATE    ?= $(shell TZ=UTC git log -1 --date=format-local:%Y-%m-%d --format=%cd 2>/dev/null)
 # Dev tools, pinned in tools/go.mod: nothing to install, nothing read from PATH.
 GOTOOL  := go tool -modfile=tools/go.mod
+# rust-toolchain.toml pins the compiler, rustfmt and clippy.
+MANIFEST := --manifest-path rust/Cargo.toml
+# cargo-deny, pinned here and built once into bin/tools.
+CARGO_DENY_VERSION := 0.22.3
+CARGO_DENY := bin/tools/cargo-deny-$(CARGO_DENY_VERSION)/bin/cargo-deny
+EXE := $(shell go env GOEXE)
 
-.PHONY: build test it lint lint-workflows fmt vet vulncheck clean release snapshot completions verifier-blob verifier-blobs
+.PHONY: build build-go test test-go test-rust parity test-upgrade it lint lint-workflows fmt vet vulncheck clean release rust-toolchain
 
-# ytrack embeds the ytrack-verify helper (cmd/ytrack-verify), which alone links
-# sigstore-go, and runs it only to verify a release during `ytrack upgrade`
-# (docs/design/upgrade-verifier.md). Release builds take -tags verifierblob and
-# need the blob for their platform; without the tag a build cannot upgrade itself.
-VERIFIER_DIR       := internal/upgrade/verifierblob
-VERIFIER_PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
-HOST_PLATFORM      := $(shell go env GOOS)/$(shell go env GOARCH)
+# ytrack as a release has it (.github/workflows/build.yml), for this machine.
+build: rust-toolchain
+	YTRACK_VERSION="$(patsubst v%,%,$(VERSION))" YTRACK_COMMIT="$(COMMIT)" YTRACK_DATE="$(DATE)" \
+		cargo build --release --locked $(MANIFEST) --target-dir rust/target
+	@mkdir -p bin
+	@rm -f bin/ytrack$(EXE)
+	cp rust/target/release/ytrack$(EXE) bin/ytrack$(EXE)
 
-build: verifier-blob
-	go build -trimpath -tags verifierblob -ldflags "$(LDFLAGS)" -o bin/ytrack ./cmd/ytrack
+# The Go implementation rust/ replaced: never released, the reference of the parity suite.
+build-go:
+	go build -trimpath -ldflags "-s -w -X github.com/BrainerVirus/youtrack-cli/internal/build.Version=$(VERSION)" \
+		-o bin/ytrack-go$(EXE) ./cmd/ytrack-go
 
-# The helper for the host platform (make build), or for every release platform.
-verifier-blob:
-	@$(MAKE) --no-print-directory verifier-blobs VERIFIER_PLATFORMS=$(HOST_PLATFORM)
+# rustup installs what rust-toolchain.toml names; a cargo without rustup is used as it is.
+rust-toolchain:
+	@! command -v rustup >/dev/null || rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install
 
-# gzip -n: no name or time in the header, so the same commit gives the same blob.
-verifier-blobs:
-	@set -e; for p in $(VERIFIER_PLATFORMS); do \
-		os=$${p%/*}; arch=$${p#*/}; out=$(VERIFIER_DIR)/ytrack-verify_$${os}_$${arch}; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "-s -w" -o $$out ./cmd/ytrack-verify; \
-		gzip -n -9 -f $$out; echo "$$out.gz"; \
-	done
+test: test-go test-rust
 
-test:
+# On Linux this includes the upgrade suite, and builds the binaries it needs.
+test-go: rust-toolchain
 	go test -race ./...
+
+test-rust: rust-toolchain
+	cargo test --locked $(MANIFEST)
+
+# The same command lines through ytrack and the Go reference, which must match.
+# One test: make parity ARGS='-run TestParityHelp'
+parity: rust-toolchain
+	scripts/parity.sh $(ARGS)
+
+# Go and Rust builds upgrading to each other from a fake GitHub (Linux only).
+test-upgrade: rust-toolchain
+	go test -count=1 -v ./test/upgrade
 
 # Opt-in real-instance suite against your personal YouTrack Cloud instance,
 # using the session from `ytrack auth login`: make it YTRACK_IT_PROJECT=<short name>
@@ -50,11 +64,14 @@ vet:
 # both run this target, so a local pass means a CI pass. golangci-lint (.golangci.yml)
 # also reports gofumpt/goimports formatting; deadcode follows the whole program from
 # main and the tests, exported code included, which golangci-lint's `unused` cannot.
-lint: vet
+# clippy's own settings, if any, go in rust/Cargo.toml.
+lint: vet rust-toolchain
 	$(GOTOOL) golangci-lint run ./...
 	go mod tidy -diff
 	cd tools && go mod tidy -diff
 	@out="$$($(GOTOOL) deadcode -test ./...)"; test -z "$$out" || { echo "unreachable code (deadcode):"; echo "$$out"; exit 1; }
+	cargo fmt --check $(MANIFEST)
+	cargo clippy --locked --all-targets $(MANIFEST) -- -D warnings
 
 # The workflows' own lint, also run by .github/workflows/workflows.yml. actionlint cannot
 # join tools/go.mod (it needs an older go.yaml.in/yaml/v4 than golangci-lint's gosec), so
@@ -67,18 +84,26 @@ lint-workflows:
 	@if command -v zizmor >/dev/null 2>&1; then zizmor --offline --config .github/zizmor.yml .github/workflows; \
 	else echo "zizmor not on PATH: skipped (CI runs it)" >&2; fi
 
-# Known vulnerabilities that ytrack's code actually reaches (govulncheck).
-vulncheck:
+# Known vulnerabilities that the Go code actually reaches (govulncheck), and the
+# crates ytrack ships: advisories, licences, sources and bans (rust/deny.toml).
+vulncheck: rust-toolchain $(CARGO_DENY)
 	$(GOTOOL) govulncheck ./...
+	$(CARGO_DENY) --locked $(MANIFEST) check
 
-fmt:
+$(CARGO_DENY):
+	cargo install --quiet --locked --root bin/tools/cargo-deny-$(CARGO_DENY_VERSION) cargo-deny@$(CARGO_DENY_VERSION)
+
+fmt: rust-toolchain
 	$(GOTOOL) golangci-lint fmt ./...
+	cargo fmt $(MANIFEST)
 
 clean:
-	rm -rf bin dist completions $(VERIFIER_DIR)/*.gz
+	rm -rf bin rust/target
 
 # Cut a release: make release VERSION=v0.1.0
 # Tags the current origin/main and pushes the tag; .github/workflows/release.yml does the rest.
+# There is no local dry run: the Build workflow builds every platform on a pull request,
+# and a release candidate (vX.Y.Z-rc.N) goes through the whole release.
 release:
 	@test "$(origin VERSION)" = "command line" \
 		|| { echo "usage: make release VERSION=vX.Y.Z (VERSION must be given on the command line)" >&2; exit 1; }
@@ -91,18 +116,6 @@ release:
 	git fetch origin main --tags
 	@test "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/main)" \
 		|| { echo "main is not at origin/main; pull first" >&2; exit 1; }
-	go test -race ./...
+	$(MAKE) test
 	git tag -a $(VERSION) -m "ytrack $(VERSION)"
 	git push origin refs/tags/$(VERSION)
-
-# Shell completions packed into the release archives and the Homebrew cask.
-completions:
-	rm -rf completions
-	mkdir completions
-	go run ./cmd/ytrack completion bash > completions/ytrack.bash
-	go run ./cmd/ytrack completion zsh > completions/_ytrack
-	go run ./cmd/ytrack completion fish > completions/ytrack.fish
-
-# Local release dry run into dist/ (needs goreleaser v2).
-snapshot: completions verifier-blobs
-	goreleaser release --snapshot --clean

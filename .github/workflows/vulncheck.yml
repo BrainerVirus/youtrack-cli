@@ -1,14 +1,15 @@
 name: Vulnerabilities
 
-# govulncheck reports known vulnerabilities that ytrack's code actually
+# cargo-deny checks the crates ytrack ships (advisories, licences, sources,
+# bans; rust/deny.toml), and govulncheck the vulnerabilities the Go code
 # reaches. New advisories appear without any change here, so it also runs
 # weekly; a code or dependency change runs it at once.
 on:
   push:
     branches: [main]
-    paths: ["**.go", "go.mod", "go.sum", "tools/**", ".github/workflows/vulncheck.yml"]
+    paths: ["**.go", "go.mod", "go.sum", "tools/**", "rust/Cargo.*", "rust/deny.toml", "Makefile", ".github/workflows/vulncheck.yml"]
   pull_request:
-    paths: ["**.go", "go.mod", "go.sum", "tools/**", ".github/workflows/vulncheck.yml"]
+    paths: ["**.go", "go.mod", "go.sum", "tools/**", "rust/Cargo.*", "rust/deny.toml", "Makefile", ".github/workflows/vulncheck.yml"]
   schedule:
     - cron: "41 5 * * 1" # Mondays 05:41 UTC
   workflow_dispatch:
@@ -21,9 +22,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  govulncheck:
+  vulncheck:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30 # it builds the pinned cargo-deny
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,4 +35,4 @@ jobs:
           cache-dependency-path: |
             go.sum
             tools/go.sum
-      - run: go tool -modfile=tools/go.mod govulncheck ./...
+      - run: make vulncheck
