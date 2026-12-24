@@ -17,8 +17,9 @@ fn flag(path: &str, word: &str) -> Option<FlagSpec> {
     let mut at = Some(path);
     while let Some(path) = at {
         let found = load_spec(path)?.flags.into_iter().find(named);
-        // --help belongs to the command that runs, and here none does.
-        if let Some(f) = found.filter(|f| f.name != "help") {
+        // --help and the root's --version belong to a command that runs, and here none does.
+        let known = |f: &FlagSpec| f.name != "help" && !(path.is_empty() && f.name == "version");
+        if let Some(f) = found.filter(known) {
             return Some(f);
         }
         at = match path.rsplit_once(' ') {

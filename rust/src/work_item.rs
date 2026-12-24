@@ -344,7 +344,10 @@ fn type_id(c: &Client, issue: &Issue, name: &str) -> Result<String> {
         .iter()
         .find(|(_, n)| n == name)
         .or_else(|| kinds.iter().find(|(id, _)| id == name))
-        .or_else(|| kinds.iter().find(|(_, n)| same_name(n, name)));
+        .or_else(|| {
+            let same = |(id, n): &&(String, String)| !id.is_empty() && same_name(n, name);
+            kinds.iter().find(same)
+        });
     if let Some((id, _)) = found {
         return Ok(id.clone());
     }
