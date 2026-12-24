@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -151,7 +152,7 @@ func runAt(t *testing.T, bin string, in invocation) outcome {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	dir := t.TempDir()
-	cmd := exec.CommandContext(ctx, bin, in.args...) //nolint:gosec // the two binaries under test
+	cmd := exec.CommandContext(ctx, bin, in.args...)
 	cmd.Dir = dir
 	cmd.Env = append([]string{
 		"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "TZ=UTC",
@@ -814,7 +815,7 @@ func TestParityMath(t *testing.T) {
 	exact := "floor ceil round trunc sqrt fabs cbrt log log10 log2 logb significand fmod drem ldexp"
 	others := "sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 exp10 expm1 log1p gamma tgamma lgamma erf erfc j0 j1 y0 y1 atan2 hypot pow jn yn"
 	query := func(f string) string {
-		if strings.Contains(" pow fmod drem ldexp atan2 hypot jn yn ", " "+f+" ") {
+		if slices.Contains([]string{"pow", "fmod", "drem", "ldexp", "atan2", "hypot", "jn", "yn"}, f) {
 			return "(0.3, 1, 2, 3.7, 9, 10) as $a | (0.7, 1, 2.2, 5, 12, -3) as $b | [" + f + "($a; $b)] | tostring"
 		}
 		return "0.1, 0.37, 0.5, 0.9, 1, 1.5, 2, 2.7, 3.3, 5, 7.25, 10, 12.5, 33, 100.1, 1000, -0.3, -1.5, -4.2, 1e-9, 1e9 | [" + f + "] | tostring"
@@ -1165,7 +1166,7 @@ func requestMux(elsewhere string) *http.ServeMux {
 		h["X-Two"] = []string{"1", "2"}
 		h.Set("ETag", `"x"`)
 		h.Set("Content-Type", "application/vnd.x+json; charset=utf-8")
-		w.WriteHeader(203)
+		w.WriteHeader(http.StatusNonAuthoritativeInfo)
 		_, _ = io.WriteString(w, "{}")
 	})
 	handle("chunked", func(w http.ResponseWriter, _ *http.Request) {
@@ -1183,14 +1184,14 @@ func requestMux(elsewhere string) *http.ServeMux {
 	handle("flaky", func(w http.ResponseWriter, _ *http.Request) {
 		if tries++; tries%3 != 0 {
 			w.Header().Set("Retry-After", "0")
-			w.WriteHeader(503)
+			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		_, _ = io.WriteString(w, "at last")
 	})
 	handle("later", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Retry-After", "3600")
-		w.WriteHeader(429)
+		w.WriteHeader(http.StatusTooManyRequests)
 	})
 	handle("drop", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
 	handle("slow", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
