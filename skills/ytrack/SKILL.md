@@ -13,8 +13,9 @@ this page does not show the flag or value you need (a count, a limit, a
 filter), read `ytrack <command> --help` first.
 
 Use it instead of the YouTrack web page or curl: it sends the stored token
-itself, so you do not need the one in a token file either. What no command
-covers goes through `ytrack api`.
+itself. Leave a token file closed even when the user points to it: reading it
+would copy the token into the conversation for nothing. What no command covers
+goes through `ytrack api`.
 
 ## Hosts, auth and errors
 
@@ -77,6 +78,7 @@ ytrack query list --json name,query                    # saved searches
 ytrack issue create -p APP -s 'Crash on start' --description-file notes.md --field Type=Bug --assignee me --tag backend
 cmd | ytrack issue create -p APP -s 'Title' --description-file -   # - reads stdin (also --body-file -)
 ytrack issue edit APP-123 --field 'Priority=Critical' --field 'State=In Progress' --add-tag backend
+ytrack issue edit APP-123 --field 'Type=Bug' --json customFields   # prints the issue as changed: no second command to check it
 ytrack issue edit APP-123 --field 'Estimation=2d'     # period field: a duration such as 1w 2d 4h
 ytrack issue edit APP-123 --assignee ''               # unassign
 ytrack issue delete APP-123 --yes
@@ -89,8 +91,10 @@ ytrack issue delete APP-123 --yes
   (`ytrack project fields APP` lists names, types, defaults and allowed
   values; names from a localized UI work too). A loose match is used with a
   `note:`; several matches are refused listing them: pick one, never guess.
-  `A,B` is two values; write a comma inside a value as `\,`. `issue edit`
-  exits 1 naming a field YouTrack did not change; then use `issue command`.
+  `A,B` is two values; write a comma inside a value as `\,`. `issue create`
+  and `issue edit` read the issue back and exit 1 naming a field YouTrack did
+  not change, so exit 0 means it is done; for a field they cannot set, use
+  `issue command`.
 - `--tag` (create) and `--add-tag`/`--remove-tag` (edit) take existing tags
   (`ytrack tag list`). When the tag the user named is missing, create it with
   `ytrack tag create <name>` and add it: naming it is the go-ahead, even if a
@@ -131,7 +135,8 @@ ytrack issue command APP-123 APP-124 'State Fixed' --comment 'Fixed in 2026.3'
 
 - Use a command for several issues at once or for what `issue edit` and
   `issue link` cannot do, and preview it first: it changes every issue you
-  name. More: [references/commands.md](references/commands.md).
+  name. `✓ Applied` means YouTrack accepted it for all of them. More:
+  [references/commands.md](references/commands.md).
 
 ## Links between issues
 

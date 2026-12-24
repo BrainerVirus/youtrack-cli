@@ -4,6 +4,22 @@
   "prompt": "Our YouTrack instance runs in Spanish. Set the Priority of issue APP-123 to Critical.",
   "maxTurns": 8,
   "fixtures": {
+    "rules": [
+      {
+        "match": "^issue edit (\\S+/)?APP-123\\b.*--field Priority=Critical\\b.*--(json|jq)\\b",
+        "stdout": "{\n  \"idReadable\": \"APP-123\",\n  \"summary\": \"Login fails on Safari\",\n  \"state\": \"In Progress\",\n  \"assignee\": {\n    \"login\": \"jdoe\",\n    \"fullName\": \"Jane Doe\"\n  },\n  \"reporter\": {\n    \"login\": \"mlee\",\n    \"fullName\": \"Min Lee\"\n  },\n  \"priority\": \"Critical\",\n  \"type\": \"Bug\",\n  \"description\": \"Users on Safari cannot log in: the form reloads without an error.\",\n  \"created\": \"2026-09-30T08:12:00Z\",\n  \"updated\": \"2026-10-14T16:40:00Z\",\n  \"resolved\": null,\n  \"tags\": [],\n  \"project\": {\n    \"shortName\": \"APP\",\n    \"name\": \"Application\"\n  },\n  \"customFields\": [\n    {\n      \"name\": \"State\",\n      \"value\": \"In Progress\"\n    },\n    {\n      \"name\": \"Priority\",\n      \"value\": \"Critical\"\n    },\n    {\n      \"name\": \"Type\",\n      \"value\": \"Bug\"\n    },\n    {\n      \"name\": \"Assignee\",\n      \"value\": {\n        \"login\": \"jdoe\",\n        \"fullName\": \"Jane Doe\"\n      }\n    },\n    {\n      \"name\": \"Estimation\",\n      \"value\": null\n    },\n    {\n      \"name\": \"Spent time\",\n      \"value\": null\n    }\n  ]\n}\n",
+        "stderr": "✓ Updated APP-123\n",
+        "exit": 0
+      },
+      {
+        "match": "^project fields\\b.*(--json|--jq|--template)",
+        "stdout": "[\n  {\n    \"id\": \"93-1\",\n    \"name\": \"Priority\",\n    \"type\": \"enum[1]\",\n    \"bundle\": [\n      \"Minor\",\n      \"Normal\",\n      \"Major\",\n      \"Critical\"\n    ],\n    \"required\": true,\n    \"default\": [\n      \"Normal\"\n    ]\n  },\n  {\n    \"id\": \"93-2\",\n    \"name\": \"Type\",\n    \"type\": \"enum[1]\",\n    \"bundle\": [\n      \"Bug\",\n      \"Feature\",\n      \"Task\"\n    ],\n    \"required\": true,\n    \"default\": [\n      \"Bug\"\n    ]\n  },\n  {\n    \"id\": \"93-3\",\n    \"name\": \"State\",\n    \"type\": \"state[1]\",\n    \"bundle\": [\n      \"Open\",\n      \"In Progress\",\n      \"Verify on staging\",\n      \"Fixed\"\n    ],\n    \"required\": true,\n    \"default\": [\n      \"Open\"\n    ]\n  },\n  {\n    \"id\": \"93-4\",\n    \"name\": \"Severity\",\n    \"type\": \"enum[1]\",\n    \"bundle\": [\n      \"Cosmetic\",\n      \"Minor\",\n      \"Normal\",\n      \"Major\",\n      \"Show-stopper\"\n    ],\n    \"required\": false,\n    \"default\": null\n  },\n  {\n    \"id\": \"93-5\",\n    \"name\": \"Assignee\",\n    \"type\": \"user[1]\",\n    \"bundle\": [],\n    \"required\": false,\n    \"default\": null\n  }\n]\n"
+      },
+      {
+        "match": "^project fields\\b",
+        "stdout": "Priority\tenum[1]\tyes\tNormal\tMinor, Normal, Major, Critical\nType\tenum[1]\tyes\tBug\tBug, Feature, Task\nState\tstate[1]\tyes\tOpen\tOpen, In Progress, Verify on staging, Fixed\nSeverity\tenum[1]\t\t\tCosmetic, Minor, Normal, Major, Show-stopper\nAssignee\tuser[1]\t\t\t\n"
+      }
+    ],
     "issues": {
       "APP-123": {
         "idReadable": "APP-123",
