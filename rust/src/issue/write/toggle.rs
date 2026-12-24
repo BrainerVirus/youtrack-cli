@@ -62,12 +62,11 @@ fn star(c: &Client, id: &str) -> Result<State> {
 /// The login of the account: the one `auth login` saved while its token is in use, else YouTrack's
 /// answer.
 fn current_login(c: &Client, host: &Host) -> Result<String> {
-    if env("YTRACK_TOKEN").is_empty() {
-        if let Ok(config) = Config::load() {
-            if let Some(h) = config.host(&host.key).filter(|h| !h.user.is_empty()) {
-                return Ok(h.user.clone());
-            }
-        }
+    if env("YTRACK_TOKEN").is_empty()
+        && let Ok(config) = Config::load()
+        && let Some(h) = config.host(&host.key).filter(|h| !h.user.is_empty())
+    {
+        return Ok(h.user.clone());
     }
     current_user(c)
 }

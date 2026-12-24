@@ -206,13 +206,14 @@ impl Io {
         if let Some(w) = spec.parse().ok().filter(|w| *w > 0) {
             return w;
         }
-        let own = std::io::stdout()
-            .is_terminal()
-            .then(|| terminal_size::terminal_size_of(std::io::stdout()))
-            .unwrap_or_else(|| {
-                let tty = if cfg!(windows) { "CONOUT$" } else { "/dev/tty" };
-                terminal_size::terminal_size_of(std::fs::File::open(tty).ok()?)
-            });
+        let own = if std::io::stdout().is_terminal() {
+            terminal_size::terminal_size_of(std::io::stdout())
+        } else {
+            let tty = if cfg!(windows) { "CONOUT$" } else { "/dev/tty" };
+            std::fs::File::open(tty)
+                .ok()
+                .and_then(terminal_size::terminal_size_of)
+        };
         let percent = spec.strip_suffix('%').and_then(|p| p.parse().ok());
         let width = own.map_or(0, |(w, _)| usize::from(w.0));
         match width * percent.filter(|p| *p > 0).unwrap_or(100) / 100 {

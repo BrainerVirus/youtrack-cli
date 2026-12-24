@@ -145,16 +145,27 @@ func ciResult(g *github, workflow, branch, conclusion, runURL string) error {
 	return g.reportBreak(all, k, fmt.Sprintf("%s fails on %s", workflow, branch), body, runURL)
 }
 
-// signingActions build or sign releases; their updates always wait for a
-// human, like the tool versions release.yml pins.
-var signingActions = []string{"goreleaser/goreleaser-action", "sigstore/cosign-installer"}
+// reviewed are the dependencies whose updates always wait for a human, like the
+// tool versions releases are built with: they sign releases, check those
+// signatures, or carry every request and its token. A trailing * matches any
+// ending. .github/dependabot.yml keeps them out of the grouped PRs.
+var reviewed = []string{"sigstore/cosign-installer", "sigstore-*", "rustls", "aws-lc-rs", "ureq"}
+
+func needsReview(dep string) bool {
+	return slices.ContainsFunc(reviewed, func(r string) bool {
+		if prefix, ok := strings.CutSuffix(r, "*"); ok {
+			return strings.HasPrefix(dep, prefix)
+		}
+		return dep == r
+	})
+}
 
 // dependabotVerdict decides a Dependabot PR: merge (patch or minor of
-// anything but the release-signing actions) or review, with the reason.
+// anything but the reviewed dependencies) or review, with the reason.
 func dependabotVerdict(updateType, deps string) (merge bool, reason string) {
 	for _, d := range strings.Split(deps, ",") {
-		if slices.Contains(signingActions, strings.TrimSpace(d)) {
-			return false, "release-signing action " + strings.TrimSpace(d)
+		if d = strings.TrimSpace(d); needsReview(d) {
+			return false, "always reviewed: " + d
 		}
 	}
 	switch updateType {

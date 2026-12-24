@@ -13,7 +13,7 @@ import (
 
 // The lint has one definition, the Makefile: CI's jobs and the local
 // `workit check` (.workit/checks.json) run the same make targets, and the
-// targets take their tools from tools/go.mod. A local pass that CI then fails
+// targets take their tools from tools/go.mod and rust-toolchain.toml. A local pass that CI then fails
 // (PR #82: errorlint and gofumpt, run only by CI's golangci-lint action) is a
 // sign that one side grew its own step; these tests catch that.
 
@@ -90,10 +90,19 @@ func TestLintParity(t *testing.T) {
 		}
 	})
 
-	t.Run("given .workit/checks.json, its lint checks are the same make targets", func(t *testing.T) {
+	t.Run("given CI's vulnerability job, it runs make vulncheck and nothing else", func(t *testing.T) {
+		runs, actions := jobRuns(t, "vulncheck.yml", "vulncheck")
+		if !slices.Equal(runs, []string{"make vulncheck"}) || len(actions) > 0 {
+			t.Errorf("vulncheck.yml runs %q, actions %q; want only `make vulncheck`", runs, actions)
+		}
+	})
+
+	t.Run("given .workit/checks.json, its checks are the same make targets", func(t *testing.T) {
 		for name, want := range map[string][]string{
 			"lint":           {"make", "lint"},
 			"lint-workflows": {"make", "lint-workflows"},
+			"test":           {"make", "test"},
+			"vulncheck":      {"make", "vulncheck"},
 		} {
 			if got := cfg.Checks[name]; !slices.Equal(got, want) {
 				t.Errorf(".workit/checks.json %q is %q, want %q", name, got, want)
@@ -123,6 +132,50 @@ func recipes(t *testing.T) map[string][]string {
 		}
 	}
 	return out
+}
+
+// CI's Windows runners have no make, so the test jobs name some commands
+// themselves; they must be the ones the make targets run.
+func TestCIRunsWhatTheTestTargetsRun(t *testing.T) {
+	mk := recipes(t)
+	expand := strings.NewReplacer("$(MANIFEST)", "--manifest-path rust/Cargo.toml", " $(ARGS)", "")
+	recipe := func(target string) string { return expand.Replace(strings.Join(mk[target], "\n")) }
+
+	runs, _ := jobRuns(t, "ci.yml", "test")
+	for _, want := range []string{"make test-go", strings.ReplaceAll(recipe("test-go"), " -race", "")} {
+		if !slices.Contains(runs, want) {
+			t.Errorf("ci.yml test job runs %q, not %q", runs, want)
+		}
+	}
+	runs, _ = jobRuns(t, "ci.yml", "rust")
+	if want := recipe("test-rust"); !slices.Contains(runs, want) {
+		t.Errorf("ci.yml rust job runs %q, not make test-rust's %q", runs, want)
+	}
+	if want := recipe("parity"); want == "" || !strings.Contains(strings.Join(runs, "\n"), "\n"+want+" ") {
+		t.Errorf("ci.yml rust job runs %q, not make parity's %q", runs, want)
+	}
+}
+
+// Rust's lints are part of make lint, and none of the Rust tools floats.
+func TestRustToolsArePinned(t *testing.T) {
+	lint := strings.Join(recipes(t)["lint"], "\n")
+	for _, want := range []string{"cargo fmt --check", "cargo clippy --locked --all-targets", "-D warnings"} {
+		if !strings.Contains(lint, want) {
+			t.Errorf("make lint does not run %q:\n%s", want, lint)
+		}
+	}
+	for file, pin := range map[string]string{
+		"../Makefile":            `(?m)^CARGO_DENY_VERSION := \d+\.\d+\.\d+\r?$`,
+		"../rust-toolchain.toml": `(?m)^channel = "\d+\.\d+\.\d+"\r?$`,
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !regexp.MustCompile(pin).Match(b) {
+			t.Errorf("%s has no exact version matching %s", file, pin)
+		}
+	}
 }
 
 // gotool matches a tools/go.mod tool call; group 1 is the tool's name.

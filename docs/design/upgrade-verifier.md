@@ -1,7 +1,12 @@
 # Upgrade signature verification outside the ytrack binary
 
-Status: implemented. Code: `cmd/ytrack-verify`, `internal/sigverify`,
-`internal/upgrade/verifier*.go`.
+Status: superseded by [ytrack in Rust](rust-port.md#signature-verification).
+Releases up to 0.10 work as described here. Later ones are written in Rust and
+check signatures inside ytrack with `sigstore-verify`, so they carry no helper.
+The code below stays only as part of the Go reference the parity tests use
+(`cmd/ytrack-verify`, `internal/upgrade/verifier*.go`); `internal/sigverify`
+also serves the program `go install` builds. The Makefile targets and the
+GoReleaser configuration this note names are gone.
 
 ## Problem
 
