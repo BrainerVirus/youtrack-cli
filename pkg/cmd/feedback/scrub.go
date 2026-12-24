@@ -62,8 +62,8 @@ type Scrubber struct {
 // than any other package's init.
 var (
 	// tokenRe is a permanent token, also right after other text, or a
-	// token of GitHub, GitLab, Slack or AWS, or a JSON web token.
-	tokenRe  = lazyRegexp(`(?i:perm)[:-][A-Za-z0-9+/=._:-]+|\b(?:gh[opsur]_|github_pat_|glpat-|xox[abeprs]-|AKIA|eyJ)[A-Za-z0-9_.-]{10,}`)
+	// token of GitHub, GitLab, Slack, AWS and other services, or a JSON web token.
+	tokenRe  = lazyRegexp(`(?i:perm)[:-][A-Za-z0-9+/=._:-]+|\b(?:gh[opsur]_|github_pat_|glpat-|xox[abeprs]-|AKIA|eyJ|[srp]k_(?:live|test)_|whsec_|dop_v1_|shp(?:at|ss)_|xapp-|gl(?:rt|dt|cbt|ptt)-|lin_api_)[A-Za-z0-9_.-]{10,}|\b(?:sk-|npm_|hf_|pypi-|SG\.|ya29\.|AIza|ATATT)[A-Za-z0-9_.=-]{30,}`)
 	bearerRe = lazyRegexp(`(?i)\b(bearer|basic)\s+([A-Za-z0-9+/=._~-]+)`)
 	// secretKV is a key that ends in one of these words (my_token,
 	// AWS_SECRET_ACCESS_KEY) or, right before =, has more after it
@@ -71,7 +71,21 @@ var (
 	// it when it is in quotes.
 	secretKV = lazyRegexp(`(?i)((?:token|password|passwd|passphrase|secret|[_-]pass|[_-]pwd|(?:api|access|private|secret)[_-]?key)[0-9]*)` +
 		`((?:\\?["'])?\s*(?::=|=>|={1,3}|:)\s*|[_-][A-Za-z0-9_-]+=)(?:("[^"\n]+"|'[^'\n]+')|((?:\\?["'])?)([^\s"',&]+(?:,[^\s"',&]+)*))`)
-	longRe = lazyRegexp(`[A-Za-z0-9_+=-]{32,}`)
+	// pemRe is a key or certificate, also cut off; base64Re a line of one.
+	pemRe    = lazyRegexp(`(?s)-----BEGIN [A-Z0-9 ]+-----.*?-----END [A-Z0-9 ]+-----|-----BEGIN [A-Z0-9 ]+-----(?:(?:\s|\\n)+[A-Za-z0-9+/=]{16,})*`)
+	base64Re = lazyRegexp(`[A-Za-z0-9+/]{60,}={0,2}`)
+	// What headers, command lines and sentences hold: the words before, then
+	// the secret.
+	cookieRe  = lazyRegexp(`(?i)\b((?:set-)?cookie["']?\s*:\s*["']?)([^\s"'=;]+=[^\n"']*)`)
+	sessionRe = lazyRegexp(`(?i)\b([a-z_]*sess(?:ion)?_?id=)([^\s;"'&,\x00]+)`)
+	authRe    = lazyRegexp(`(?i)\b((?:proxy-)?authorization["']?\s*[:=]\s*["']?)((?:token|key|api-?key|digest|negotiate|ntlm|oauth|hawk)\s+)?([^\s"',\x00]+)`)
+	loginRe   = lazyRegexp(`(^|\s)(-[uU]\s*|--(?:proxy-)?user(?:=|\s+))(["']?)([^\s"':\x00]+):([^\s"'\x00]+)`)
+	flagRe    = lazyRegexp(`(?i)(\B--?(?:[a-z0-9]+-)*(?:password|passwd|passphrase|pass|token|secret|(?:api|access|private|secret)-?key)[ \t]+["']?)([A-Za-z0-9_+/=.@!#%^*$][^\s"'\x00]*)`)
+	saidRe    = lazyRegexp(`(?i)\b((?:password|passphrase|passwd|pwd|token|secret|contraseña|clave|senha)[ \t]+(?:is|was|es|era|é)[ \t]*:?[ \t]*["'` + "`" + `]?)([^\s"'` + "`" + `\x00]{6,})`)
+	netrcRe   = lazyRegexp(`(?i)\b(login\s+)([^\s\x00]+)(\s+password\s+)([^\s\x00]+)`)
+	countRe   = lazyRegexp(`(?i)[_-](?:count|limit|length|len|size|ttl|timeout|age|max|min)s?=$`)
+	digitsRe  = lazyRegexp(`^[0-9]+$`)
+	longRe    = lazyRegexp(`[A-Za-z0-9_+=-]{32,}`)
 	// urlRe is a URL; brackets are part of it only around an IPv6 address.
 	urlRe   = lazyRegexp("\\b[A-Za-z][A-Za-z0-9+.-]*://(?:(?:[^\\s\"'<>()\\[\\]{}`/]*@)?\\[[0-9A-Fa-f.]*:[^\\s\"'<>()\\[\\]{}`]*\\][^\\s\"'<>()\\[\\]{}`]*|[^\\s\"'<>()\\[\\]{}`]+)")
 	queryRe = lazyRegexp("\\?[A-Za-z0-9_.%~+\\[\\]-]+=[^\\s\"'<>()`]*")
@@ -117,6 +131,9 @@ var notSecret = map[string]bool{
 // authWords follow "basic" and "bearer" in prose.
 var authWords = wordSet(`auth authentication authorization token tokens header headers scheme credentials login usage example examples`)
 
+// proseWords follow "--token" in a sentence about it.
+var proseWords = wordSet(`flag flags option options argument arguments parameter value values is are was were and or in to of on for from with does did do has have when then but as at by it not no if`)
+
 // shortWords are words, commands, units and file extensions of two letters.
 // A project's short name of two letters that is one of them goes only as the
 // project writes it (IT, not it).
@@ -148,6 +165,8 @@ func (sc Scrubber) Scrub(s string) string {
 		return "\x00" + strconv.Itoa(len(marks)-1) + "\x00"
 	}
 	s = strings.ReplaceAll(s, "\x00", "")
+	s = pemRe().ReplaceAllStringFunc(s, func(string) string { return mark("<secret>") })
+	s = replaceGroups(cookieRe(), s, func(g []string) string { return g[1] + mark("<secret>") })
 	s = tokenRe().ReplaceAllStringFunc(s, func(string) string { return mark("<token>") })
 	s = replaceGroups(bearerRe(), s, func(g []string) string {
 		if authWords[strings.ToLower(g[2])] {
@@ -155,6 +174,7 @@ func (sc Scrubber) Scrub(s string) string {
 		}
 		return g[1] + " " + mark("<token>")
 	})
+	s = scrubPhrases(s, mark)
 	s = replaceGroups(secretKV(), s, func(g []string) string {
 		quote, value := g[4], g[5]
 		if g[3] != "" {
@@ -169,6 +189,9 @@ func (sc Scrubber) Scrub(s string) string {
 		if strings.HasSuffix(g[2], "=") && strings.ContainsAny(g[2][:1], "_-") && smallRe().MatchString(value) {
 			return g[0] // a count: TOKEN_LENGTH=64
 		}
+		if countRe().MatchString(g[2]) && digitsRe().MatchString(value) {
+			return g[0] // max_token_count=4096
+		}
 		if g[3] == "" {
 			return g[1] + g[2] + quote + mark("<secret>")
 		}
@@ -176,6 +199,12 @@ func (sc Scrubber) Scrub(s string) string {
 	})
 	s = longRe().ReplaceAllStringFunc(s, func(m string) string {
 		if secretLike(m) {
+			return mark("<secret>")
+		}
+		return m
+	})
+	s = base64Re().ReplaceAllStringFunc(s, func(m string) string {
+		if secretLike(m) && strings.ToLower(m) != m && strings.ToUpper(m) != m {
 			return mark("<secret>")
 		}
 		return m
@@ -279,6 +308,47 @@ func (sc Scrubber) Scrub(s string) string {
 		s = strings.ReplaceAll(s, "\x00"+strconv.Itoa(i)+"\x00", marks[i])
 	}
 	return s
+}
+
+// scrubPhrases replaces the secrets of headers, command lines and sentences,
+// where no = or : right before one tells it.
+func scrubPhrases(s string, mark func(string) string) string {
+	digit := func(v string) bool { return strings.ContainsAny(v, "0123456789") }
+	plain := func(v string) bool {
+		w := strings.ToLower(strings.TrimRight(v, ".,;:!?)"))
+		return notSecret[w] || proseWords[w]
+	}
+	s = replaceGroups(authRe(), s, func(g []string) string {
+		if plain(g[3]) || g[2] == "" && !digit(g[3]) && len(g[3]) < 16 {
+			return g[0] // "authorization: the request …"
+		}
+		return g[1] + g[2] + mark("<token>")
+	})
+	s = replaceGroups(sessionRe(), s, func(g []string) string { return g[1] + mark("<secret>") })
+	s = replaceGroups(loginRe(), s, func(g []string) string {
+		if digitsRe().MatchString(g[4] + g[5]) {
+			return g[0] // docker run -u 1000:1000
+		}
+		return g[1] + g[2] + g[3] + mark("<user>") + ":" + mark("<secret>")
+	})
+	s = replaceGroups(flagRe(), s, func(g []string) string {
+		if plain(g[2]) || strings.HasPrefix(strings.ToLower(g[1]), "--with-token") {
+			return g[0]
+		}
+		return g[1] + mark("<secret>")
+	})
+	s = replaceGroups(saidRe(), s, func(g []string) string {
+		if !digit(g[2]) || !hasLetter(g[2]) {
+			return g[0]
+		}
+		return g[1] + mark("<secret>")
+	})
+	return replaceGroups(netrcRe(), s, func(g []string) string {
+		if !digit(g[4]) {
+			return g[0]
+		}
+		return g[1] + mark("<user>") + g[3] + mark("<secret>")
+	})
 }
 
 // homeForms returns the spellings of the home folder: as given, with the

@@ -346,6 +346,65 @@ func TestParityFeedbackPrompts(t *testing.T) {
 	}
 }
 
+// TestParityFeedbackPastes has what people paste into a bug report, and what must be left of it.
+func TestParityFeedbackPastes(t *testing.T) {
+	t.Parallel()
+	h := newFeedbackHome(t)
+	pem := "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA7base64/line+with/slashes/9w0BAQEFAASCBKcw\nMIIEpAIBAAKCAQEA7base64/line+with\n-----END RSA PRIVATE KEY-----"
+	cut := strings.TrimSuffix(pem, "\n-----END RSA PRIVATE KEY-----")
+	pastes := [][2]string{
+		{"curl -u jsmith:Hunter2 x", "curl -u <user>:<secret> x"},
+		{"curl --user=admin:P4ss x", "curl --user=<user>:<secret> x"},
+		{"curl --user 'me@a.b:p:w' x", "curl --user '<user>:<secret>' x"},
+		{"docker run -u 1000:1000 x", "docker run -u 1000:1000 x"},
+		{"git push -u origin main", "git push -u origin main"},
+		{`-H "Authorization: token abcDEF1" x`, `-H "Authorization: token <token>" x`},
+		{"authorization: Zm9vOmJhcg1", "authorization: <token>"},
+		{"authorization: the request was refused", "authorization: the request was refused"},
+		{"Authorization: token missing", "Authorization: token missing"},
+		{`-H "Cookie: JSESSIONID=node0a; YTSESSION=b" x`, `-H "Cookie: <secret>" x`},
+		{"Set-Cookie: a=b; Path=/", "Set-Cookie: <secret>"},
+		{"the cookie: not sent", "the cookie: not sent"},
+		{"/x;jsessionid=node0abc", "/x;jsessionid=<secret>"},
+		{pem + " end", "<secret> end"},
+		{cut + "\nthen it failed", "<secret>\nthen it failed"},
+		{"MIIEpAIBAAKCAQEA7base64/line+with/slashes/9w0BAQEFAASCBKcwAbC1234", "<secret>"},
+		{"sk_live_abcdef1234567890", "<token>"},
+		{"tool --password Hunter2 --verbose", "tool --password <secret> --verbose"},
+		{"tool --api-key 'a b'", "tool --api-key '<secret> b'"},
+		{"ytrack auth login --with-token now", "ytrack auth login --with-token now"},
+		{"the --token flag is ignored", "the --token flag is ignored"},
+		{"my password is Tr0ub4dor, sorry", "my password is <secret> sorry"},
+		{"la contraseña es Tr0ub4dor", "la contraseña es <secret>"},
+		{"the password is 8 characters long", "the password is 8 characters long"},
+		{"the token is rejected", "the token is rejected"},
+		{"login jsmith password Hunter2", "login <user> password <secret>"},
+		{"the login page password field", "the login page password field"},
+		{"max_token_count=4096 and TOKEN_LENGTH=64", "max_token_count=4096 and TOKEN_LENGTH=64"},
+		{"dial tcp: lookup youtrack.acme.in: no such host", "dial tcp: lookup <host>: no such host"},
+		{"Host: youtrack.acme.sh", "Host: <host>"},
+		{"cannot reach youtrack.acme.ru", "cannot reach <host>"},
+		{"see scripts/build.test.sh and main.rs:42", "see scripts/build.test.sh and main.rs:42"},
+	}
+	const between = "\n~~\n"
+	var texts []string
+	for _, p := range pastes {
+		texts = append(texts, p[0])
+	}
+	for _, bin := range []string{h.golang, h.rust} {
+		o := h.run(t, bin, []string{"--title=x", "--actual=START" + between + strings.Join(texts, between) + between + "END", "--dry-run"})
+		got := strings.Split(o.stdout, between)
+		if len(got) != len(pastes)+2 {
+			t.Fatalf("%s: %d texts, want %d\n%s%s", bin, len(got), len(pastes)+2, o.stdout, o.stderr)
+		}
+		for i, p := range pastes {
+			if got[i+1] != p[1] {
+				t.Errorf("%s: %q becomes\n%q, want\n%q", filepath.Base(bin), p[0], got[i+1], p[1])
+			}
+		}
+	}
+}
+
 // TestParityFeedbackScrub compares the scrubbed text of many random mixes of
 // private names, addresses, paths, tokens and words that must stay.
 func TestParityFeedbackScrub(t *testing.T) {
@@ -367,6 +426,7 @@ func TestParityFeedbackScrub(t *testing.T) {
 		"มีjperez", "jperez\u0e35", "มีKRN", "KRN\u0e35", "มีOrbitPortal", "OrbitPortal\u0e35", "ⒶAna María", "acme\u0301", "ⅣKRN-5", "\u00a0", "\u2028", "0", "42",
 		// Private data ytrack was told nothing about, or glued to other text.
 		"my_token=abc", "YOUTRACK_TOKEN=abc", "db-password: x", "dbPassword: 'a b, c'", "{\\\"token\\\":\\\"abc\\\"}", "secret_key := x", "Token::parse", "TOKEN_PROD=x", "TOKEN_LENGTH=64", "token-store: file", "pass", "*", ".repo.org", ".acme.com", "db.internal", "secret::a=b", "token == \"\"", "/api/users/me", "now.local()", "api.Example", "self.lexer.at", "host = \"db1\"", "token: missing.", "token => \"\"", "AWS_SECRET_ACCESS_KEY=x", "old_pass=1", "xperm:a.b", "PERM:am9obg==.x", "glpat-abcdefghij0123456789", "basic auth", "Bearer tokens",
+		"curl -u ana:x1", "--user=ana:x1", "-u 10:20", "Authorization: token", "authorization:", "Cookie: a=b; c=d", "cookie: x", "jsessionid=", "--password", "--api-key", "--with-token", "password is", "contraseña es", "Tr0ub4dor", "Hunter2,", "login ana password", "x1", "_count=4096", "max_token_sizes=12345", "-----BEGIN RSA PRIVATE KEY-----", "-----END RSA PRIVATE KEY-----", "MIIEpAIBAAKCAQEA", strings.Repeat("aB3/", 16), "sk_live_abcdef1234567890", "sk-" + strings.Repeat("a1", 16), "Host: ", "youtrack.acme.in", "a.b.sh:80", "youtrack.acme.ru", "x.id",
 		"internal.example", "db.internal.example:5432", "gitlab.acme.com", "wiki.empresa.cl", "acme.io", "nas.local", "settings.local", "files.zone:80", "HÖST.internal.example", "日本.example", "host", "Server ", "dial tcp ", "dial tcp: lookup ", "hostname=", "proxy: ", "buildbox", "localhost:80", ".com", "github.com", "api.github.com/x", "docs.rs", "main.rs:42", "config.yml", ".issue.summary", "os.Args", "u.Host", "a.b.io(",
 		"https://[::1]:80/secretpath", "https://u:p@[fe80::1]/x", "https://[a]/x", "http://höst.example/x", "https://日本.example:80/x", "std::fs::read", "ip:fe80::1", "f32::a",
 		"Kim", "ßKim", "Ana", "MAÑANA", "mañana", "éAcmeGroup", "É", "的", "ª", "ʰ", "Ⅳ", "²", "\u0301", "ǅ", "ñ", "Ñ", "zq", "ZQ-1", "KRN的", "éKRN", "KRNé", "éjperez",

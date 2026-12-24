@@ -98,8 +98,9 @@ private. Before anything is shown, every field is scrubbed:
 
 | Found | Becomes |
 | --- | --- |
-| tokens: `perm:…` and `perm-…` in any case, also right after other text, `Bearer …`, and those of GitHub, GitLab, Slack and AWS and JSON web tokens | `<token>` |
-| the value after `=` or `:` of a key that ends in `token`, `password`, `passphrase`, `secret`, `api_key`, `access_key` or `private_key` (`my_token=…`, `db-password: …`, `accessToken: …`), or that goes on before an `=` (`TOKEN_PROD=…`); long secret-like strings. Words such as `missing`, `rejected` or `none` stay | `<secret>` |
+| tokens: `perm:…` and `perm-…` in any case, also right after other text, `Bearer …`, those of GitHub, GitLab, Slack, AWS, Stripe and other services, JSON web tokens, and the value of an `Authorization` header | `<token>` |
+| the value after `=` or `:` of a key that ends in `token`, `password`, `passphrase`, `secret`, `api_key`, `access_key` or `private_key` (`my_token=…`, `db-password: …`, `accessToken: …`), or that goes on before an `=` (`TOKEN_PROD=…`); cookies and session IDs; keys and certificates (`-----BEGIN …`); what follows `--password`, `--token` and the like, or `password is` when it has a digit; long secret-like strings. Words such as `missing`, `rejected` or `none` stay | `<secret>` |
+| the login of `curl -u name:password` or `--user`, and of a `.netrc` line | `<user>:<secret>` |
 | scp-style git remotes (`git@host:org/repo.git`) and `ssh://` URLs with a user | `<remote>` |
 | e-mail addresses, whole | `<user>` |
 | your home folder, in any case, slash or symlink form, and any `/home/x`, `/Users/x` or `C:\Users\x` | `~` |
@@ -129,7 +130,8 @@ only when it:
   (`git.acme.io`)
 - has a port and does not end in a file extension (`files.zone:8080`, not
   `main.rs:42`)
-- follows a word such as `host`, `server`, `proxy` or `dial tcp`; a name of
+- follows a word such as `host`, `server`, `proxy` or `dial tcp`, also with an
+  ending that files have too (`Host: git.acme.sh`); a name of
   one part only with a port, after `host=`, or in Go's
   `dial tcp: lookup buildbox`
 
@@ -142,8 +144,8 @@ them:
 - names of other people and of saved searches
 - a server's one-part name in a sentence (`it runs on buildbox`), or a short
   one such as `acme.io` alone
-- a secret in a sentence or after a flag (`the password is …`,
-  `--password …`)
+- a password without a digit in a sentence, and one after a short flag
+  (`-p …`, `mysql -p…`)
 - the path of a GitHub repository written without `https://`
 - a name joined to other letters, digits or `_` (`xKim`, `kim_x`), and the
   server of a Windows share (`\\nas\share`)

@@ -35,7 +35,8 @@ const CODE: &str = "local example internal";
 /// They end server names of three labels or more: shorter ones may be code or files.
 const MAYBE: &str = "\
     io dev app tech site online group systems solutions network \
-    ar pe ec uy bo ve cr us ca au nz jp cn kr tr za ch at be ie pt cz dk se fi it hu ro gr il ai me";
+    ar pe ec uy bo ve cr us ca au nz jp cn kr tr za ch at be ie pt cz dk se fi it hu ro gr il ai me \
+    ru ua kz th vn sg hk tw ph ae ng ke eg lv ee sk si bg hr lu gt hn sv pa";
 
 /// They end file names, which may have a line number after them.
 const EXTENSIONS: &str = "\
@@ -43,6 +44,10 @@ const EXTENSIONS: &str = "\
     ps1 bat cmd exe dll so html htm css scss sql c h cc cpp hpp cs java kt kts rb php pl lua swift vue svelte \
     lock mod sum work xml csv tsv tmpl golden conf cfg ini env svg png jpg gif pdf zip tar gz bz xz zst rpm deb \
     dmg msi pkg apk iso pem crt key pub sig sock pid bak old orig tmp out test mk in am ac diff patch";
+
+/// Those of them that are also countries' domains: with a word such as host in front and three
+/// labels, or after "dial tcp: lookup", it is a server.
+const BOTH: &str = "in sh ac am rs py md pl mk ps cc so";
 
 /// They end files that have .example or .local after that.
 const TEMPLATES: &str = "go rs py js ts json yml yaml toml conf cfg ini env xml md txt sh";
@@ -153,6 +158,13 @@ impl Found<'_> {
             return false;
         }
         if listed(SURELY, last) || listed(MAYBE, last) && labels.len() > 2 && self.call.is_empty() {
+            return true;
+        }
+        if listed(BOTH, last)
+            && one_case
+            && self.call.is_empty()
+            && (announced && labels.len() > 2 || self.announced(LOOKUP))
+        {
             return true;
         }
         let word = last.starts_with(|c| letter(c) || c == '\0');

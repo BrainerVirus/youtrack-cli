@@ -22,9 +22,9 @@ use hosts::scrub_hosts;
 
 const ISSUE_ID: &str = r"(?i)\b([A-Z][A-Z0-9_]+)-[0-9]+\b";
 const CLOUD: &str = r"(?i)\b[a-z0-9][a-z0-9-]*\.(youtrack\.cloud|myjetbrains\.com)\b";
-/// A permanent token, also right after other text, or a token of GitHub, GitLab, Slack or AWS, or a
-/// JSON web token.
-const TOKEN: &str = r"(?i:perm)[:-][A-Za-z0-9+/=._:-]+|\b(?:gh[opsur]_|github_pat_|glpat-|xox[abeprs]-|AKIA|eyJ)[A-Za-z0-9_.-]{10,}";
+/// A permanent token, also right after other text, or a token of GitHub, GitLab, Slack, AWS and other
+/// services, or a JSON web token.
+const TOKEN: &str = r"(?i:perm)[:-][A-Za-z0-9+/=._:-]+|\b(?:gh[opsur]_|github_pat_|glpat-|xox[abeprs]-|AKIA|eyJ|[srp]k_(?:live|test)_|whsec_|dop_v1_|shp(?:at|ss)_|xapp-|gl(?:rt|dt|cbt|ptt)-|lin_api_)[A-Za-z0-9_.-]{10,}|\b(?:sk-|npm_|hf_|pypi-|SG\.|ya29\.|AIza|ATATT)[A-Za-z0-9_.=-]{30,}";
 /// A key that ends in one of these words (my_token, AWS_SECRET_ACCESS_KEY) or, right before =, has
 /// more after it (TOKEN_PROD=x), what separates it from its value, and the value: all of it when it
 /// is in quotes.
@@ -33,6 +33,23 @@ const SECRET: &str = concat!(
     r#"((?:\\?["'])?\s*(?::=|=>|={1,3}|:)\s*|[_-][A-Za-z0-9_-]+=)"#,
     r#"(?:("[^"\n]+"|'[^'\n]+')|((?:\\?["'])?)([^\s"',&]+(?:,[^\s"',&]+)*))"#
 );
+/// A key or certificate, also cut off.
+const PEM: &str = r#"(?s)-----BEGIN [A-Z0-9 ]+-----.*?-----END [A-Z0-9 ]+-----|-----BEGIN [A-Z0-9 ]+-----(?:(?:\s|\\n)+[A-Za-z0-9+/=]{16,})*"#;
+/// A line of one.
+const BASE64: &str = r#"[A-Za-z0-9+/]{60,}={0,2}"#;
+// What headers, command lines and sentences hold: the words before, then the secret.
+const COOKIE: &str = r#"(?i)\b((?:set-)?cookie["']?\s*:\s*["']?)([^\s"'=;]+=[^\n"']*)"#;
+const SESSION: &str = r#"(?i)\b([a-z_]*sess(?:ion)?_?id=)([^\s;"'&,\x00]+)"#;
+const AUTH: &str = r#"(?i)\b((?:proxy-)?authorization["']?\s*[:=]\s*["']?)((?:token|key|api-?key|digest|negotiate|ntlm|oauth|hawk)\s+)?([^\s"',\x00]+)"#;
+const LOGIN: &str =
+    r#"(^|\s)(-[uU]\s*|--(?:proxy-)?user(?:=|\s+))(["']?)([^\s"':\x00]+):([^\s"'\x00]+)"#;
+const FLAG: &str = r#"(?i)(\B--?(?:[a-z0-9]+-)*(?:password|passwd|passphrase|pass|token|secret|(?:api|access|private|secret)-?key)[ \t]+["']?)([A-Za-z0-9_+/=.@!#%^*$][^\s"'\x00]*)"#;
+const SAID: &str = r#"(?i)\b((?:password|passphrase|passwd|pwd|token|secret|contraseña|clave|senha)[ \t]+(?:is|was|es|era|é)[ \t]*:?[ \t]*["'`]?)([^\s"'`\x00]{6,})"#;
+const NETRC: &str = r#"(?i)\b(login\s+)([^\s\x00]+)(\s+password\s+)([^\s\x00]+)"#;
+/// The end of a name that is a number, not a secret: max_token_count=4096.
+const COUNTS: [&str; 10] = [
+    "count", "limit", "length", "len", "size", "ttl", "timeout", "age", "max", "min",
+];
 /// Brackets are part of it only around an IPv6 address.
 const URL: &str = r#"\b[A-Za-z][A-Za-z0-9+.-]*://(?:(?:[^\s"'<>()\[\]{}`/]*@)?\[[0-9A-Fa-f.]*:[^\s"'<>()\[\]{}`]*\][^\s"'<>()\[\]{}`]*|[^\s"'<>()\[\]{}`]+)"#;
 const QUERY: &str = r#"\?[A-Za-z0-9_.%~+\[\]-]+=[^\s"'<>()`]*"#;
@@ -89,6 +106,9 @@ const NOT_SECRET: [&str; 29] = [
 /// They follow "basic" and "bearer" in prose.
 const AUTH_WORDS: &str = "auth authentication authorization token tokens header headers scheme \
     credentials login usage example examples";
+
+/// They follow "--token" in a sentence about it.
+const PROSE: &str = "flag flags option options argument arguments parameter value values is are was were and or in to of on for from with does did do has have when then but as at by it not no if";
 
 /// Words, commands, units and file extensions of two letters. A project's short name of two letters
 /// that is one of them goes only as the project writes it (IT, not it).
@@ -679,7 +699,56 @@ impl Scrubber {
     }
 }
 
+/// Replaces the secrets of headers, command lines and sentences, where no = or : right before one
+/// tells it.
+fn phrases(t: &mut Text, marks: &mut Marks) {
+    let digit = |v: &str| v.contains(|c: char| c.is_ascii_digit());
+    let digits = |v: &str| v.bytes().all(|b| b.is_ascii_digit());
+    let plain = |v: &str| {
+        let word = lower(v.trim_end_matches(['.', ',', ';', ':', '!', '?', ')']));
+        NOT_SECRET.contains(&word.as_str()) || listed(PROSE, &word)
+    };
+    replace(t, AUTH, |m| {
+        let value = m.get(3);
+        // "authorization: the request …"
+        if plain(&value) || m.get(2).is_empty() && !digit(&value) && value.len() < 16 {
+            return m.get(0);
+        }
+        m.get(1) + &m.get(2) + &marks.add("<token>")
+    });
+    replace(t, SESSION, |m| m.get(1) + &marks.add("<secret>"));
+    replace(t, LOGIN, |m| {
+        // docker run -u 1000:1000
+        if digits(&(m.get(4) + &m.get(5))) {
+            return m.get(0);
+        }
+        let user = marks.add("<user>");
+        m.get(1) + &m.get(2) + &m.get(3) + &user + ":" + &marks.add("<secret>")
+    });
+    replace(t, FLAG, |m| {
+        if plain(&m.get(2)) || lower(&m.get(1)).starts_with("--with-token") {
+            return m.get(0);
+        }
+        m.get(1) + &marks.add("<secret>")
+    });
+    replace(t, SAID, |m| {
+        if !digit(&m.get(2)) || !has_letter(&m.get(2)) {
+            return m.get(0);
+        }
+        m.get(1) + &marks.add("<secret>")
+    });
+    replace(t, NETRC, |m| {
+        if !digit(&m.get(4)) {
+            return m.get(0);
+        }
+        let user = marks.add("<user>");
+        m.get(1) + &user + &m.get(3) + &marks.add("<secret>")
+    });
+}
+
 fn secrets(t: &mut Text, marks: &mut Marks) {
+    replace(t, PEM, |_| marks.add("<secret>"));
+    replace(t, COOKIE, |m| m.get(1) + &marks.add("<secret>"));
     replace(t, TOKEN, |_| marks.add("<token>"));
     replace(t, r"(?i)\b(bearer|basic)\s+([A-Za-z0-9+/=._~-]+)", |m| {
         if listed(AUTH_WORDS, &lower(&m.get(2))) {
@@ -687,6 +756,7 @@ fn secrets(t: &mut Text, marks: &mut Marks) {
         }
         format!("{} {}", m.get(1), marks.add("<token>"))
     });
+    phrases(t, marks);
     replace(t, SECRET, |m| {
         let quoted = m.get(3);
         let (quote, value, end) = match quoted.chars().next() {
@@ -700,9 +770,16 @@ fn secrets(t: &mut Text, marks: &mut Marks) {
             && value.strip_prefix(':').is_some_and(|v| {
                 v.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && !v.contains('=')
             });
-        // A count: TOKEN_LENGTH=64.
-        let count = m.get(2).starts_with(['_', '-'])
-            && (1..=3).contains(&value.len())
+        // A count: TOKEN_LENGTH=64, max_token_count=4096.
+        let name = lower(&m.get(2));
+        let last = name.trim_end_matches('=').rsplit(['_', '-']).next();
+        let counts = last.is_some_and(|w| {
+            COUNTS
+                .iter()
+                .any(|c| w.strip_suffix('s').unwrap_or(w) == *c)
+        });
+        let count = name.starts_with(['_', '-'])
+            && (counts || (1..=3).contains(&value.len()))
             && value.bytes().all(|b| b.is_ascii_digit());
         let equals = quote.is_empty() && value.bytes().all(|b| matches!(b, b'=' | b'>'));
         if NOT_SECRET.contains(&word.as_str()) || path || equals || count {
@@ -716,6 +793,17 @@ fn secrets(t: &mut Text, marks: &mut Marks) {
             return marks.add("<secret>");
         }
         run
+    });
+    replace(t, BASE64, |m| {
+        let line = m.get(0);
+        let has = |of: fn(&char) -> bool| line.chars().any(|c| of(&c));
+        if has(char::is_ascii_digit)
+            && has(char::is_ascii_lowercase)
+            && has(char::is_ascii_uppercase)
+        {
+            return marks.add("<secret>");
+        }
+        line
     });
 }
 

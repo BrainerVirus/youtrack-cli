@@ -36,13 +36,18 @@ var codeWords = wordSet(`local example internal`)
 // maybeHosts end server names of three labels or more: shorter ones may be
 // code or files.
 var maybeHosts = wordSet(`io dev app tech site online group systems solutions network
-	ar pe ec uy bo ve cr us ca au nz jp cn kr tr za ch at be ie pt cz dk se fi it hu ro gr il ai me`)
+	ar pe ec uy bo ve cr us ca au nz jp cn kr tr za ch at be ie pt cz dk se fi it hu ro gr il ai me
+	ru ua kz th vn sg hk tw ph ae ng ke eg lv ee sk si bg hr lu gt hn sv pa`)
 
 // fileExts end file names, which may have a line number after them.
 var fileExts = wordSet(`go rs py js ts tsx jsx mjs cjs json jsonl yml yaml toml md txt log sh bash zsh fish
 	ps1 bat cmd exe dll so html htm css scss sql c h cc cpp hpp cs java kt kts rb php pl lua swift vue svelte
 	lock mod sum work xml csv tsv tmpl golden conf cfg ini env svg png jpg gif pdf zip tar gz bz xz zst rpm deb
 	dmg msi pkg apk iso pem crt key pub sig sock pid bak old orig tmp out test mk in am ac diff patch`)
+
+// extHosts are those of them that are also countries' domains: with a word such
+// as host in front and three labels, or after "dial tcp: lookup", it is a server.
+var extHosts = wordSet(`in sh ac am rs py md pl mk ps cc so`)
 
 // templates end files that have .example or .local after that.
 var templates = wordSet(`go rs py js ts json yml yaml toml conf cfg ini env xml md txt sh`)
@@ -136,6 +141,9 @@ func namesServer(before, name string, port bool, call string) bool {
 		return true
 	}
 	if maybeHosts[last] && len(labels) > 2 && call == "" {
+		return true
+	}
+	if extHosts[last] && oneCase && call == "" && (before != "" && len(labels) > 2 || lookupRe().MatchString(before)) {
 		return true
 	}
 	first := []rune(last)[0]
