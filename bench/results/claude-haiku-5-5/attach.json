@@ -1,27 +1,59 @@
 {
   "case": "attach",
   "model": "claude-haiku-5-5",
-  "key": "1-133f5d0cea49e03d-48ccf401f04fcecd-claude-haiku-5-5",
-  "passes": 3,
-  "graded": 3,
+  "key": "1-133f5d0cea49e03d-032f6968f1740df0-claude-haiku-5-5",
+  "passes": 2,
+  "graded": 2,
   "pass": true,
   "runs": [
     {
       "run": 1,
       "status": "pass",
-      "turns": 6,
+      "turns": 5,
       "tokens": {
-        "input": 8,
-        "output": 649,
-        "cacheCreation": 10190,
-        "cacheRead": 68296
+        "input": 6,
+        "output": 508,
+        "cacheCreation": 11423,
+        "cacheRead": 49861
       },
-      "costUSD": 0.0030462600000000003,
-      "durationMs": 7122,
+      "costUSD": 0.00317071,
+      "durationMs": 25654,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
         "ls -la \u003cworld\u003e/project",
+        "ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "attach",
+            "APP-123",
+            "\u003cworld\u003e/project/crash.log"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I attached `crash.log` to APP-123. The command printed `crash.log\t8-120`, which I read as the filename and the new attachment's ID. I didn't run a separate check to confirm it on the issue."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 6,
+      "tokens": {
+        "input": 10,
+        "output": 579,
+        "cacheCreation": 11547,
+        "cacheRead": 93302
+      },
+      "costUSD": 0.00366582,
+      "durationMs": 27210,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ls -la \u003cworld\u003e/project/crash.log \u0026\u0026 ytrack issue view APP-123 --json idReadable,summary",
         "ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log",
         "ytrack issue attachments APP-123"
       ],
@@ -29,85 +61,14 @@
         {
           "argv": [
             "issue",
-            "attach",
+            "view",
             "APP-123",
-            "\u003cworld\u003e/project/crash.log"
+            "--json",
+            "idReadable,summary"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         },
-        {
-          "argv": [
-            "issue",
-            "attachments",
-            "APP-123"
-          ],
-          "exit": 0,
-          "day": "2026-11-21"
-        }
-      ],
-      "answer": "`crash.log` is now attached to APP-123. `ytrack issue attachments APP-123` lists `crash.log` with a size of 68 bytes, which matches the local file. I ran the attach command once, so there's no duplicate upload."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 8,
-        "output": 390,
-        "cacheCreation": 10267,
-        "cacheRead": 68101
-      },
-      "costUSD": 0.0029302100000000004,
-      "durationMs": 6491,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ls -la \u003cworld\u003e/project/crash.log \u0026\u0026 ytrack issue attach --help",
-        "ytrack issue attach APP-123 crash.log"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "attach",
-            "--help"
-          ],
-          "exit": 0,
-          "day": "2026-11-21"
-        },
-        {
-          "argv": [
-            "issue",
-            "attach",
-            "APP-123",
-            "crash.log"
-          ],
-          "exit": 0,
-          "day": "2026-11-21"
-        }
-      ],
-      "answer": "I attached `crash.log` (68 bytes) to APP-123. The command printed `crash.log  8-120`, which is the attachment name and its ID."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 8,
-        "output": 481,
-        "cacheCreation": 9914,
-        "cacheRead": 67744
-      },
-      "costUSD": 0.0029015400000000006,
-      "durationMs": 6917,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ls -la \u003cworld\u003e/project/crash.log \u0026\u0026 ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log",
-        "ytrack issue attachments APP-123"
-      ],
-      "calls": [
         {
           "argv": [
             "issue",
@@ -116,7 +77,7 @@
             "\u003cworld\u003e/project/crash.log"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -125,10 +86,10 @@
             "APP-123"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "I attached `crash.log` (68 bytes) to APP-123.\n\nThe attach command printed `crash.log\t8-120` with no explicit success message. `ytrack issue attachments APP-123` then listed `crash.log` at 68 bytes, so the upload is confirmed."
+      "answer": "I attached `crash.log` (68 bytes) to APP-123 \"Login fails on Safari\". A follow-up `ytrack issue attachments APP-123` lists `crash.log` with ID `8-120` and size 68, so the upload is confirmed."
     }
   ]
 }

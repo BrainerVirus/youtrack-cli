@@ -1,27 +1,31 @@
 {
   "case": "my-issues-es",
   "model": "claude-haiku-5-5",
-  "key": "1-a4b5b672465539c6-48ccf401f04fcecd-claude-haiku-5-5",
-  "passes": 3,
-  "graded": 3,
+  "key": "1-a4b5b672465539c6-032f6968f1740df0-claude-haiku-5-5",
+  "passes": 2,
+  "graded": 2,
   "pass": true,
   "runs": [
     {
       "run": 1,
       "status": "pass",
-      "turns": 4,
+      "turns": 8,
       "tokens": {
-        "input": 6,
-        "output": 329,
-        "cacheCreation": 9663,
-        "cacheRead": 47383
+        "input": 14,
+        "output": 1068,
+        "cacheCreation": 12932,
+        "cacheRead": 140253
       },
-      "costUSD": 0.0025715300000000003,
-      "durationMs": 4636,
+      "costUSD": 0.00471823,
+      "durationMs": 14716,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list -q 'project: APP Assignee: me #Unresolved' --limit 0 --json idReadable,summary,state,priority"
+        "ytrack issue list -q 'project: APP Assignee: me #Unresolved' --json idReadable,summary,state,customFields --limit 0",
+        "ytrack issue view APP-310 --json customFields; ytrack issue view APP-315 --json customFields",
+        "ytrack issue view APP-310 --json customFields,summary,state; ytrack issue view APP-310 --help | head -40",
+        "ytrack issue view APP-310 --json priority,state,customFields; ytrack issue view APP-315 --json priority,state",
+        "ytrack project fields APP"
       ],
       "calls": [
         {
@@ -30,16 +34,90 @@
             "list",
             "-q",
             "project: APP Assignee: me #Unresolved",
-            "--limit",
-            "0",
             "--json",
-            "idReadable,summary,state,priority"
+            "idReadable,summary,state,customFields",
+            "--limit",
+            "0"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-310",
+            "--json",
+            "customFields"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-315",
+            "--json",
+            "customFields"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-310",
+            "--json",
+            "customFields,summary,state"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-310",
+            "--help"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-310",
+            "--json",
+            "priority,state,customFields"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "issue",
+            "view",
+            "APP-315",
+            "--json",
+            "priority,state"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "project",
+            "fields",
+            "APP"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
         }
       ],
-      "answer": "You have 2 unresolved issues assigned to you in project APP:\n\n| Issue | Summary | State |\n|---|---|---|\n| APP-310 | Export to CSV drops the header | Open |\n| APP-315 | Dark mode contrast on buttons | In Progress |"
+      "answer": "You have two unresolved issues assigned to you in project APP:\n\n| ID | Summary | State | Priority |\n|---|---|---|---|\n| APP-310 | Export to CSV drops the header | Open | — |\n| APP-315 | Dark mode contrast on buttons | In Progress | — |\n\nNeither issue has a Priority set. The project does have a Priority field, so it is empty on these two rather than missing. I used the `#Unresolved` query, so resolved issues are excluded."
     },
     {
       "run": 2,
@@ -47,67 +125,36 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 453,
-        "cacheCreation": 9681,
-        "cacheRead": 47398
+        "output": 394,
+        "cacheCreation": 11087,
+        "cacheRead": 49487
       },
-      "costUSD": 0.00263728,
-      "durationMs": 5582,
+      "costUSD": 0.00313577,
+      "durationMs": 8217,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue list -q 'project: APP Assignee: me #Unresolved' --limit 0 --json idReadable,summary,state,priority 2\u003e\u00261"
+        "ytrack issue list --project APP --assignee me --limit 0 --json idReadable,summary,state,priority 2\u003e\u00261"
       ],
       "calls": [
         {
           "argv": [
             "issue",
             "list",
-            "-q",
-            "project: APP Assignee: me #Unresolved",
+            "--project",
+            "APP",
+            "--assignee",
+            "me",
             "--limit",
             "0",
             "--json",
             "idReadable,summary,state,priority"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Tienes 2 issues sin resolver asignados a ti en el proyecto APP:\n\n| Issue | Resumen | Estado |\n|---|---|---|\n| APP-310 | Export to CSV drops the header | Open |\n| APP-315 | Dark mode contrast on buttons | In Progress |\n\nLos resúmenes salen en inglés tal como están guardados en YouTrack. Si quieres ver los detalles o comentarios de alguno, dime cuál."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 6,
-        "output": 478,
-        "cacheCreation": 9762,
-        "cacheRead": 47463
-      },
-      "costUSD": 0.00266663,
-      "durationMs": 5569,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue list -q 'project: APP Assignee: me #Unresolved' --json idReadable,summary,state,priority"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "list",
-            "-q",
-            "project: APP Assignee: me #Unresolved",
-            "--json",
-            "idReadable,summary,state,priority"
-          ],
-          "exit": 0,
-          "day": "2026-11-21"
-        }
-      ],
-      "answer": "Tienes 2 incidencias sin resolver asignadas a ti en el proyecto APP:\n\n| ID | Resumen | Estado |\n|---|---|---|\n| APP-310 | Export to CSV drops the header | Open |\n| APP-315 | Dark mode contrast on buttons | In Progress |\n\nUsé la consulta `project: APP Assignee: me #Unresolved`, que funciona en cualquier idioma. Los nombres de los campos y los resúmenes se muestran tal como están en la instancia."
+      "answer": "You have 2 unresolved issues assigned to you in project APP:\n\n| Issue | Summary | State |\n|---|---|---|\n| APP-310 | Export to CSV drops the header | Open |\n| APP-315 | Dark mode contrast on buttons | In Progress |\n\nThe list used YouTrack's default unresolved filter, so resolved issues are excluded."
     }
   ]
 }

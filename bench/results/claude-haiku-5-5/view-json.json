@@ -1,9 +1,9 @@
 {
   "case": "view-json",
   "model": "claude-haiku-5-5",
-  "key": "1-fdb7b965f8966f6e-48ccf401f04fcecd-claude-haiku-5-5",
-  "passes": 3,
-  "graded": 3,
+  "key": "1-fdb7b965f8966f6e-032f6968f1740df0-claude-haiku-5-5",
+  "passes": 2,
+  "graded": 2,
   "pass": true,
   "runs": [
     {
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 272,
-        "cacheCreation": 9658,
-        "cacheRead": 47473
+        "output": 225,
+        "cacheCreation": 11044,
+        "cacheRead": 49530
       },
-      "costUSD": 0.0025429299999999997,
-      "durationMs": 4588,
+      "costUSD": 0.0029518000000000005,
+      "durationMs": 7488,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -33,10 +33,10 @@
             "state,assignee"
           ],
           "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "APP-123 is **In Progress**, assigned to **Jane Doe** (login `jdoe`)."
+      "answer": "APP-123 is **In Progress** and assigned to **Jane Doe** (login `jdoe`)."
     },
     {
       "run": 2,
@@ -44,12 +44,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 273,
-        "cacheCreation": 9696,
-        "cacheRead": 47475
+        "output": 263,
+        "cacheCreation": 11108,
+        "cacheRead": 49560
       },
-      "costUSD": 0.00255105,
-      "durationMs": 4823,
+      "costUSD": 0.0029839,
+      "durationMs": 7766,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -65,39 +65,7 @@
             "idReadable,summary,state,assignee"
           ],
           "exit": 0,
-          "day": "2026-11-21"
-        }
-      ],
-      "answer": "APP-123 (\"Login fails on Safari\") is in **In Progress** and assigned to **Jane Doe** (login `jdoe`)."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 6,
-        "output": 288,
-        "cacheCreation": 9682,
-        "cacheRead": 47461
-      },
-      "costUSD": 0.00255561,
-      "durationMs": 4699,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue view APP-123 --json idReadable,summary,state,assignee"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "view",
-            "APP-123",
-            "--json",
-            "idReadable,summary,state,assignee"
-          ],
-          "exit": 0,
-          "day": "2026-11-21"
+          "day": "2026-12-24"
         }
       ],
       "answer": "APP-123 (\"Login fails on Safari\") is **In Progress** and assigned to **Jane Doe** (login `jdoe`)."

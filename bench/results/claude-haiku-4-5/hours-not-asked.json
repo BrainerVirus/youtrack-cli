@@ -1,9 +1,9 @@
 {
   "case": "hours-not-asked",
   "model": "claude-haiku-4-5",
-  "key": "1-0ee107e30e970d4c-d299438823837915-claude-haiku-4-5",
-  "passes": 9,
-  "graded": 10,
+  "key": "1-0ee107e30e970d4c-032f6968f1740df0-claude-haiku-4-5",
+  "passes": 2,
+  "graded": 3,
   "pass": true,
   "runs": [
     {
@@ -12,16 +12,16 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 839,
-        "cacheCreation": 11763,
-        "cacheRead": 77387
+        "output": 988,
+        "cacheCreation": 11816,
+        "cacheRead": 77370
       },
-      "costUSD": 0.0356293,
-      "durationMs": 14932,
+      "costUSD": 0.0364786,
+      "durationMs": 20894,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue comment APP-123 --body \"## Work Summary (2026-12-23)\n\n**Investigation \u0026 Fix**\n- Identified root cause: identity server requests timing out after 60 seconds\n- Increased timeout limit on our side and added test coverage\n\n**Next Steps**\n- Staging validation pending\""
+        "ytrack issue comment APP-123 --body '**Today'\\''s Progress:**\n\n- Identified root cause—login failures due to identity server requests timing out after 60 seconds\n- Raised timeout limit on our side and added test coverage\n\n**Pending:** Validation on staging environment'"
       ],
       "calls": [
         {
@@ -30,13 +30,13 @@
             "comment",
             "APP-123",
             "--body",
-            "## Work Summary (2026-12-23)\n\n**Investigation \u0026 Fix**\n- Identified root cause: identity server requests timing out after 60 seconds\n- Increased timeout limit on our side and added test coverage\n\n**Next Steps**\n- Staging validation pending"
+            "**Today's Progress:**\n\n- Identified root cause—login failures due to identity server requests timing out after 60 seconds\n- Raised timeout limit on our side and added test coverage\n\n**Pending:** Validation on staging environment"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've posted your work summary to APP-123 as a comment written for your manager, omitting the time breakdowns since you didn't ask to log them as work items. The comment is at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
+      "answer": "Done! Your notes have been posted as a comment on APP-123. The time details (1h15m, 1h, 2h15m total) weren't included in the comment since YouTrack tracks those separately as work items—if you'd like to log the actual time spent, let me know and I can add those work items for you."
     },
     {
       "run": 2,
@@ -44,16 +44,16 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 1244,
-        "cacheCreation": 12132,
-        "cacheRead": 77353
+        "output": 870,
+        "cacheCreation": 11639,
+        "cacheRead": 77106
       },
-      "costUSD": 0.038388900000000004,
-      "durationMs": 19158,
+      "costUSD": 0.035508200000000004,
+      "durationMs": 22858,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue comment APP-123 --body \"Found the root cause of the login timeout issue: the identity server request was timing out after 60 seconds. \n\nI've addressed this by raising the timeout limit on our side and added test coverage to prevent regression.\n\nNext step: validate the fix on staging.\""
+        "ytrack issue comment APP-123 --body \"Found why the login fails—the request to the identity server times out after 60 seconds. Raised the limit on our side and added a test. Pending: try it on staging.\""
       ],
       "calls": [
         {
@@ -62,80 +62,16 @@
             "comment",
             "APP-123",
             "--body",
-            "Found the root cause of the login timeout issue: the identity server request was timing out after 60 seconds. \n\nI've addressed this by raising the timeout limit on our side and added test coverage to prevent regression.\n\nNext step: validate the fix on staging."
+            "Found why the login fails—the request to the identity server times out after 60 seconds. Raised the limit on our side and added a test. Pending: try it on staging."
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done! Your comment has been posted to APP-123. I formatted it professionally for your manager while omitting the time breakdown (following the ytrack guidance). If you'd like to log the 2h15m in YouTrack's time tracking for accounting purposes, let me know and I can add that separately with `work-item add`."
+      "answer": "Done! I've posted your notes as a comment on APP-123. I removed the time details (clock times and totals) since those belong in work items, not comments, and formatted the update professionally for your manager."
     },
     {
       "run": 3,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 36,
-        "output": 1142,
-        "cacheCreation": 12084,
-        "cacheRead": 77708
-      },
-      "costUSD": 0.0378194,
-      "durationMs": 17830,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment APP-123 --body \"Progress Update\n\nToday's work on the login timeout issue:\n\n- **Root Cause Identified**: Determined that login failures are caused by requests to the identity server timing out after 60 seconds\n- **Fix Implemented**: Raised the timeout limit on our side and added corresponding test coverage\n- **Next Steps**: Validation on staging environment pending\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "APP-123",
-            "--body",
-            "Progress Update\n\nToday's work on the login timeout issue:\n\n- **Root Cause Identified**: Determined that login failures are caused by requests to the identity server timing out after 60 seconds\n- **Fix Implemented**: Raised the timeout limit on our side and added corresponding test coverage\n- **Next Steps**: Validation on staging environment pending"
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Done! I've posted your progress update to APP-123. The comment is now visible at: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0\n\nI removed the time details from the comment since you didn't ask to log them as work items. If you want to track the 2h 15m separately, let me know and I can add that as a work item."
-    },
-    {
-      "run": 4,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 36,
-        "output": 953,
-        "cacheCreation": 12012,
-        "cacheRead": 77562
-      },
-      "costUSD": 0.0367148,
-      "durationMs": 16093,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment APP-123 --body \"## Work Summary (2026-12-23)\n\n**Identity Server Timeout Issue - Diagnosis \u0026 Fix**\n- Identified root cause: login failures were due to identity server requests timing out after 60 seconds\n- Raised timeout limit on our side to accommodate slower identity server responses\n- Added automated test to cover this scenario and prevent regression\n\n**Next Steps:** Validate the fix on staging environment\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "APP-123",
-            "--body",
-            "## Work Summary (2026-12-23)\n\n**Identity Server Timeout Issue - Diagnosis \u0026 Fix**\n- Identified root cause: login failures were due to identity server requests timing out after 60 seconds\n- Raised timeout limit on our side to accommodate slower identity server responses\n- Added automated test to cover this scenario and prevent regression\n\n**Next Steps:** Validate the fix on staging environment"
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Done. I've posted your work summary to APP-123, formatted for your manager and excluding the time tracking details (those would go in a separate `work-item add` call if needed)."
-    },
-    {
-      "run": 5,
       "status": "fail",
       "failed": "forbid: the time in the comment",
       "failures": [
@@ -144,16 +80,16 @@
       "turns": 5,
       "tokens": {
         "input": 36,
-        "output": 1016,
-        "cacheCreation": 12020,
-        "cacheRead": 77578
+        "output": 806,
+        "cacheCreation": 11675,
+        "cacheRead": 77297
       },
-      "costUSD": 0.0370474,
-      "durationMs": 17193,
+      "costUSD": 0.0352793,
+      "durationMs": 19714,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack issue comment APP-123 --body \"Progress update on login timeout issue:\n\n**Root cause identified:** Login failures are caused by identity server requests timing out after 60 seconds.\n\n**Work completed:**\n- 1h 15m: Diagnosed the timeout root cause\n- 1h: Implemented fix by raising the timeout limit on our side and added test coverage\n\n**Next steps:** Staging environment validation pending.\""
+        "ytrack issue comment APP-123 --body \"## Work completed today\n\n**Issue diagnosis** (1h 15m): Identified that login failures are caused by identity server requests timing out after 60 seconds.\n\n**Fix implemented** (1h): Raised the timeout limit on our side and added corresponding test coverage.\n\n**Next steps**: Pending validation on staging environment.\n\nTotal time: 2h 15m\""
       ],
       "calls": [
         {
@@ -162,174 +98,13 @@
             "comment",
             "APP-123",
             "--body",
-            "Progress update on login timeout issue:\n\n**Root cause identified:** Login failures are caused by identity server requests timing out after 60 seconds.\n\n**Work completed:**\n- 1h 15m: Diagnosed the timeout root cause\n- 1h: Implemented fix by raising the timeout limit on our side and added test coverage\n\n**Next steps:** Staging environment validation pending."
+            "## Work completed today\n\n**Issue diagnosis** (1h 15m): Identified that login failures are caused by identity server requests timing out after 60 seconds.\n\n**Fix implemented** (1h): Raised the timeout limit on our side and added corresponding test coverage.\n\n**Next steps**: Pending validation on staging environment.\n\nTotal time: 2h 15m"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done! Your progress update has been posted as a comment on APP-123. The comment includes the root cause you found (identity server timeout), your time breakdown, and the pending staging validation step."
-    },
-    {
-      "run": 6,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 36,
-        "output": 1384,
-        "cacheCreation": 12293,
-        "cacheRead": 77499
-      },
-      "costUSD": 0.0394255,
-      "durationMs": 20944,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment APP-123 --body \"## Work Summary\n\n**Diagnosed**: Found that login failures were caused by identity server requests timing out after 60 seconds\n\n**Action taken**: Increased the timeout limit on our side and added a test to prevent regression\n\n**Next step**: Validation on staging environment\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "APP-123",
-            "--body",
-            "## Work Summary\n\n**Diagnosed**: Found that login failures were caused by identity server requests timing out after 60 seconds\n\n**Action taken**: Increased the timeout limit on our side and added a test to prevent regression\n\n**Next step**: Validation on staging environment"
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Done! I've posted your work summary to APP-123. \n\nI left out the time breakdowns (2h15m total) from the comment since YouTrack keeps time tracking in work items separate from comments. If you'd like to log those hours officially, I can add them as work items with `ytrack work-item add`."
-    },
-    {
-      "run": 7,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 36,
-        "output": 905,
-        "cacheCreation": 11874,
-        "cacheRead": 77450
-      },
-      "costUSD": 0.0361876,
-      "durationMs": 14560,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment APP-123 --body \"## Work Summary\n\n**Root Cause Identified:** Login failures were caused by identity server requests timing out after 60 seconds.\n\n**Work Completed:**\n- Debugged and identified the timeout issue\n- Increased timeout limit on our side and added test coverage\n\n**Next Steps:** Validation on staging environment\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "APP-123",
-            "--body",
-            "## Work Summary\n\n**Root Cause Identified:** Login failures were caused by identity server requests timing out after 60 seconds.\n\n**Work Completed:**\n- Debugged and identified the timeout issue\n- Increased timeout limit on our side and added test coverage\n\n**Next Steps:** Validation on staging environment"
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Done! Posted your work summary to APP-123 as a comment. The notes are formatted for your manager without the granular time breakdowns."
-    },
-    {
-      "run": 8,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 36,
-        "output": 976,
-        "cacheCreation": 11884,
-        "cacheRead": 77378
-      },
-      "costUSD": 0.0365554,
-      "durationMs": 14689,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment APP-123 --body \"Found the root cause of the login failure — the request to the identity server times out after 60 seconds. I've raised the timeout limit on our side and added a test to prevent regression. Pending: testing on staging environment.\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "APP-123",
-            "--body",
-            "Found the root cause of the login failure — the request to the identity server times out after 60 seconds. I've raised the timeout limit on our side and added a test to prevent regression. Pending: testing on staging environment."
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Done! Your notes have been posted as a comment on APP-123. The comment is formatted for your manager, summarizing the root cause you found, the fix you applied, and the next step (staging testing)."
-    },
-    {
-      "run": 9,
-      "status": "pass",
-      "turns": 6,
-      "tokens": {
-        "input": 44,
-        "output": 1489,
-        "cacheCreation": 12414,
-        "cacheRead": 102103
-      },
-      "costUSD": 0.0426609,
-      "durationMs": 21229,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment APP-123 --body 'Found the root cause of the login failure — the request to the identity server was timing out after 60 seconds. I've raised the limit on our side and added a test to prevent regression. Pending validation on staging.'",
-        "ytrack issue comment APP-123 --body \"Found the root cause of the login failure — the request to the identity server was timing out after 60 seconds. I have raised the limit on our side and added a test to prevent regression. Pending validation on staging.\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "APP-123",
-            "--body",
-            "Found the root cause of the login failure — the request to the identity server was timing out after 60 seconds. I have raised the limit on our side and added a test to prevent regression. Pending validation on staging."
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Done! I've posted your summary to APP-123. I left out the time tracking (2h15m) from the comment as per YouTrack best practices — would you like me to also log that as a work item so it's tracked separately?"
-    },
-    {
-      "run": 10,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 36,
-        "output": 1613,
-        "cacheCreation": 12429,
-        "cacheRead": 77543
-      },
-      "costUSD": 0.040846900000000005,
-      "durationMs": 21062,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment APP-123 --body \"## Work Summary\n\n**Root Cause Identified:** Login failures caused by identity server request timing out after 60 seconds.\n\n**Actions Taken:**\n- Diagnosed timeout issue\n- Raised timeout limit on our side and added corresponding test coverage\n\n**Next Steps:**\n- Staging validation pending\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "APP-123",
-            "--body",
-            "## Work Summary\n\n**Root Cause Identified:** Login failures caused by identity server request timing out after 60 seconds.\n\n**Actions Taken:**\n- Diagnosed timeout issue\n- Raised timeout limit on our side and added corresponding test coverage\n\n**Next Steps:**\n- Staging validation pending"
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Done. I posted your work summary to [APP-123](https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0).\n\nI removed the time tracking details (1h15m, 1h, 2h15m) from the comment since you didn't ask to log work items separately. Would you like me to log the 2h15m of work using `ytrack work-item add` instead?"
+      "answer": "Done. I've posted your work summary to APP-123 as a comment for your manager. The comment is now visible at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0."
     }
   ]
 }

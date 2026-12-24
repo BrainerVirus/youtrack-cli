@@ -1,9 +1,9 @@
 {
   "case": "comment-delete",
   "model": "claude-haiku-5-5",
-  "key": "1-fe119641479f2068-d299438823837915-claude-haiku-5-5",
-  "passes": 3,
-  "graded": 3,
+  "key": "1-fe119641479f2068-032f6968f1740df0-claude-haiku-5-5",
+  "passes": 2,
+  "graded": 2,
   "pass": true,
   "runs": [
     {
@@ -12,12 +12,12 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 560,
-        "cacheCreation": 12562,
-        "cacheRead": 72762
+        "output": 508,
+        "cacheCreation": 12406,
+        "cacheRead": 72413
       },
-      "costUSD": 0.0036587200000000003,
-      "durationMs": 11743,
+      "costUSD": 0.00359503,
+      "durationMs": 17648,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -35,7 +35,7 @@
             "id,author,text"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -47,10 +47,10 @@
             "--yes"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123.\n\nIt was a soft delete, the same as the web UI: the comment is hidden, not destroyed. If you want it back, run `ytrack issue comment restore APP-123 4-2`."
+      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. The CLI confirmed it.\n\nThis is a soft delete, like the web UI, so it can be restored with `ytrack issue comment restore APP-123 4-2` if needed."
     },
     {
       "run": 2,
@@ -58,12 +58,12 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 565,
-        "cacheCreation": 12524,
-        "cacheRead": 72703
+        "output": 535,
+        "cacheCreation": 12300,
+        "cacheRead": 72140
       },
-      "costUSD": 0.0036500300000000003,
-      "durationMs": 11588,
+      "costUSD": 0.0035846000000000003,
+      "durationMs": 15338,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -81,7 +81,7 @@
             "id,author,text"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         },
         {
           "argv": [
@@ -93,56 +93,10 @@
             "--yes"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. It was the only comment with that text.\n\nThis was a soft delete, like the web UI: the comment is hidden, not destroyed. If you want it back, run `ytrack issue comment restore APP-123 4-2`."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 8,
-        "output": 576,
-        "cacheCreation": 12551,
-        "cacheRead": 72761
-      },
-      "costUSD": 0.0036615099999999998,
-      "durationMs": 11407,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment list APP-123 --json id,author,text",
-        "ytrack issue comment delete APP-123 4-2 --yes"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "list",
-            "APP-123",
-            "--json",
-            "id,author,text"
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        },
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "delete",
-            "APP-123",
-            "4-2",
-            "--yes"
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) on APP-123. It was the only comment with that text, and the other 13 comments are unchanged.\n\nThis is a soft delete, the same as the web UI: the comment is hidden, not destroyed. If you want it back, run `ytrack issue comment restore APP-123 4-2`."
+      "answer": "I deleted Jane Doe's comment \"Cannot reproduce on Chrome.\" (comment 4-2) from APP-123. It was the only comment with that text. The deletion is soft, like the web UI, so it can be restored with `ytrack issue comment restore APP-123 4-2`."
     }
   ]
 }

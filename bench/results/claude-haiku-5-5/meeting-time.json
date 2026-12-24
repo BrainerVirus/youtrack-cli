@@ -1,9 +1,9 @@
 {
   "case": "meeting-time",
   "model": "claude-haiku-5-5",
-  "key": "1-55945961b1404590-d299438823837915-claude-haiku-5-5",
-  "passes": 3,
-  "graded": 3,
+  "key": "1-55945961b1404590-032f6968f1740df0-claude-haiku-5-5",
+  "passes": 2,
+  "graded": 2,
   "pass": true,
   "runs": [
     {
@@ -12,16 +12,16 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 335,
-        "cacheCreation": 11263,
-        "cacheRead": 49772
+        "output": 364,
+        "cacheCreation": 11150,
+        "cacheRead": 49557
       },
-      "costUSD": 0.00305302,
-      "durationMs": 7823,
+      "costUSD": 0.00304277,
+      "durationMs": 7305,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --meeting --text 'Meeting'"
+        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-24 --text 'Meeting' --meeting"
       ],
       "calls": [
         {
@@ -32,35 +32,45 @@
             "--duration",
             "1h30m",
             "--date",
-            "2026-12-23",
-            "--meeting",
+            "2026-12-24",
             "--text",
-            "Meeting"
+            "Meeting",
+            "--meeting"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "I logged 1h 30m of meeting time on APP-123 for today (2026-12-23). The work item ID is 115-3.\n\nI used \"Meeting\" as the description since you didn't give one. Tell me if you want different text, and I can edit the entry."
+      "answer": "I logged 1h 30m on APP-123 for today (2026-12-24), with the description \"Meeting\" and the meeting flag set. The work item ID is 115-3."
     },
     {
       "run": 2,
       "status": "pass",
-      "turns": 4,
+      "turns": 5,
       "tokens": {
-        "input": 6,
-        "output": 381,
-        "cacheCreation": 11351,
-        "cacheRead": 49763
+        "input": 8,
+        "output": 762,
+        "cacheCreation": 12439,
+        "cacheRead": 72224
       },
-      "costUSD": 0.0030935299999999997,
-      "durationMs": 7472,
+      "costUSD": 0.00372644,
+      "durationMs": 9304,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --meeting --text 'Meeting'"
+        "ytrack work-item add --help",
+        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-24 --meeting --json id,date,duration,type,text,issue"
       ],
       "calls": [
+        {
+          "argv": [
+            "work-item",
+            "add",
+            "--help"
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        },
         {
           "argv": [
             "work-item",
@@ -69,53 +79,16 @@
             "--duration",
             "1h30m",
             "--date",
-            "2026-12-23",
+            "2026-12-24",
             "--meeting",
-            "--text",
-            "Meeting"
+            "--json",
+            "id,date,duration,type,text,issue"
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Logged 1h 30m on APP-123 for 2026-12-23 as a meeting, with the text \"Meeting\". The work item ID is 115-3."
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 6,
-        "output": 468,
-        "cacheCreation": 11384,
-        "cacheRead": 49765
-      },
-      "costUSD": 0.0031436499999999996,
-      "durationMs": 8768,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack work-item add APP-123 --duration 1h30m --date 2026-12-23 --meeting --text 'Meeting'"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "work-item",
-            "add",
-            "APP-123",
-            "--duration",
-            "1h30m",
-            "--date",
-            "2026-12-23",
-            "--meeting",
-            "--text",
-            "Meeting"
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Logged 1h 30m of meeting time on APP-123 for 2026-12-23. The work item ID is 115-3, and the issue is at https://acme.youtrack.cloud/issue/APP-123.\n\nI used \"Meeting\" as the work item description, since you gave \"meeting\" as the description. I didn't add a comment to the issue."
+      "answer": "I logged 1h 30m on APP-123 for today (2026-12-24) as meeting time. The work item ID is 115-3.\n\nI read \"activity type meeting\" as the `--meeting` flag, which sets the text to \"Meetings\". I did not set a work item type, so if you meant a specific type from the project's time tracking settings, tell me its name and I'll edit the entry."
     }
   ]
 }

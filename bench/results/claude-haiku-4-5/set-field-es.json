@@ -1,7 +1,7 @@
 {
   "case": "set-field-es",
   "model": "claude-haiku-4-5",
-  "key": "1-01c86e605c442e01-6670575355a10ea7-claude-haiku-4-5",
+  "key": "1-01c86e605c442e01-032f6968f1740df0-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 407,
-        "cacheCreation": 10836,
-        "cacheRead": 56232
+        "output": 625,
+        "cacheCreation": 11246,
+        "cacheRead": 56313
       },
-      "costUSD": 0.0296007,
-      "durationMs": 6680,
+      "costUSD": 0.0315547,
+      "durationMs": 10486,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -33,10 +33,10 @@
             "Priority=Critical"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've set the Priority of issue APP-123 to Critical in your YouTrack instance."
+      "answer": "Done! I've set the Priority of issue APP-123 to Critical. The ytrack CLI confirmed the update — even though your YouTrack instance runs in Spanish, the CLI uses English for built-in field names and values regardless of the server's language."
     },
     {
       "run": 2,
@@ -44,12 +44,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 720,
-        "cacheCreation": 11119,
-        "cacheRead": 56353
+        "output": 461,
+        "cacheCreation": 11078,
+        "cacheRead": 56211
       },
-      "costUSD": 0.0317373,
-      "durationMs": 11108,
+      "costUSD": 0.030401499999999998,
+      "durationMs": 9342,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -65,10 +65,10 @@
             "Priority=Critical"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've successfully set the Priority of issue APP-123 to Critical. The ytrack CLI handled the Spanish YouTrack instance and updated the field without issues."
+      "answer": "Done. I've set the Priority of issue APP-123 to Critical."
     },
     {
       "run": 3,
@@ -76,12 +76,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 508,
-        "cacheCreation": 10889,
-        "cacheRead": 56200
+        "output": 659,
+        "cacheCreation": 11260,
+        "cacheRead": 56303
       },
-      "costUSD": 0.030272499999999997,
-      "durationMs": 8526,
+      "costUSD": 0.0317357,
+      "durationMs": 11548,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -97,10 +97,10 @@
             "Priority=Critical"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done. I've set the Priority of issue APP-123 to Critical. The ytrack CLI handled the Spanish YouTrack instance without issue—field names work in English regardless of the UI language."
+      "answer": "Done! I've set the priority of issue APP-123 to Critical. The update was successful, and you can view the issue at https://acme.youtrack.cloud/issue/APP-123."
     }
   ]
 }

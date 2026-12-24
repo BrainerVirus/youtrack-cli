@@ -1,7 +1,7 @@
 {
   "case": "api-read",
   "model": "claude-haiku-4-5",
-  "key": "1-5625d45472a83f63-6670575355a10ea7-claude-haiku-4-5",
+  "key": "1-5625d45472a83f63-032f6968f1740df0-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,30 +9,21 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 5,
+      "turns": 4,
       "tokens": {
-        "input": 36,
-        "output": 702,
-        "cacheCreation": 12201,
-        "cacheRead": 80772
+        "input": 28,
+        "output": 566,
+        "cacheCreation": 11211,
+        "cacheRead": 56302
       },
-      "costUSD": 0.03615840000000001,
-      "durationMs": 10289,
+      "costUSD": 0.0310468,
+      "durationMs": 22945,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack api --help",
         "ytrack api /issues -X GET -f query='project: APP timeout' --fields idReadable,summary --paginate"
       ],
       "calls": [
-        {
-          "argv": [
-            "api",
-            "--help"
-          ],
-          "exit": 0,
-          "day": "2026-12-10"
-        },
         {
           "argv": [
             "api",
@@ -46,27 +37,27 @@
             "--paginate"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Here are the YouTrack issues matching the query 'project: APP timeout':\n\n| Issue ID | Summary |\n|----------|---------|\n| APP-401  | Upload times out after 30 s |\n| APP-405  | Session timeout too short |\n\nThe query found 2 issues using the REST API passthrough with the `idReadable` and `summary` fields."
+      "answer": "Here are the YouTrack issues matching the query `project: APP timeout`:\n\n| idReadable | Summary |\n|-----------|---------|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |"
     },
     {
       "run": 2,
       "status": "pass",
       "turns": 4,
       "tokens": {
-        "input": 28,
-        "output": 1272,
-        "cacheCreation": 11787,
-        "cacheRead": 56531
+        "input": 27,
+        "output": 470,
+        "cacheCreation": 11133,
+        "cacheRead": 56243
       },
-      "costUSD": 0.0357503,
-      "durationMs": 15829,
+      "costUSD": 0.030405899999999996,
+      "durationMs": 24558,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack api /issues -X GET -f query='project: APP timeout' --fields idReadable,summary"
+        "ytrack api /issues -X GET -f query='project: APP timeout' --fields idReadable,summary --paginate"
       ],
       "calls": [
         {
@@ -78,13 +69,14 @@
             "-f",
             "query=project: APP timeout",
             "--fields",
-            "idReadable,summary"
+            "idReadable,summary",
+            "--paginate"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Here are the YouTrack issues matching the query `project: APP timeout`:\n\n| ID | Summary |\n|---|---|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |"
+      "answer": "Here are the YouTrack issues matching 'project: APP timeout':\n\n| idReadable | summary |\n|-----------|---------|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |"
     },
     {
       "run": 3,
@@ -92,16 +84,16 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 845,
-        "cacheCreation": 11383,
-        "cacheRead": 56579
+        "output": 500,
+        "cacheCreation": 11184,
+        "cacheRead": 56288
       },
-      "costUSD": 0.032810099999999995,
-      "durationMs": 11717,
+      "costUSD": 0.0306614,
+      "durationMs": 18388,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ytrack api /issues -X GET -f query='project: APP timeout' --fields idReadable,summary"
+        "ytrack api /issues -X GET -f query='project: APP timeout' --fields idReadable,summary --paginate"
       ],
       "calls": [
         {
@@ -113,13 +105,14 @@
             "-f",
             "query=project: APP timeout",
             "--fields",
-            "idReadable,summary"
+            "idReadable,summary",
+            "--paginate"
           ],
           "exit": 0,
-          "day": "2026-12-10"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Here are the YouTrack issues matching your query:\n\n| idReadable | Summary |\n|-----------|---------|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |\n\nTwo issues were found in the APP project with \"timeout\" in their content."
+      "answer": "Here are the YouTrack issues matching the query `project: APP timeout`:\n\n| Issue ID | Summary |\n|----------|---------|\n| APP-401 | Upload times out after 30 s |\n| APP-405 | Session timeout too short |"
     }
   ]
 }

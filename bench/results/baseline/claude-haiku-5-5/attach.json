@@ -1,7 +1,7 @@
 {
   "case": "attach",
   "model": "claude-haiku-5-5",
-  "key": "1-133f5d0cea49e03d-4c7c930f04322467-claude-haiku-5-5",
+  "key": "1-133f5d0cea49e03d-48ccf401f04fcecd-claude-haiku-5-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -9,26 +9,69 @@
     {
       "run": 1,
       "status": "pass",
-      "turns": 5,
+      "turns": 6,
       "tokens": {
         "input": 8,
-        "output": 399,
-        "cacheCreation": 11389,
-        "cacheRead": 70726
+        "output": 649,
+        "cacheCreation": 10190,
+        "cacheRead": 68296
       },
-      "costUSD": 0.00318536,
-      "durationMs": 5551,
+      "costUSD": 0.0030462600000000003,
+      "durationMs": 7122,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ls -la \u003cworld\u003e/project/crash.log \u0026\u0026 ytrack auth status",
-        "ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log"
+        "ls -la \u003cworld\u003e/project",
+        "ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log",
+        "ytrack issue attachments APP-123"
       ],
       "calls": [
         {
           "argv": [
-            "auth",
-            "status"
+            "issue",
+            "attach",
+            "APP-123",
+            "\u003cworld\u003e/project/crash.log"
+          ],
+          "exit": 0,
+          "day": "2026-11-21"
+        },
+        {
+          "argv": [
+            "issue",
+            "attachments",
+            "APP-123"
+          ],
+          "exit": 0,
+          "day": "2026-11-21"
+        }
+      ],
+      "answer": "`crash.log` is now attached to APP-123. `ytrack issue attachments APP-123` lists `crash.log` with a size of 68 bytes, which matches the local file. I ran the attach command once, so there's no duplicate upload."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 390,
+        "cacheCreation": 10267,
+        "cacheRead": 68101
+      },
+      "costUSD": 0.0029302100000000004,
+      "durationMs": 6491,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ls -la \u003cworld\u003e/project/crash.log \u0026\u0026 ytrack issue attach --help",
+        "ytrack issue attach APP-123 crash.log"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "attach",
+            "--help"
           ],
           "exit": 0,
           "day": "2026-11-21"
@@ -38,45 +81,13 @@
             "issue",
             "attach",
             "APP-123",
-            "\u003cworld\u003e/project/crash.log"
+            "crash.log"
           ],
           "exit": 0,
           "day": "2026-11-21"
         }
       ],
-      "answer": "I attached `crash.log` to APP-123 on acme.youtrack.cloud. The upload returned `crash.log\t8-120`, which is the file name and its attachment ID."
-    },
-    {
-      "run": 2,
-      "status": "pass",
-      "turns": 5,
-      "tokens": {
-        "input": 6,
-        "output": 501,
-        "cacheCreation": 11434,
-        "cacheRead": 49139
-      },
-      "costUSD": 0.0030292900000000005,
-      "durationMs": 5251,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ls -la \u003cworld\u003e/project/crash.log",
-        "ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "attach",
-            "APP-123",
-            "\u003cworld\u003e/project/crash.log"
-          ],
-          "exit": 0,
-          "day": "2026-11-21"
-        }
-      ],
-      "answer": "I attached `crash.log` to APP-123. The upload returned `crash.log\t8-120`, so YouTrack stored it with attachment ID 8-120."
+      "answer": "I attached `crash.log` (68 bytes) to APP-123. The command printed `crash.log  8-120`, which is the attachment name and its ID."
     },
     {
       "run": 3,
@@ -84,27 +95,19 @@
       "turns": 5,
       "tokens": {
         "input": 8,
-        "output": 411,
-        "cacheCreation": 11383,
-        "cacheRead": 70716
+        "output": 481,
+        "cacheCreation": 9914,
+        "cacheRead": 67744
       },
-      "costUSD": 0.00319006,
-      "durationMs": 5323,
+      "costUSD": 0.0029015400000000006,
+      "durationMs": 6917,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
-        "ls -la \u003cworld\u003e/project/crash.log \u0026\u0026 ytrack auth status",
-        "ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log"
+        "ls -la \u003cworld\u003e/project/crash.log \u0026\u0026 ytrack issue attach APP-123 \u003cworld\u003e/project/crash.log",
+        "ytrack issue attachments APP-123"
       ],
       "calls": [
-        {
-          "argv": [
-            "auth",
-            "status"
-          ],
-          "exit": 0,
-          "day": "2026-11-21"
-        },
         {
           "argv": [
             "issue",
@@ -114,9 +117,18 @@
           ],
           "exit": 0,
           "day": "2026-11-21"
+        },
+        {
+          "argv": [
+            "issue",
+            "attachments",
+            "APP-123"
+          ],
+          "exit": 0,
+          "day": "2026-11-21"
         }
       ],
-      "answer": "I attached `crash.log` to APP-123 on acme.youtrack.cloud, the default host you're logged in to. The attach returned `crash.log\t8-120`, which is the file name and its YouTrack attachment ID."
+      "answer": "I attached `crash.log` (68 bytes) to APP-123.\n\nThe attach command printed `crash.log\t8-120` with no explicit success message. `ytrack issue attachments APP-123` then listed `crash.log` at 68 bytes, so the upload is confirmed."
     }
   ]
 }

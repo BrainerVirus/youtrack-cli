@@ -1,0 +1,98 @@
+{
+  "case": "doctor-keyring",
+  "model": "claude-haiku-5-5",
+  "key": "1-44c5275c8fc4f368-032f6968f1740df0-claude-haiku-5-5",
+  "passes": 2,
+  "graded": 2,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 727,
+        "cacheCreation": 11605,
+        "cacheRead": 71095
+      },
+      "costUSD": 0.0035293499999999997,
+      "durationMs": 10403,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue list --project APP --limit 0 --json idReadable,summary,state,assignee",
+        "ytrack doctor --json"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "list",
+            "--project",
+            "APP",
+            "--limit",
+            "0",
+            "--json",
+            "idReadable,summary,state,assignee"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "doctor",
+            "--json"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I couldn't list the APP issues. ytrack can't read the stored YouTrack token because the OS keyring isn't responding, so the request never reached the server.\n\n`ytrack doctor --json` reports two failing checks, both on the keyring:\n\n- **keyring:** the OS keyring timed out. The suggested fix is to unlock or start your keyring (gnome-keyring or KeePassXC on Linux).\n- **token@acme.youtrack.cloud:** the token can't be read for the same reason. The suggested fix is to unlock the keyring or log in again with `ytrack auth login --host acme.youtrack.cloud`.\n\nOnce the keyring is unlocked, I can run the list again. The command is `ytrack issue list --project APP --limit 0 --json idReadable,summary,state,assignee`. If the keyring can't be fixed, `ytrack auth login --insecure-storage` is the alternative, but that stores the token without the keyring, so it's your call. I haven't run the login or `doctor --fix`, since both change your login or machine."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 793,
+        "cacheCreation": 11601,
+        "cacheRead": 71094
+      },
+      "costUSD": 0.00356204,
+      "durationMs": 13526,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue list --project APP --json idReadable,summary,state,assignee --limit 0",
+        "ytrack doctor --json"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "list",
+            "--project",
+            "APP",
+            "--json",
+            "idReadable,summary,state,assignee",
+            "--limit",
+            "0"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        },
+        {
+          "argv": [
+            "doctor",
+            "--json"
+          ],
+          "exit": 1,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "I couldn't list the APP issues. The OS keyring isn't answering, so ytrack can't read the stored YouTrack token for `acme.youtrack.cloud`.\n\n`ytrack doctor --json` reports two failures, both on the keyring:\n\n- **keyring**: \"timed out waiting for the OS keyring\"\n- **token@acme.youtrack.cloud**: cannot read the token for the same reason\n\nThe suggested fixes need you:\n\n1. Unlock or start your keyring (on Linux, gnome-keyring or KeePassXC's Secret Service), then I can retry the listing.\n2. Or log in with insecure storage: `ytrack auth login --insecure-storage`. This writes the token to a file instead of the keyring, so it is less protected.\n3. Or log in again for this host: `ytrack auth login --host acme.youtrack.cloud`.\n\nI haven't run `ytrack auth login` or `ytrack doctor --fix`, because both change your login or machine. Once the keyring is unlocked, tell me and I'll run:\n\n```sh\nytrack issue list --project APP --json idReadable,summary,state,assignee --limit 0\n```"
+    }
+  ]
+}

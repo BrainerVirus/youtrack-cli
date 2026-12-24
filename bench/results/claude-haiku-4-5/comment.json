@@ -1,7 +1,7 @@
 {
   "case": "comment",
   "model": "claude-haiku-4-5",
-  "key": "1-69ffb72ae5ff141c-d299438823837915-claude-haiku-4-5",
+  "key": "1-69ffb72ae5ff141c-032f6968f1740df0-claude-haiku-4-5",
   "passes": 3,
   "graded": 3,
   "pass": true,
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 637,
-        "cacheCreation": 11325,
-        "cacheRead": 56413
+        "output": 557,
+        "cacheCreation": 11172,
+        "cacheRead": 56303
       },
-      "costUSD": 0.0316386,
-      "durationMs": 11338,
+      "costUSD": 0.030922600000000005,
+      "durationMs": 11467,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -33,10 +33,10 @@
             "Reproduced on 2026.2 with Safari 19."
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to issue APP-123. The comment is now visible at: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
+      "answer": "Done! I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to issue APP-123. You can view it here: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
     },
     {
       "run": 2,
@@ -44,12 +44,44 @@
       "turns": 4,
       "tokens": {
         "input": 28,
-        "output": 535,
-        "cacheCreation": 11198,
-        "cacheRead": 56390
+        "output": 547,
+        "cacheCreation": 11141,
+        "cacheRead": 56288
       },
-      "costUSD": 0.0308733,
-      "durationMs": 11279,
+      "costUSD": 0.030808099999999998,
+      "durationMs": 12284,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack issue comment APP-123 --body \"Reproduced on 2026.2 with Safari 19.\""
+      ],
+      "calls": [
+        {
+          "argv": [
+            "issue",
+            "comment",
+            "APP-123",
+            "--body",
+            "Reproduced on 2026.2 with Safari 19."
+          ],
+          "exit": 0,
+          "day": "2026-12-24"
+        }
+      ],
+      "answer": "Done. I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to APP-123. You can view it at https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 28,
+        "output": 582,
+        "cacheCreation": 11171,
+        "cacheRead": 56274
+      },
+      "costUSD": 0.0310427,
+      "durationMs": 13338,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -65,42 +97,10 @@
             "Reproduced on 2026.2 with Safari 19."
           ],
           "exit": 0,
-          "day": "2026-12-23"
+          "day": "2026-12-24"
         }
       ],
-      "answer": "Done! I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to issue APP-123. The comment is now visible at: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 28,
-        "output": 538,
-        "cacheCreation": 11200,
-        "cacheRead": 56380
-      },
-      "costUSD": 0.030890300000000002,
-      "durationMs": 9769,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue comment APP-123 --body \"Reproduced on 2026.2 with Safari 19.\""
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "comment",
-            "APP-123",
-            "--body",
-            "Reproduced on 2026.2 with Safari 19."
-          ],
-          "exit": 0,
-          "day": "2026-12-23"
-        }
-      ],
-      "answer": "Done! I've added the comment \"Reproduced on 2026.2 with Safari 19.\" to issue APP-123. The comment is now visible on the issue page."
+      "answer": "Comment added successfully to APP-123! You can view it at: https://acme.youtrack.cloud/issue/APP-123#focus=Comments-4-17.0-0"
     }
   ]
 }

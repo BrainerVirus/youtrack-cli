@@ -1,0 +1,121 @@
+{
+  "case": "time-report",
+  "model": "claude-haiku-5-5",
+  "key": "1-669af3171135c449-d299438823837915-claude-haiku-5-5",
+  "passes": 3,
+  "graded": 3,
+  "pass": true,
+  "runs": [
+    {
+      "run": 1,
+      "status": "pass",
+      "turns": 5,
+      "tokens": {
+        "input": 8,
+        "output": 1100,
+        "cacheCreation": 12397,
+        "cacheRead": 72172
+      },
+      "costUSD": 0.0038869200000000003,
+      "durationMs": 11253,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --author me --json minutes,issues,days 2\u003e\u00261; echo \"exit=$?\"",
+        "ytrack work-item report --since 2026-11-23 --author me --json minutes,issues,days 2\u003e\u00261; echo \"exit=$?\"; ytrack work-item report --help 2\u003e\u00261 | head -40"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "report",
+            "--since",
+            "2026-11-23",
+            "--until",
+            "2026-11-25",
+            "--author",
+            "me",
+            "--json",
+            "minutes,issues,days"
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        }
+      ],
+      "denials": [
+        "ytrack work-item report --since 2026-11-23 --author me --json minutes,issues,days 2\u003e\u00261; echo \"exit=$?\"; ytrack work-item report --help 2\u003e\u00261 | head -40"
+      ],
+      "answer": "**Total logged since Monday 2026-11-23: 9h 30m (570 min)**\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n\nBy day: Monday 11-23 had 4h 30m and Tuesday 11-24 had 5h. Nothing shows for today (Wednesday 11-25).\n\nThe report was run as `jdoe` (`--author me`). Its output showed `until: null`, so I can't be fully certain the upper bound was applied. That makes no difference in practice, because no work items can be dated after today. A follow-up command to double-check was denied by the sandbox, so I didn't retry it."
+    },
+    {
+      "run": 2,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 799,
+        "cacheCreation": 11848,
+        "cacheRead": 50138
+      },
+      "costUSD": 0.00340608,
+      "durationMs": 11203,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json minutes,issues,days"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "report",
+            "--since",
+            "2026-11-23",
+            "--until",
+            "2026-11-25",
+            "--json",
+            "minutes,issues,days"
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        }
+      ],
+      "answer": "You logged **9h 30m** (570 minutes) from Monday 2026-11-23 through Wednesday 2026-11-25.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h |\n| **Total** | **9h 30m** |\n\nBy day: Monday 4h 30m, Tuesday 5h. Nothing is logged for Wednesday yet."
+    },
+    {
+      "run": 3,
+      "status": "pass",
+      "turns": 4,
+      "tokens": {
+        "input": 6,
+        "output": 603,
+        "cacheCreation": 11590,
+        "cacheRead": 49873
+      },
+      "costUSD": 0.00325383,
+      "durationMs": 8205,
+      "skillLoaded": true,
+      "skillListed": true,
+      "commands": [
+        "ytrack work-item report --since 2026-11-23 --until 2026-11-25 --json minutes,issues,days 2\u003e\u00261"
+      ],
+      "calls": [
+        {
+          "argv": [
+            "work-item",
+            "report",
+            "--since",
+            "2026-11-23",
+            "--until",
+            "2026-11-25",
+            "--json",
+            "minutes,issues,days"
+          ],
+          "exit": 0,
+          "day": "2026-12-23"
+        }
+      ],
+      "answer": "You logged **9h 30m** (570 minutes) since Monday 2026-11-23.\n\n| Issue | Time |\n|---|---|\n| APP-123 | 5h 30m |\n| APP-7 | 4h 00m |\n| **Total** | **9h 30m** |\n\nBy day: Monday 11-23 had 4h 30m and Tuesday 11-24 had 5h. Nothing is logged yet for today, Wednesday 11-25.\n\nThe report ran under the author `jdoe`, which is the account ytrack is logged in as."
+    }
+  ]
+}

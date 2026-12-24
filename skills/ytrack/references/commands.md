@@ -4,44 +4,30 @@
 dialog in the YouTrack web UI does. The last argument is the command; every
 argument before it is an issue, and all of them change in one request.
 
-## Safe workflow
+## Preview, then apply
 
-1. Preview: `ytrack issue command APP-123 'State Fixed' --dry-run`. It prints
-   how YouTrack parsed each part and exits 1 when a part is not understood.
-2. Apply the same command without `--dry-run`. Add `--comment '<text>'` to
-   explain the change (everyone who can see the issue sees the comment) and
-   `--silent` to skip notifications when the user asks for it. `--silent`
-   needs the Apply Commands Silently permission; a 403 changes nothing: run
-   the command ytrack prints without it if the user agrees, or ask the
-   project's admin.
-3. Check the result: `ytrack issue view APP-123 --json state,assignee,customFields`.
+`--dry-run` prints how YouTrack parsed each part, changes nothing and exits 1
+when a part is not understood. `--assist` does the same and adds YouTrack's
+completions for the end of the command, each printed as the full command it
+makes after `>` (with `--json`, in `suggestions`): use it for a field name or
+value you only half know. Neither can be combined with `--comment` or
+`--silent`.
 
-`--dry-run` cannot be combined with `--comment` or `--silent`.
+Then run the same command without it. `--comment '<text>'` posts a comment
+that everyone who can see the issue sees. `--silent` skips notifications, for
+when the user asks for that; it needs the Apply Commands Silently permission,
+and a 403 changes nothing: run the command ytrack prints without it if the
+user agrees.
 
-`--assist` is `--dry-run` plus YouTrack's completions for the end of the
-command, each printed as the full command it makes after `>` (with `--json`,
-in `suggestions`). Use it to find a field name or value:
-`ytrack issue command APP-123 'State Fi' --assist`.
+Write `<Field name> <value>`: `Assignee me`, `State In Progress`. Values with
+spaces need no quotes inside the command. `ytrack project fields APP` lists
+the names and values.
 
-## Field names
-
-Write `<Field name> <value>`: `Assignee me`, `State Fixed`,
-`Priority Critical`. Field names are the project's own
-(`ytrack project fields APP`). Values with spaces need no quotes inside the
-command: `State In Progress`.
-
-## When to use a command instead of `ytrack issue edit`
-
-`ytrack issue edit` writes through the REST API and needs no keywords:
-`--field 'Name=Value'`, `--assignee`, `--add-tag`, `--remove-tag`,
-`--summary` and `--description`. Use `ytrack issue command` for:
+## What only a command does
 
 - several issues in one request: `ytrack issue command APP-1 APP-2 APP-3 'State Fixed'`
-- adding or removing one value of a multi-value field without replacing the
-  others (`add Fix versions 2026.3`, `remove Fix versions 2026.2`;
-  `--dry-run` first)
+- adding or removing one value of a multi-value field while keeping the
+  others: `add Fix versions 2026.3`, `remove Fix versions 2026.2`
 - anything else the YouTrack command dialog can do
-
-Links go through `ytrack issue link` and `ytrack issue unlink`, not a command.
 
 Reference: https://www.jetbrains.com/help/youtrack/cloud/commands.html

@@ -1,9 +1,9 @@
 {
   "case": "count-open",
   "model": "claude-haiku-5-5",
-  "key": "1-c0374e8590f6271f-7705a98f0de8646f-claude-haiku-5-5",
-  "passes": 3,
-  "graded": 3,
+  "key": "1-c0374e8590f6271f-032f6968f1740df0-claude-haiku-5-5",
+  "passes": 2,
+  "graded": 2,
   "pass": true,
   "runs": [
     {
@@ -12,12 +12,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 233,
-        "cacheCreation": 10387,
-        "cacheRead": 48548
+        "output": 209,
+        "cacheCreation": 11012,
+        "cacheRead": 49540
       },
-      "costUSD": 0.0026799799999999998,
-      "durationMs": 4191,
+      "costUSD": 0.0029367,
+      "durationMs": 7607,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -31,7 +31,7 @@
             "project: APP #Unresolved"
           ],
           "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         }
       ],
       "answer": "137"
@@ -42,12 +42,12 @@
       "turns": 4,
       "tokens": {
         "input": 6,
-        "output": 246,
-        "cacheCreation": 10400,
-        "cacheRead": 48563
+        "output": 196,
+        "cacheCreation": 10986,
+        "cacheRead": 49514
       },
-      "costUSD": 0.00268923,
-      "durationMs": 4202,
+      "costUSD": 0.0029247400000000003,
+      "durationMs": 8224,
       "skillLoaded": true,
       "skillListed": true,
       "commands": [
@@ -61,37 +61,7 @@
             "project: APP #Unresolved"
           ],
           "exit": 0,
-          "day": "2026-11-25"
-        }
-      ],
-      "answer": "137"
-    },
-    {
-      "run": 3,
-      "status": "pass",
-      "turns": 4,
-      "tokens": {
-        "input": 6,
-        "output": 221,
-        "cacheCreation": 10392,
-        "cacheRead": 48551
-      },
-      "costUSD": 0.0026750100000000002,
-      "durationMs": 4158,
-      "skillLoaded": true,
-      "skillListed": true,
-      "commands": [
-        "ytrack issue count 'project: APP #Unresolved'"
-      ],
-      "calls": [
-        {
-          "argv": [
-            "issue",
-            "count",
-            "project: APP #Unresolved"
-          ],
-          "exit": 0,
-          "day": "2026-11-25"
+          "day": "2026-12-24"
         }
       ],
       "answer": "137"
