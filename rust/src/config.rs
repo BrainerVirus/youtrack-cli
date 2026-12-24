@@ -247,7 +247,7 @@ fn needs_quotes(s: &str) -> bool {
         return true;
     }
     let plain = s.replace('_', "");
-    let unsigned = plain.trim_start_matches(['+', '-']);
+    let unsigned = plain.strip_prefix(['+', '-']).unwrap_or(&plain);
     let radix = |prefix: &str, radix| {
         unsigned
             .strip_prefix(prefix)
