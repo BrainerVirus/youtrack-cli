@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::config::App;
-use crate::fault::{Fault, Result, quoted, usage};
-use crate::flags::{Parsed, command_path};
+use crate::fault::{Fault, Result, usage};
+use crate::flags::Parsed;
 use crate::output::{Style, Table, json_str, paint, print, sanitize};
 use copy::{Lock, NAME, Trouble, absolute, clean, install, lock, render, uninstall};
 use registry::{Action, Copy, Places, Registry, State, home};
@@ -19,13 +19,7 @@ const NONE_RECORDED: &str =
 
 /// Runs the command at `path`.
 pub fn run(app: &App, path: &str, p: &Parsed) -> Result<()> {
-    if let Some(arg) = p.args.first() {
-        return usage(format!(
-            "unexpected argument {} for {}",
-            quoted(arg),
-            quoted(&command_path(path))
-        ));
-    }
+    p.no_args()?;
     match path {
         "skill print" => print(render(app.version).as_bytes()),
         "skill install" => install_all(app, p),
