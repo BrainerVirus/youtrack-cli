@@ -122,12 +122,35 @@ fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
         path if path.starts_with("completion ") => completion::run(app, path, &p),
         path if path.starts_with("skill ") => skill::run(app, path, &p),
         "upgrade" => upgrade::run(app, &p),
-        "version" => print(format!("ytrack version {VERSION}\n").as_bytes()),
+        "version" => {
+            p.no_args()?;
+            print(
+                version_text(
+                    VERSION,
+                    option_env!("YTRACK_COMMIT"),
+                    option_env!("YTRACK_DATE"),
+                )
+                .as_bytes(),
+            )
+        }
         _ => Err(Fault::Other(format!(
             "`{}` is not ported to Rust yet",
             command_path(&path)
         ))),
     }
+}
+
+/// The version, with the date and commit that a release build is given.
+fn version_text(version: &str, commit: Option<&str>, date: Option<&str>) -> String {
+    let given = |v: Option<&str>, before: &str, after: &str| {
+        let v = v.filter(|v| !v.is_empty());
+        v.map_or(String::new(), |v| format!("{before}{v}{after}"))
+    };
+    format!(
+        "ytrack version {version}{}\n{}",
+        given(date, " (", ")"),
+        given(commit, "commit ", "\n")
+    )
 }
 
 /// Checked before parsing, so help and errors honour it.
@@ -221,5 +244,22 @@ fn main() -> ExitCode {
             report(&app.io, &f, &ran);
             ExitCode::from(f.exit_code())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::version_text;
+
+    #[test]
+    fn given_a_release_build_the_version_has_its_date_and_commit() {
+        assert_eq!(
+            version_text("1.2.0", Some("abc123"), Some("2026-10-07")),
+            "ytrack version 1.2.0 (2026-10-07)\ncommit abc123\n"
+        );
+        assert_eq!(
+            version_text("1.2.0", None, Some("")),
+            "ytrack version 1.2.0\n"
+        );
     }
 }

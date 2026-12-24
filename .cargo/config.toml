@@ -4,3 +4,7 @@
 AWS_LC_SYS_NO_JITTER_ENTROPY = "1"
 # On Windows, use the assembled objects aws-lc ships instead of requiring NASM.
 AWS_LC_SYS_PREBUILT_NASM = "1"
+
+# Windows machines may lack the Visual C++ runtime, so it is linked in.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
