@@ -1313,7 +1313,9 @@ impl From<ureq::Error> for NetError {
             },
             ureq::Error::Rustls(e) => error(tls_message(&e), false),
             ureq::Error::LargeResponseHeader(..) => error(
-                format!("net/http: server response headers exceeded {HEAD_LIMIT} bytes; aborted"),
+                format!(
+                    "net/http: HTTP/1.x transport connection broken: net/http: server response headers exceeded {HEAD_LIMIT} bytes; aborted"
+                ),
                 false,
             ),
             e => error(e.to_string(), false),
@@ -2826,5 +2828,142 @@ mod tests {
         assert_eq!(at("?z"), Ok("http://h/a/b?z".into()));
         assert_eq!(at("//g/x"), Ok("http://g/x".into()));
         assert_eq!(at("https://g"), Ok("https://g".into()));
+    }
+
+    #[test]
+    fn given_dot_segments_it_resolves_them_in_every_kind_of_location() {
+        let at = |l: &str| {
+            Url::parse("http://h/yt/api/x")
+                .and_then(|u| u.join(l))
+                .map(|u| u.to_string())
+        };
+        for l in [
+            "http://h/yt/../s",
+            "//h/yt/../s",
+            "/yt/../s",
+            "../../s",
+            "/a/../../s",
+        ] {
+            assert_eq!(at(l), Ok("http://h/s".into()), "{l}");
+        }
+        assert_eq!(at("http://g/a/./b/.."), Ok("http://g/a/".into()));
+        assert_eq!(at("http:x"), Ok("http:x".into()));
+        assert_eq!(at("#f"), Ok("http://h/yt/api/x#f".into()));
+        let why = |l: &str| at(l).expect_err("not a URL");
+        assert_eq!(
+            why("http://[::1"),
+            r#"parse "http://[::1": missing ']' in host"#
+        );
+        assert!(why("http://h:1x/").ends_with(r#"invalid port ":1x" after host"#));
+        assert!(why("http://a\\@h/").ends_with("net/url: invalid userinfo"));
+    }
+
+    #[test]
+    fn given_a_service_path_the_token_stays_below_it() {
+        let scoped = |base: &str, url: &str| {
+            let timeout = Duration::from_secs(1);
+            let client = Client::new(base, "t".into(), "", timeout, false, String::new());
+            Url::parse(url).is_ok_and(|u| client.in_scope(&u))
+        };
+        let yt = "https://h/yt";
+        for good in [
+            "https://h/yt",
+            "https://H/yt/x",
+            "https://h/%79t/a..b/...",
+            "https://h/yt/x?a=../..",
+        ] {
+            assert!(scoped(yt, good), "{good}");
+        }
+        for bad in [
+            "http://h/yt/x",
+            "https://g/yt/x",
+            "https://h:444/yt/x",
+            "https://h/ytx",
+            "https://h/",
+            "https://h/yt/../x",
+            "https://h/yt/%2e%2E/x",
+            "https://h/yt/.%2e",
+            "https://h/yt/a%2f..%2f..%2fx",
+            "https://h/yt/a\\..\\..\\x",
+            "https://h/yt/..;a=b/x",
+            "https://h/yt/./x",
+        ] {
+            assert!(!scoped(yt, bad), "{bad}");
+        }
+        // Nothing of the host is outside then.
+        assert!(scoped("https://h", "https://h/a/../b"));
+    }
+
+    #[test]
+    fn given_no_proxy_edge_cases_it_follows_httpproxy() {
+        let direct = |list: &str, host: &str| skips_proxy(list, host, 443);
+        assert!(direct(".", "acme.com.") && !direct(".", "acme.com"));
+        assert!(!direct("acme.com", "acme.com.") && direct("acme.com.", "acme.com."));
+        assert!(!direct("", "localhost.") && direct("", "::ffff:127.0.0.1"));
+        assert!(direct("bücher.de", "xn--bcher-kva.de") && direct("BÜCHER.de", "a.bücher.de"));
+        assert!(direct("::ffff:10.0.0.0/104", "10.1.2.3") && !direct("::/0", "10.1.2.3"));
+        assert!(direct("[fd00::1]:443", "fd00::1") && !direct("[fd00::1]", "fd00::1"));
+        assert!(!direct("acme.com:0", "acme.com") && !direct("3", "10.1.2.3"));
+        assert!(!direct("10.0.0.0/33", "10.0.0.0"));
+    }
+
+    #[test]
+    fn given_a_proxy_value_it_reads_it_as_go() {
+        let read = |s: &str| {
+            Proxy::parse(s).map(|p| (p.scheme.clone(), format!("{}:{}", p.host, p.port), p.user))
+        };
+        let plain = |scheme: &str, at: &str| Ok((scheme.to_string(), at.to_string(), None));
+        assert_eq!(read("proxy:3128"), plain("http", "proxy:3128"));
+        assert_eq!(read("https://proxy"), plain("https", "proxy:443"));
+        assert_eq!(read("socks4://proxy:9"), plain("socks4", "proxy:9"));
+        assert_eq!(read("socks5h://[::1]"), plain("socks5h", "::1:1080"));
+        let login = Some(("u:".to_string(), "p@".to_string()));
+        assert_eq!(
+            read("u%3A:p%40@h"),
+            Ok(("http".into(), "h:80".into(), login))
+        );
+        assert_eq!(
+            read("http://u:s3cret%@h"),
+            Err("invalid proxy address: invalid URL escape \"%\"".into())
+        );
+    }
+
+    #[test]
+    fn given_only_one_ssl_variable_the_system_keeps_the_other_place() {
+        const PEM: &str = "-----BEGIN CERTIFICATE-----\nMA==\n-----END CERTIFICATE-----\n";
+        let root = std::env::temp_dir().join(format!("ytrack-roots-{}", std::process::id()));
+        let (own, system) = (root.join("own"), root.join("system"));
+        for (dir, text) in [(&own, "MQ=="), (&system, "MA==")] {
+            std::fs::create_dir_all(dir.join("d")).expect("a folder");
+            for name in ["f.pem", "d/x.pem"] {
+                let text = PEM.replace("MA==", text);
+                std::fs::write(dir.join(name), text).expect("a file");
+            }
+        }
+        let at = |dir: &std::path::Path, name: &str| dir.join(name).display().to_string();
+        let (file, dir) = (at(&system, "f.pem"), at(&system, "d"));
+        let read = |own_file: &str, own_dir: &str| -> Vec<u8> {
+            let found = certificates_in(own_file, own_dir, &["/nowhere", &file], &[&dir]);
+            found.iter().map(|c| c[0]).collect()
+        };
+        assert_eq!(read("", ""), b"00");
+        assert_eq!(read(&at(&own, "f.pem"), ""), b"10");
+        assert_eq!(read("", &at(&own, "d")), b"01");
+        assert_eq!(read(&at(&own, "f.pem"), &at(&own, "d")), b"11");
+        std::fs::remove_dir_all(root).expect("removed");
+    }
+
+    #[test]
+    fn given_dates_out_of_range_a_retry_after_is_ignored() {
+        for h in [
+            "Fri, 01 Jan 99999999999999999 00:00:00 GMT",
+            "Fri, 99999999999999999 Jan 2030 00:00:00 GMT",
+            "Fri, 01 Jan 2030 99999999999999999:00:00 GMT",
+        ] {
+            assert_eq!(retry_after(h), None, "{h}");
+        }
+        let far = Duration::from_secs(86_400 * 365);
+        assert!(retry_after("Friday, 01-Jan-60 00:00:00 GMT").is_some_and(|d| d > far));
+        assert!(retry_after("Fri Jan  1 00:00:00 2100").is_some_and(|d| d > far));
     }
 }
