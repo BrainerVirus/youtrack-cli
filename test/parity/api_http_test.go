@@ -522,3 +522,15 @@ func TestParityShapes(t *testing.T) {
 		srv.Close()
 	}
 }
+
+// TestParityPlainServer asks a server without TLS over https, which is what a
+// wrong scheme in a login or an issue URL does.
+func TestParityPlainServer(t *testing.T) {
+	rec := &recorder{}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	url := strings.Replace(srv.URL, "http://", "https://", 1)
+	for _, args := range [][]string{{"api", "/x"}, {"api", "/x", "-X", "POST"}, {"issue", "list"}, {"auth", "status"}} {
+		each(t, strings.Join(args, " "), rec, invocation{url: url, args: args})
+	}
+}

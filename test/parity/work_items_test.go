@@ -439,9 +439,8 @@ func TestParityWorkHosts(t *testing.T) {
 						clean := strings.NewReplacer(e.a.Key(), "HOST-A", e.b.Key(), "HOST-B").Replace
 						got[i].stdout, got[i].stderr = clean(got[i].stdout), clean(got[i].stderr)
 					}
-					// Two texts of other libraries, which the shared code words its own way:
-					// what is wrong in a YAML file, and HTTP where TLS was expected.
-					if c.name == "a broken hosts.yml" || strings.Contains(got[1].stderr, "HTTP response to HTTPS client") {
+					// What is wrong in a YAML file is the YAML library's own text.
+					if c.name == "a broken hosts.yml" {
 						if got[0].stderr == "" {
 							t.Error("no error")
 						}

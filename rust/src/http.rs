@@ -1330,6 +1330,11 @@ impl From<ureq::Error> for NetError {
 
 /// Go's words for a failed handshake.
 fn tls_message(e: &rustls::Error) -> String {
+    // Go looks for "HTTP/" in the answer, which rustls does not pass on. In practice nothing else
+    // answers a handshake with something that is not TLS.
+    if let rustls::Error::InvalidMessage(rustls::InvalidMessage::InvalidContentType) = e {
+        return "http: server gave HTTP response to HTTPS client".into();
+    }
     let rustls::Error::InvalidCertificate(why) = e else {
         return format!("tls: {e}");
     };
