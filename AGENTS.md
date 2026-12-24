@@ -46,9 +46,11 @@ Why things are as they are: `docs/design/rust-port.md`. Product decisions: the D
 - **Release names are a contract.** Installed copies and install scripts look for `release.yml`'s signing
   identity and the archive names, so renaming one leaves users unable to upgrade.
 - **Rust and Go differ on text.** Rust's `to_lowercase` maps `Σ` by its place in the word, and
-  `to_uppercase` turns `ß` into `SS`. Use `fold.rs`, or names that match in Go stop matching.
-- **A trusted certificate is not checked by rustls**, only what it signed. `http.rs` adds the checks Go
-  makes; without them an expired root would still get the user's token.
+  `to_uppercase` turns `ß` into `SS`. Use `fold.rs`, and `unicode.rs` for what is a letter or a digit, or
+  names that match in Go stop matching.
+- **Who may see the token is decided in `http/trust.rs`.** It follows Go's certificate rules, because rustls
+  accepts an expired root and refuses valid certificates of company servers. After a change there, run
+  `TestParityRandomChains` with `PARITY_CHAINS=5000`: it found what the written cases did not.
 - **`.cargo/config.toml` belongs at the root.** Cargo reads it from the working directory, and without it
   each HTTPS command takes 50 ms longer.
 - **Three systems.** macOS and Windows do not tell `a.C` from `a.c`, CI's Windows machines have no `make`,
