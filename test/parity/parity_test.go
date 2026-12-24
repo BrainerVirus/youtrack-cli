@@ -88,7 +88,7 @@ func run(t *testing.T, bin string, args []string) outcome {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = t.TempDir()
 	cmd.Env = append(osEnv(),
-		"HOME="+t.TempDir(), "PATH="+os.Getenv("PATH"), "TZ=UTC",
+		"HOME="+t.TempDir(), "XDG_STATE_HOME="+t.TempDir(), "PATH="+os.Getenv("PATH"), "TZ=UTC",
 		"YTRACK_CONFIG_DIR="+t.TempDir(), "YTRACK_CACHE_DIR="+t.TempDir(),
 		"YTRACK_HOST="+yt.URL(), "YTRACK_TOKEN="+yt.Token, "YTRACK_NO_UPDATE_NOTIFIER=1",
 	)

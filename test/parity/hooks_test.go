@@ -47,7 +47,7 @@ func TestParityHooks(t *testing.T) {
 	old := t.TempDir()
 	skill := filepath.Join(old, ".claude", "skills")
 	install := exec.CommandContext(t.Context(), b.golang, "skill", "install", "--dir", skill)
-	install.Env = append(osEnv(), "HOME="+old, "USERPROFILE="+old, "YTRACK_NO_UPDATE_NOTIFIER=1")
+	install.Env = append(osEnv(), "HOME="+old, "USERPROFILE="+old, "XDG_STATE_HOME="+filepath.Join(old, "state"), "YTRACK_NO_UPDATE_NOTIFIER=1")
 	if out, err := install.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
