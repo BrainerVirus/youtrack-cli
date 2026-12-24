@@ -25,13 +25,33 @@ fn other<T>(msg: impl Into<String>) -> Result<T> {
     Err(Fault::Other(msg.into()))
 }
 
-/// The system's text for an I/O error as Go prints it: "permission denied".
+/// The system's text for an I/O error as Go prints it: "permission denied", but on Windows as the
+/// system writes it.
 pub fn os_error(e: &std::io::Error) -> String {
     let text = e.to_string();
     let text = text.split(" (os error").next().unwrap_or_default();
+    if cfg!(windows) {
+        return text.into();
+    }
     let mut chars = text.chars();
     chars.next().map_or(String::new(), |c| {
         c.to_lowercase().chain(chars).collect::<String>()
+    })
+}
+
+/// A whole file, or Go's text for why it cannot be read. Go opens a directory and then fails to
+/// read it.
+pub fn read_file(path: &str) -> std::result::Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|e| {
+        if !Path::new(path).is_dir() {
+            return format!("open {path}: {}", os_error(&e));
+        }
+        let why = if cfg!(windows) {
+            "Incorrect function."
+        } else {
+            "is a directory"
+        };
+        format!("read {path}: {why}")
     })
 }
 

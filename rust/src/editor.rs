@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::config::{App, env, os_error};
+use crate::config::{App, env, os_error, read_file};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
 
@@ -173,21 +173,11 @@ impl Source {
                     return other(format!("reading standard input: {}", os_error(&e)));
                 }
             }
-            file => match std::fs::read(file) {
-                Ok(b) => bytes = b,
-                Err(e) => {
-                    let step = if Path::new(file).is_dir() {
-                        "read"
-                    } else {
-                        "open"
-                    };
-                    return other(format!(
-                        "reading the {} file: {step} {file}: {}",
-                        self.what,
-                        os_error(&e)
-                    ));
-                }
-            },
+            file => {
+                bytes = read_file(file).map_err(|why| {
+                    Fault::Other(format!("reading the {} file: {why}", self.what))
+                })?;
+            }
         }
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     }

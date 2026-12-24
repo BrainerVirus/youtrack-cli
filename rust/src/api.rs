@@ -80,15 +80,7 @@ fn read_file(name: &str) -> std::result::Result<Vec<u8>, String> {
             Err(e) => Err(format!("read /dev/stdin: {e}")),
         };
     }
-    std::fs::read(name).map_err(|e| {
-        let why = e.to_string();
-        let why = why.split(" (os error").next().unwrap_or_default();
-        let (verb, why) = match e.kind() {
-            std::io::ErrorKind::IsADirectory => ("read", "is a directory".into()),
-            _ => ("open", why.to_lowercase()),
-        };
-        format!("{verb} {name}: {why}")
-    })
+    crate::config::read_file(name)
 }
 
 /// A -F value: true, false, null and integers are JSON, "@file" is a file's content.

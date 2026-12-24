@@ -154,10 +154,10 @@ func runAt(t *testing.T, bin string, in invocation) outcome {
 	dir := t.TempDir()
 	cmd := exec.CommandContext(ctx, bin, in.args...)
 	cmd.Dir = dir
-	cmd.Env = append([]string{
-		"HOME=" + dir, "PATH=" + os.Getenv("PATH"), "TZ=UTC",
-		"YTRACK_HOST=" + in.url, "YTRACK_TOKEN=" + fakeToken, "YTRACK_NO_UPDATE_NOTIFIER=1",
-	}, in.env...)
+	cmd.Env = append(append(osEnv(),
+		"HOME="+dir, "PATH="+os.Getenv("PATH"), "TZ=UTC",
+		"YTRACK_HOST="+in.url, "YTRACK_TOKEN="+fakeToken, "YTRACK_NO_UPDATE_NOTIFIER=1",
+	), in.env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(in.stdin), &stdout, &stderr
 	err := cmd.Run()
@@ -1388,7 +1388,7 @@ func TestParityTLS(t *testing.T) {
 			got := run(b.rust)
 			compare(t, got, want)
 			if refused := got.code != 0; refused != c.refused || (refused && asked.Load() > 0) {
-				t.Errorf("refused %v, want %v; %d requests", refused, c.refused, asked.Load())
+				t.Errorf("refused %v, want %v; %d requests; Go says: %s", refused, c.refused, asked.Load(), want.stderr)
 			}
 		})
 	}
