@@ -94,15 +94,15 @@ struct Sink<'a> {
 }
 
 /// A request that got no response, as Go words it.
-struct NetError {
-    msg: String,
+pub struct NetError {
+    pub msg: String,
     timeout: bool,
     transient: bool,
 }
 
 /// What ureq hides from its callers: the request target to send and the status line received.
 #[derive(Default)]
-struct Wire {
+pub struct Wire {
     target: Option<Target>,
     status_line: String,
 }
@@ -329,6 +329,28 @@ fn clean_dots(path: &str) -> String {
     format!("/{}", out.join("/"))
 }
 
+/// Connections with Go's proxy, dialing and TLS rules. Redirects are the caller's to follow.
+pub fn connections(user_agent: &str, timeout: Duration, wire: Arc<Mutex<Wire>>) -> Agent {
+    let config = Agent::config_builder()
+        .http_status_as_error(false)
+        .allow_non_standard_methods(true)
+        .timeout_global(Some(timeout))
+        // Redirects and proxies follow Go's rules here, not ureq's.
+        .max_redirects(0)
+        .max_redirects_will_error(false)
+        .proxy(None)
+        .user_agent(user_agent)
+        .tls_config(
+            TlsConfig::builder()
+                .root_certs(root_certs())
+                .unversioned_rustls_crypto_provider(tls_provider())
+                .build(),
+        )
+        .build();
+    let connector = Dial.chain(Tls::default()).chain(Tap(wire));
+    Agent::with_parts(config, connector, NoResolver)
+}
+
 impl Client {
     pub fn new(
         base: &str,
@@ -338,26 +360,9 @@ impl Client {
         debug: bool,
         from: String,
     ) -> Client {
-        let config = Agent::config_builder()
-            .http_status_as_error(false)
-            .allow_non_standard_methods(true)
-            .timeout_global(Some(timeout))
-            // Redirects and proxies follow Go's rules here, not ureq's.
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .proxy(None)
-            .user_agent(agent)
-            .tls_config(
-                TlsConfig::builder()
-                    .root_certs(root_certs())
-                    .unversioned_rustls_crypto_provider(tls_provider())
-                    .build(),
-            )
-            .build();
         let wire = Arc::new(Mutex::new(Wire::default()));
-        let connector = Dial.chain(Tls::default()).chain(Tap(wire.clone()));
         Client {
-            agent: Agent::with_parts(config, connector, NoResolver),
+            agent: connections(agent, timeout, wire.clone()),
             wire,
             base: base.into(),
             token,

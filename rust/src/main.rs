@@ -33,6 +33,7 @@ use flags::{
     CmdSpec, Parsed, command_path, load_spec, number_hint, suggest_commands, suggest_flags,
 };
 use output::{Io, Style, paint, print, sanitize};
+use upgrade::notice::Notice;
 
 /// Set by the release build; it must be the plain release version (docs/design/rust-port.md).
 const VERSION: &str = match option_env!("YTRACK_VERSION") {
@@ -71,7 +72,7 @@ fn unknown_command<T>(path: &str, words: &[String]) -> Result<T> {
     })
 }
 
-fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
+fn run(app: &mut App, spec: CmdSpec, words: &[String], notice: &mut Notice) -> Result<()> {
     let path = spec.path.clone();
     // These have subcommands and also run by themselves.
     let group = !spec.subs.is_empty() && path != "auth paths" && path != "issue comment";
@@ -108,7 +109,10 @@ fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
     if group && !p.args.is_empty() && path != "completion" {
         return unknown_command(&path, &p.args);
     }
-    skill::refresh(app, &path);
+    if !path.is_empty() {
+        skill::refresh(app, &path);
+        *notice = upgrade::notice::start(app, &path, p.changed("json"));
+    }
     if group {
         return help::show(&app.io, &p.spec);
     }
@@ -243,17 +247,20 @@ fn main() -> ExitCode {
         let done = completion::complete(&app, &words, descriptions);
         return ExitCode::from(done.map_or_else(|f| f.exit_code(), |()| 0));
     }
+    let mut notice = Notice::default();
     let done = resolve(words).and_then(|(spec, words)| {
         ran.clone_from(&spec.path);
-        run(&mut app, spec, &words)
+        run(&mut app, spec, &words, &mut notice)
     });
-    match done {
+    let code = match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(f) => {
             report(&app.io, &f, &ran);
             ExitCode::from(f.exit_code())
         }
-    }
+    };
+    notice.finish();
+    code
 }
 
 #[cfg(test)]
