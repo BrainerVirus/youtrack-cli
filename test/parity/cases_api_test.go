@@ -165,8 +165,11 @@ func runAt(t *testing.T, bin string, in invocation) outcome {
 	if err != nil && !errors.As(err, &exit) {
 		t.Fatal(err)
 	}
-	// Go reports a body that timed out in either of two ways, as it happens.
-	clean := strings.NewReplacer(in.url, "http://fake", "net/http: request canceled (Client", "context deadline exceeded (Client").Replace
+	// Go words the error for a body that timed out in three ways, as it happens.
+	const reading = " (Client.Timeout or context cancellation while reading body)"
+	clean := strings.NewReplacer(in.url, "http://fake",
+		"net/http: request canceled"+reading, "context deadline exceeded",
+		"context deadline exceeded"+reading, "context deadline exceeded").Replace
 	return outcome{stdout: clean(stdout.String()), stderr: clean(stderr.String()), code: cmd.ProcessState.ExitCode()}
 }
 
