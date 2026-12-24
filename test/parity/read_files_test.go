@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -269,21 +270,36 @@ func noDirs(s string) string {
 }
 
 // TestParityReadRefusedUpload has a server answer before it read the file and
-// close the connection. Go reads that answer too.
+// close the connection. Both builds must show that answer, not the write that
+// failed.
 func TestParityReadRefusedUpload(t *testing.T) {
 	b := builds(t)
-	if runtime.GOOS == "windows" {
-		t.Skip("no /dev/fd on Windows")
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	refuse := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusRequestEntityTooLarge)
 		_, _ = io.WriteString(w, `{"error":"too_large","error_description":"The file is too large"}`)
-	}))
-	defer srv.Close()
-	f := readFlow{args: []string{"issue", "attach", "APP-1", "/dev/fd/3"}, fd3: strings.Repeat("x", 30<<20), want: "HTTP 413: The file is too large (too_large)"}
-	got := runFlow(t, b.rust, srv.URL, f)
-	if got.code != 1 {
-		t.Errorf("exit %d", got.code)
+	})
+	dir := t.TempDir()
+	file, roots := filepath.Join(dir, "big.log"), filepath.Join(dir, "roots.pem")
+	if err := os.WriteFile(file, make([]byte, 64<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for scheme, serve := range map[string]func(http.Handler) *httptest.Server{"http": httptest.NewServer, "https": httptest.NewTLSServer} {
+		t.Run(scheme, func(t *testing.T) {
+			srv := serve(refuse)
+			defer srv.Close()
+			f := readFlow{args: []string{"issue", "attach", "APP-1", file}, want: "HTTP 413: The file is too large (too_large)"}
+			if c := srv.Certificate(); c != nil {
+				if err := os.WriteFile(roots, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c.Raw}), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				f.env = []string{"SSL_CERT_FILE=" + roots}
+			}
+			got, want := runFlow(t, b.rust, srv.URL, f), runFlow(t, b.golang, srv.URL, f)
+			if want.code != 1 {
+				t.Errorf("the Go build exits %d", want.code)
+			}
+			compare(t, got, want)
+		})
 	}
 }
 

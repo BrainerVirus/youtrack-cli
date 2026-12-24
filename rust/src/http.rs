@@ -2020,12 +2020,68 @@ fn socks_connect(
 struct Tcp {
     stream: TcpStream,
     buffers: LazyBuffers,
+    /// What arrived while a request was still being sent, and how reading it ended.
+    early: Vec<u8>,
+    end: Option<std::io::Error>,
 }
 
 impl Tcp {
     fn new(stream: TcpStream, config: &Config) -> Tcp {
         let buffers = LazyBuffers::new(config.input_buffer_size(), config.output_buffer_size());
-        Tcp { stream, buffers }
+        Tcp {
+            stream,
+            buffers,
+            early: vec![],
+            end: None,
+        }
+    }
+
+    /// Takes what has arrived, without waiting. A server that refuses an upload answers and then
+    /// resets the connection, and some systems drop an answer that was not read by then.
+    fn listen(&mut self) {
+        let mut part = [0; 4096];
+        while self.end.is_none() && self.early.len() < 1 << 20 {
+            match self.stream.read(&mut part) {
+                Ok(0) => return,
+                Ok(n) => self.early.extend(&part[..n]),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return,
+                Err(e) => self.end = Some(e),
+            }
+        }
+    }
+
+    /// Writes all of `out` to the stream, which does not block, while listening for an answer.
+    fn send(&mut self, amount: usize, t: NextTimeout) -> std::result::Result<(), ureq::Error> {
+        let until = time_left(t)?.map(|d| Instant::now() + d);
+        let (mut sent, mut pause) = (0, Duration::from_micros(50));
+        while sent < amount {
+            match self.stream.write(&self.buffers.output()[sent..amount]) {
+                Ok(0) => return Err(std::io::Error::from(ErrorKind::WriteZero).into()),
+                Ok(n) => {
+                    sent += n;
+                    pause = Duration::from_micros(50);
+                }
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                    self.listen();
+                    if until.is_some_and(|u| Instant::now() >= u) {
+                        return Err(ureq::Error::Timeout(t.reason));
+                    }
+                    sleep(pause);
+                    pause = (pause * 2).min(Duration::from_millis(5));
+                }
+                Err(e) => {
+                    self.listen();
+                    // The answer says more than the failed write, and TLS cannot be read after one.
+                    if closed(&e) && !self.early.is_empty() {
+                        return Ok(());
+                    }
+                    return Err(e.into());
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -2063,20 +2119,36 @@ impl Transport for Tcp {
         amount: usize,
         t: NextTimeout,
     ) -> std::result::Result<(), ureq::Error> {
-        self.stream.set_write_timeout(time_left(t)?)?;
-        let out = &self.buffers.output()[..amount];
-        self.stream.write_all(out).map_err(|e| io_error(e, t))
+        self.stream.set_nonblocking(true)?;
+        let sent = self.send(amount, t);
+        self.stream.set_nonblocking(false)?;
+        sent
     }
 
     fn await_input(&mut self, t: NextTimeout) -> std::result::Result<bool, ureq::Error> {
         let t = t.for_read();
+        if !self.early.is_empty() {
+            let room = self.buffers.input_append_buf();
+            let n = room.len().min(self.early.len());
+            room[..n].copy_from_slice(&self.early[..n]);
+            self.early.drain(..n);
+            self.buffers.input_appended(n);
+            return Ok(n > 0);
+        }
+        if let Some(e) = self.end.take() {
+            return Err(e.into());
+        }
         let until = time_left(t)?.map(|d| Instant::now() + d);
         loop {
             let left = until.map(|u| u.saturating_duration_since(Instant::now()));
             if left.is_some_and(|l| l.is_zero()) {
                 return Err(ureq::Error::Timeout(t.reason));
             }
-            self.stream.set_read_timeout(left)?;
+            match self.stream.set_read_timeout(left) {
+                // macOS refuses this once the other side reset the connection, but still reads.
+                Err(e) if cfg!(target_vendor = "apple") && e.kind() == ErrorKind::InvalidInput => {}
+                done => done?,
+            }
             match self.stream.read(self.buffers.input_append_buf()) {
                 Ok(n) => {
                     self.buffers.input_appended(n);
@@ -2090,7 +2162,9 @@ impl Transport for Tcp {
 
     fn is_open(&mut self) -> bool {
         // Nothing should be waiting on an idle connection: bytes or an end mean it is of no use.
-        let idle = self.stream.set_nonblocking(true).is_ok()
+        let idle = self.early.is_empty()
+            && self.end.is_none()
+            && self.stream.set_nonblocking(true).is_ok()
             && matches!(self.stream.read(&mut [0]), Err(e) if e.kind() == ErrorKind::WouldBlock);
         idle && self.stream.set_nonblocking(false).is_ok()
     }
