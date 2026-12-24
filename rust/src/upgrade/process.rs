@@ -178,17 +178,19 @@ fn keep_std_handles() {
 }
 
 /// Whether macOS would run the file as a program. It hands anything else to the shell, which would
-/// run its lines as commands; Linux and Windows refuse it.
+/// run its lines as commands; Linux and Windows refuse it. A file that cannot be read counts as one:
+/// running it says what is wrong.
 #[cfg(target_vendor = "apple")]
 fn is_program(path: &Path) -> bool {
-    let mut magic = [0; 4];
-    let read = std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut magic));
+    let mut start = vec![];
+    let read = std::fs::File::open(path).and_then(|f| f.take(4).read_to_end(&mut start));
     // Mach-O, 64-bit or universal, and scripts that name their interpreter.
-    read.is_ok()
-        && (matches!(
-            magic,
+    read.is_err()
+        || start.starts_with(b"#!")
+        || matches!(
+            start[..],
             [0xCF, 0xFA, 0xED, 0xFE] | [0xCA, 0xFE, 0xBA, 0xBE | 0xBF]
-        ) || magic.starts_with(b"#!"))
+        )
 }
 
 /// Starts `exe` away from this process's terminal and process group, with its output in `log`, and
