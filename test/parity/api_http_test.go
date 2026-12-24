@@ -267,12 +267,36 @@ func TestParityIssuedCA(t *testing.T) {
 			}
 		})
 	}
+	// The server's certificate was renewed with the same key, and the store has
+	// the old one.
+	old, store := signed(t, server(), nil)
+	form := server()
+	form.SerialNumber, form.BasicConstraintsValid = big.NewInt(5), true
+	form.NotBefore, form.NotAfter = time.Now().Add(-hour), time.Now().Add(hour)
+	der, err := x509.CreateCertificate(rand.Reader, form, form, &old.key.PublicKey, old.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("another certificate of the same name and key is trusted", func(t *testing.T) {
+		url, asked := secure(t, tls.Certificate{Certificate: [][]byte{der}, PrivateKey: old.key}, 0)
+		file := filepath.Join(t.TempDir(), "store.pem")
+		if err := os.WriteFile(file, store, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		in := invocation{url: url, env: []string{"SSL_CERT_FILE=" + file, "SSL_CERT_DIR=" + t.TempDir()}, args: []string{"api", "/x"}}
+		got := runAt(t, b.rust, in)
+		compare(t, got, runAt(t, b.golang, in))
+		if got.code != 1 || asked.Load() > 0 {
+			t.Errorf("exit %d, %d requests", got.code, asked.Load())
+		}
+	})
+
 	// An issuer with name constraints: Go checks them, ytrack refuses it.
-	root, store := signed(t, with(ca("root"), func(c *x509.Certificate) { c.PermittedDNSDomains = []string{"example.org"} }), nil)
+	root, limited := signed(t, with(ca("root"), func(c *x509.Certificate) { c.PermittedDNSDomains = []string{"example.org"} }), nil)
 	leaf, _ := signed(t, server(), &root)
 	url, asked := secure(t, tls.Certificate{Certificate: [][]byte{leaf.cert.Raw}, PrivateKey: leaf.key}, 0)
 	file := filepath.Join(t.TempDir(), "store.pem")
-	if err := os.WriteFile(file, store, 0o600); err != nil {
+	if err := os.WriteFile(file, limited, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	o := runAt(t, b.rust, invocation{url: url, env: []string{"SSL_CERT_FILE=" + file, "SSL_CERT_DIR=" + t.TempDir()}, args: []string{"api", "/x"}})

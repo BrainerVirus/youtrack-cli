@@ -94,7 +94,7 @@ HTTP, from ureq:
 
 - Trigonometric, hyperbolic, exponential, gamma, error and Bessel functions may differ in the last
   digits.
-- Recursion that is not in last place fails past some 50,000 levels, where gojq goes on. Values nested
+- Recursion that is not in last place fails past some 200,000 levels, where gojq goes on. Values nested
   hundreds of thousands of levels deep can end the process when they are compared.
 - Regular expressions know the usual Unicode classes and scripts, not all of them.
 - Templates have no complex numbers, and a string escape such as `"\xff"` that is not UTF-8 gives

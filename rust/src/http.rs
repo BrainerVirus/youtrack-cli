@@ -1918,12 +1918,14 @@ struct OwnCertificate {
 
 impl OwnCertificate {
     /// Whether `by`, a trusted certificate, is a CA that signed `own`. A CA with name constraints is
-    /// refused, because they are not checked here.
+    /// refused, because they are not checked here, and so is another certificate of the server's own
+    /// name and key, which Go does not take for an issuer either.
     fn signed(&self, by: &CertificateDer, own: &Certificate, now: UnixTime) -> bool {
         let Some(ca) = read_certificate(by).filter(|ca| ca.subject == own.issuer) else {
             return false;
         };
-        ca.is_ca
+        ca.key != own.key
+            && ca.is_ca
             && ca.may_sign
             && ca.for_servers
             && !ca.constrained
