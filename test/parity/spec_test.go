@@ -33,6 +33,7 @@ type specCmd struct {
 	Short    string            `json:"short"`
 	Hidden   bool              `json:"hidden"`
 	Runnable bool              `json:"runnable"`
+	Args     [2]*int           `json:"args"` // fewest and most accepted; null for no limit
 	Subs     []string          `json:"subs"`
 	Flags    []specFlag        `json:"flags"`
 	Notes    map[string]string `json:"notes"`
@@ -59,6 +60,7 @@ func TestWriteSpec(t *testing.T) {
 		s := specCmd{
 			Path: strings.TrimSpace(strings.TrimPrefix(c.CommandPath(), "ytrack")), Aliases: append([]string{}, c.Aliases...),
 			Suggest: append([]string{}, c.SuggestFor...), Short: c.Short, Hidden: c.Hidden, Runnable: c.Runnable(),
+			Args: acceptedArgs(t, c),
 			Subs: []string{}, Flags: []specFlag{}, Notes: map[string]string{},
 		}
 		for k, v := range c.Annotations {
@@ -93,6 +95,32 @@ func TestWriteSpec(t *testing.T) {
 		t.Fatal(err)
 	}
 	fmt.Printf("%d commands\n", n)
+}
+
+// acceptedArgs finds how many arguments c accepts by asking its Args function.
+func acceptedArgs(t *testing.T, c *cobra.Command) [2]*int {
+	t.Helper()
+	const most = 12
+	least, last := -1, -1
+	for n := range most + 1 {
+		if c.ValidateArgs(slices.Repeat([]string{"x"}, n)) != nil {
+			continue
+		}
+		if least < 0 {
+			least = n
+		} else if last != n-1 {
+			t.Fatalf("%s accepts %d and %d arguments but not the counts between", c.CommandPath(), last, n)
+		}
+		last = n
+	}
+	if least < 0 {
+		// Only the root, which always takes a command.
+		least, last = most+1, most+1
+	}
+	if last == most {
+		return [2]*int{&least, nil}
+	}
+	return [2]*int{&least, &last}
 }
 
 // rustSpec is the table as a Rust function.

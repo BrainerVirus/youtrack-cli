@@ -27,6 +27,8 @@ impl Default for Stamp {
 }
 
 impl Stamp {
+    /// In UTC: finding the system's zone reads dozens of directories, so only what is written or
+    /// shown pays for `local`.
     pub fn now() -> Stamp {
         let since = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -35,7 +37,6 @@ impl Stamp {
             nanos: since.subsec_nanos(),
             ..Stamp::unix(since.as_secs() as i64)
         }
-        .local()
     }
 
     pub fn unix(secs: i64) -> Stamp {

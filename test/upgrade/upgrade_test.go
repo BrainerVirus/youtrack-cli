@@ -80,6 +80,20 @@ func on(part string, h http.HandlerFunc) func(http.ResponseWriter, *http.Request
 	}
 }
 
+// latestIs makes the API name another release as the latest.
+func latestIs(tag string) func(http.ResponseWriter, *http.Request) bool {
+	return func(_ http.ResponseWriter, r *http.Request) bool {
+		r.URL.Path = strings.Replace(r.URL.Path, "/releases/latest", "/releases/tags/"+tag, 1)
+		return false
+	}
+}
+
+func prerelease() *upgradetest.Release {
+	r := scripted("0.12.0-rc.1", works)
+	r.Prerelease = true
+	return r
+}
+
 func status(code int) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(code) }
 }
@@ -145,6 +159,17 @@ func scenarios() []scenario {
 		{name: "a spent rate limit and a broken page", releases: newer(), handle: func(w http.ResponseWriter, r *http.Request) bool {
 			return limited(w, r) || on("/releases/latest", status(503))(w, r)
 		}, code: 1, says: "the releases page failed too"},
+		{name: "a file that is always asked for too often", releases: newer(), handle: func(w http.ResponseWriter, r *http.Request) bool {
+			return (strings.HasPrefix(r.URL.Path, "/download/") || strings.HasPrefix(r.URL.Path, "/objects/")) && on("/", status(429))(w, r)
+		}, code: 1, says: "HTTP 429 (3 attempts); GitHub API fallback: "},
+		{name: "a refusal that is no rate limit", releases: newer(), handle: on("/repos/", status(403)), code: 1, says: "GitHub answered HTTP 403"},
+		{name: "a rate limit with a time to wait", releases: newer(), handle: func(w http.ResponseWriter, r *http.Request) bool {
+			return on("/repos/", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(http.StatusTooManyRequests)
+			})(w, r) || on("/releases/latest", status(503))(w, r)
+		}, code: 1, says: "GitHub's API is rate-limited until "},
+		{name: "the second token variable", releases: newer(), env: []string{"GH_TOKEN= ", "GITHUB_TOKEN=second"}, args: []string{"--check"}, says: "0.11.0 is available"},
 		{name: "a server error", releases: newer(), handle: on("/repos/", status(500)), code: 1, says: "GitHub answered HTTP 500"},
 
 		{name: "--check with a newer release", releases: newer(), args: []string{"--check"}, says: "ytrack 0.11.0 is available (installed: 0.10.1)"},
@@ -196,6 +221,8 @@ func scenarios() []scenario {
 		{name: "an unreachable API in the background", releases: newer(), handle: on("/repos/", status(500)), args: []string{"--auto"}, state: &update.State{
 			LatestVersion: newVersion, LatestURL: "https://example.com/a", NotifiedAt: ago(time.Hour), NotifiedVersion: newVersion,
 		}, code: 1, says: "HTTP 500"},
+		{name: "a prerelease as the latest in the background", releases: append(newer(), prerelease()), handle: latestIs("v0.12.0-rc.1"), args: []string{"--auto"}, says: "is up to date"},
+		{name: "--refresh with a prerelease as the latest", releases: append(newer(), prerelease()), handle: latestIs("v0.12.0-rc.1"), args: []string{"--refresh"}, state: &update.State{LatestVersion: "0.9.0"}},
 		{name: "--refresh", releases: newer(), args: []string{"--refresh"}},
 		{name: "--refresh that fails", releases: newer(), handle: on("/repos/", status(500)), args: []string{"--refresh"}, state: &update.State{LatestVersion: "0.9.0"}, code: 1, says: "HTTP 500"},
 	}
@@ -255,13 +282,7 @@ func (s *scenario) run(t *testing.T, bin string) (result, update.State, string) 
 		}
 	}
 	if s.readOnly != "" {
-		if os.Getuid() == 0 {
-			t.Skip("root can write everywhere")
-		}
-		if err := os.Chmod(w.path(s.readOnly), 0o500); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(w.path(s.readOnly), 0o700) })
+		w.readOnly(w.path(s.readOnly))
 	}
 	if s.state != nil {
 		w.writeState(*s.state)
@@ -318,6 +339,12 @@ func (w *world) stateSince(before time.Time) update.State {
 func TestStateIsShared(t *testing.T) {
 	needsShell(t)
 	b := built(t)
+	written := map[string]string{}
+	defer func() {
+		if goLine, rustLine := written[filepath.Base(b.goOld)], written[filepath.Base(b.rustOld)]; goLine != rustLine {
+			t.Errorf("the error in state.yml: Go writes\n%s\nRust writes\n%s", goLine, rustLine)
+		}
+	}()
 	for _, order := range [][2]string{{b.goOld, b.rustOld}, {b.rustOld, b.goOld}} {
 		first, second := filepath.Base(order[0]), filepath.Base(order[1])
 		t.Run("given a failure "+first+" recorded, "+second+" waits for its backoff", func(t *testing.T) {
@@ -326,6 +353,7 @@ func TestStateIsShared(t *testing.T) {
 			if r := w.run("upgrade", "--auto"); r.code != 1 {
 				t.Fatalf("%+v", r)
 			}
+			written[first] = errorLine(t, w)
 			failed := update.ReadState(w.state(update.StateFile)).Auto
 			if failed.Failures != 1 || !strings.Contains(failed.Error, `no: \"way\" # é`) {
 				t.Fatalf("recorded %+v", failed)
@@ -345,6 +373,17 @@ func TestStateIsShared(t *testing.T) {
 			}
 		})
 	}
+}
+
+func errorLine(t *testing.T, w *world) string {
+	t.Helper()
+	for line := range strings.Lines(string(read(t, w.state(update.StateFile)))) {
+		if strings.HasPrefix(line, "    error: ") {
+			return w.clean(line)
+		}
+	}
+	t.Error("no error in state.yml")
+	return ""
 }
 
 func TestInterrupt(t *testing.T) {
@@ -458,6 +497,9 @@ func TestReleaseBuildRefusesOtherSignatures(t *testing.T) {
 	w := install(t, b.rustRelease, "bin/ytrack", gh)
 	w.env = []string{"XDG_CACHE_HOME=" + w.path("cache")}
 	r := w.run("upgrade")
+	if strings.Contains(r.stderr, "TUF repository") {
+		t.Fatalf("it never came to the signature: %s", r.stderr)
+	}
 	if r.code != 1 || !strings.Contains(r.stderr, "ytrack_0.11.0_checksums.txt: signature verification failed: ") ||
 		!strings.HasSuffix(r.stderr, "; $DIR/bin/ytrack was not changed\n") {
 		t.Errorf("%+v", r)
@@ -532,7 +574,33 @@ func TestBackground(t *testing.T) {
 			}
 		})
 
-		for why, env := range map[string]string{"CI": "CI=true", "the notifier turned off": "YTRACK_NO_UPDATE_NOTIFIER=1"} {
+		for why, change := range map[string]func(t *testing.T, w *world){
+			"YTRACK_NO_AUTO_UPGRADE":           func(_ *testing.T, w *world) { w.env = []string{"YTRACK_NO_AUTO_UPGRADE=1"} },
+			"auto_upgrade: false":              func(_ *testing.T, w *world) { w.config("auto_upgrade: false\n") },
+			"check_update: no":                 func(_ *testing.T, w *world) { w.config("check_update: no\n") },
+			"a config.yml that does not load":  func(_ *testing.T, w *world) { w.config("check_update: 3\n") },
+			"a directory that is not writable": func(_ *testing.T, w *world) { w.readOnly(filepath.Dir(w.exe)) },
+			"a running upgrade": func(t *testing.T, w *world) {
+				release, err := upgrade.AcquireLock(w.state(upgrade.LockFile))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(release)
+			},
+		} {
+			t.Run("given a soaked release and "+why+", "+name+" starts no upgrade", func(t *testing.T) {
+				w := install(t, bin, "bin/ytrack", newGitHub(t, scripted(newVersion, works)))
+				w.writeState(update.State{CheckedAt: ago(time.Minute), LatestVersion: newVersion, LatestPublishedAt: ago(48 * time.Hour)})
+				change(t, w)
+				w.run("version")
+				// Written before the upgrade starts.
+				if s := update.ReadState(w.state(update.StateFile)); !s.Auto.StartedAt.IsZero() {
+					t.Errorf("started one: %+v", s.Auto)
+				}
+			})
+		}
+
+		for why, env := range map[string]string{"another CI": "BUILD_NUMBER=7", "a CI run": "RUN_ID=7", "CI": "CI=true", "the notifier turned off": "YTRACK_NO_UPDATE_NOTIFIER=1"} {
 			t.Run("given "+why+", "+name+" neither checks nor upgrades", func(t *testing.T) {
 				gh := newGitHub(t, scripted(newVersion, works))
 				w := install(t, bin, "bin/ytrack", gh)
