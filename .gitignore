@@ -6,3 +6,4 @@ coverage.out
 /dist/
 /bench/.transcripts/
 /internal/upgrade/verifierblob/*.gz
+/rust/target/

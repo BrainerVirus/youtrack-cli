@@ -227,11 +227,15 @@ func (e authEnv) run(t *testing.T, bin string, s step) outcome {
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = filepath.Join(e.home, s.dir)
-	cmd.Env = []string{
-		"HOME=" + e.home, "PWD=" + cmd.Dir, "PATH=" + os.Getenv("PATH"), "TZ=UTC",
-		"DBUS_SESSION_BUS_ADDRESS=" + e.bus, "XDG_RUNTIME_DIR=" + e.home,
-		"YTRACK_CONFIG_DIR=" + e.config(), "YTRACK_CACHE_DIR=" + filepath.Join(e.home, "cache"),
+	cmd.Env = append(osEnv(),
+		"HOME="+e.home, "PWD="+cmd.Dir, "PATH="+os.Getenv("PATH"), "TZ=UTC",
+		"DBUS_SESSION_BUS_ADDRESS="+e.bus, "XDG_RUNTIME_DIR="+e.home,
+		"YTRACK_CONFIG_DIR="+e.config(), "YTRACK_CACHE_DIR="+filepath.Join(e.home, "cache"),
 		"YTRACK_NO_UPDATE_NOTIFIER=1",
+	)
+	if runtime.GOOS == "darwin" && os.Getenv(osKeyring) != "" {
+		// security(1) finds the login keychain through HOME.
+		cmd.Env = append(cmd.Env, "HOME="+os.Getenv("HOME"))
 	}
 	for _, v := range s.env {
 		cmd.Env = append(cmd.Env, e.fill(v))
@@ -375,8 +379,13 @@ func TestAuthBrokenKeyring(t *testing.T) {
 	}
 }
 
+// osKeyring allows TestAuthKeyring to use the machine's own keyring on macOS
+// and Windows, which have no private one. For CI: its machines are thrown away.
+const osKeyring = "PARITY_OS_KEYRING"
+
 // TestAuthKeyring stores a token with one build and reads, replaces and
-// removes it with the other, in a gnome-keyring of its own.
+// removes it with the other: on Linux in a gnome-keyring of its own, elsewhere
+// in the machine's keyring when PARITY_OS_KEYRING is set.
 func TestAuthKeyring(t *testing.T) {
 	goBin, ports := binaries(t)
 	bus := privateKeyring(t)
@@ -541,6 +550,12 @@ func privateBus(t *testing.T) string {
 // directory of its own, and returns the bus address.
 func privateKeyring(t *testing.T) string {
 	t.Helper()
+	if runtime.GOOS != "linux" {
+		if os.Getenv(osKeyring) == "" {
+			t.Skip("set PARITY_OS_KEYRING=1 to use this machine's keyring")
+		}
+		return ""
+	}
 	for _, tool := range []string{"gnome-keyring-daemon", "dbus-send"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip(tool + " is not installed")

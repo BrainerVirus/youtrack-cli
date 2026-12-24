@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -61,6 +62,17 @@ type outcome struct {
 	requests       []string
 }
 
+// osEnv is what a program needs to run on Windows at all; empty elsewhere.
+func osEnv() []string {
+	var env []string
+	if runtime.GOOS == "windows" {
+		for _, k := range []string{"APPDATA", "LOCALAPPDATA", "PATHEXT", "SYSTEMROOT", "TEMP", "TMP", "USERPROFILE"} {
+			env = append(env, k+"="+os.Getenv(k))
+		}
+	}
+	return env
+}
+
 // run executes one binary against its own fake server, on loopback and with
 // an empty config directory, so neither run can see the other's state.
 func run(t *testing.T, bin string, args []string) outcome {
@@ -75,11 +87,11 @@ func run(t *testing.T, bin string, args []string) outcome {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = t.TempDir()
-	cmd.Env = []string{
-		"HOME=" + t.TempDir(), "PATH=" + os.Getenv("PATH"), "TZ=UTC",
-		"YTRACK_CONFIG_DIR=" + t.TempDir(), "YTRACK_CACHE_DIR=" + t.TempDir(),
-		"YTRACK_HOST=" + yt.URL(), "YTRACK_TOKEN=" + yt.Token, "YTRACK_NO_UPDATE_NOTIFIER=1",
-	}
+	cmd.Env = append(osEnv(),
+		"HOME="+t.TempDir(), "PATH="+os.Getenv("PATH"), "TZ=UTC",
+		"YTRACK_CONFIG_DIR="+t.TempDir(), "YTRACK_CACHE_DIR="+t.TempDir(),
+		"YTRACK_HOST="+yt.URL(), "YTRACK_TOKEN="+yt.Token, "YTRACK_NO_UPDATE_NOTIFIER=1",
+	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
