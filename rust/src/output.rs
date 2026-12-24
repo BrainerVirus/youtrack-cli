@@ -5,13 +5,60 @@ use std::io::{IsTerminal, Write};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::config::env;
-use crate::fault::{Fault, Result};
+use crate::fault::{Fault, Result, quoted, usage};
+use crate::flags::Parsed;
+use crate::{jq, template};
 
 pub fn print(b: &[u8]) -> Result<()> {
     std::io::stdout()
         .lock()
         .write_all(b)
         .map_err(|e| Fault::Other(format!("write /dev/stdout: {e}")))
+}
+
+/// The sorted, distinct --json fields; None without --json, --jq or --template.
+pub fn json_fields(p: &Parsed) -> Result<Option<Vec<String>>> {
+    if p.changed("jq") && p.changed("template") {
+        return usage("cannot use `--jq` and `--template` together");
+    }
+    let known: Vec<String> = p
+        .spec
+        .notes
+        .get("help:json-fields")
+        .map(|s| s.split(',').map(String::from).collect())
+        .unwrap_or_default();
+    if !p.changed("json") {
+        return Ok((p.changed("jq") || p.changed("template")).then_some(known));
+    }
+    let mut names = p.list("json").to_vec();
+    if let Some(bad) = names.iter().find(|n| !known.contains(n)) {
+        return usage(format!(
+            "unknown JSON field: {}\nAvailable fields:\n  {}",
+            quoted(bad),
+            known.join("\n  ")
+        ));
+    }
+    if names.is_empty() {
+        return usage("flag needs an argument: --json");
+    }
+    names.sort();
+    names.dedup();
+    Ok(Some(names))
+}
+
+/// Writes a JSON document: filtered by --jq, formatted by --template, colored on a color terminal,
+/// or as it is.
+pub fn write_json(io: &Io, p: &Parsed, doc: &[u8]) -> Result<()> {
+    if p.changed("jq") {
+        return print(&jq::filter(doc, p.text("jq"), io)?);
+    }
+    if p.changed("template") {
+        return print(&template::render(doc, p.text("template"), io)?);
+    }
+    if io.color {
+        return Err(Fault::Other("colored JSON is not ported yet".into()));
+    }
+    print(doc)
 }
 
 /// Writes a JSON string; Go also escapes U+2028 and U+2029.

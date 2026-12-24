@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use saphyr::{LoadableYamlNode, Yaml};
 
-use crate::fault::{quoted, usage, Fault, Result};
+use crate::fault::{Fault, Result, quoted, usage};
 use crate::http::Client;
+use crate::keyring;
 use crate::output::Io;
 
 pub fn env(name: &str) -> String {
@@ -269,6 +270,9 @@ impl App {
             }
             return Ok(given);
         }
+        if let Some(token) = keyring::get(&host.key)? {
+            return Ok(token);
+        }
         read_yaml(&c.dir.join("credentials.yml"), |y| text(y, &host.key))
     }
 
@@ -294,7 +298,10 @@ impl App {
         if !asked.is_empty() {
             match parse_go_duration(&asked) {
                 Some(d) => timeout = d,
-                None => eprintln!("! ignoring YTRACK_TIMEOUT={}: want a positive duration such as 30s or 2m; using 1m0s", quoted(&asked)),
+                None => eprintln!(
+                    "! ignoring YTRACK_TIMEOUT={}: want a positive duration such as 30s or 2m; using 1m0s",
+                    quoted(&asked)
+                ),
             }
         }
         let several = c.hosts.iter().any(|h| h.key != *key);

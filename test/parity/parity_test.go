@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -100,7 +101,7 @@ func TestParity(t *testing.T) {
 	if goBin == "" || ports == "" {
 		t.Skip("set PARITY_GO=<path> and PARITY_PORTS=<name>=<path>,...")
 	}
-	for _, args := range readCases {
+	for _, args := range slices.Concat(readCases, apiCases, authCases, upgradeCases) {
 		want := run(t, goBin, args)
 		for port := range strings.SplitSeq(ports, ",") {
 			name, bin, _ := strings.Cut(port, "=")

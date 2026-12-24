@@ -1,22 +1,32 @@
 //! ytrack in Rust: command dispatch, help and error printing.
 
+mod api;
+mod auth;
 mod config;
 mod fault;
 mod flags;
 mod http;
 mod issues;
+mod jq;
+mod keyring;
 mod output;
 #[rustfmt::skip]
 mod spec;
+mod template;
+mod upgrade;
 
 use std::process::ExitCode;
 
 use config::App;
-use fault::{guidance, quoted, usage, Fault, Result};
-use flags::{command_path, load_spec, suggest_commands, suggest_flags, CmdSpec, Parsed};
-use output::{paint, print, sanitize, Io, Style};
+use fault::{Fault, Result, guidance, quoted, usage};
+use flags::{CmdSpec, Parsed, command_path, load_spec, suggest_commands, suggest_flags};
+use output::{Io, Style, paint, print, sanitize};
 
-const VERSION: &str = "0.10.1-rust";
+/// Set by the release build; it must be the plain release version (docs/design/rust-port.md).
+const VERSION: &str = match option_env!("YTRACK_VERSION") {
+    Some(v) => v,
+    None => "dev",
+};
 
 /// Walks the command tree as cobra does: flags may come before a subcommand.
 fn resolve(mut words: Vec<String>) -> Result<(CmdSpec, Vec<String>)> {
@@ -98,6 +108,9 @@ fn run(app: &mut App, spec: CmdSpec, words: &[String]) -> Result<()> {
             )),
             None => issues::issue_list(app, &p),
         },
+        "api" => api::run(app, &p),
+        path if path.starts_with("auth ") => auth::run(app, path, &p),
+        "upgrade" => upgrade::run(app, &p),
         "version" => print(format!("ytrack version {VERSION}\n").as_bytes()),
         _ => Err(Fault::Other(format!(
             "`{}` is not ported to Rust yet",

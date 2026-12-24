@@ -4,12 +4,12 @@ use std::io::{ErrorKind, Write};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use ureq::tls::{RootCerts, TlsConfig};
-use ureq::{http, Agent};
+use ureq::{Agent, http};
 
-use crate::fault::{quoted, Fault, Result};
+use crate::fault::{Fault, Result, quoted};
 use crate::output::rfc3339;
 
 pub struct Client {

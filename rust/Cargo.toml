@@ -6,16 +6,31 @@ description = "Unofficial command-line interface for JetBrains YouTrack"
 publish = false
 
 [dependencies]
+base64 = "0.23.1"
+flate2 = "1.1.11"
 idna = "1.1.0"
+jaq-core = "3.1.2"
+jaq-json = "2.0.3"
+jaq-std = "3.0.4"
+rpassword = "7.5.5"
 saphyr = "0.4.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["raw_value"] }
+sha2 = "0.11.3"
+tar = "0.4.47"
 terminal_size = "0.4.4"
 unicode-width = "0.2.3"
 ureq = { version = "3.6.0", default-features = false, features = ["rustls", "platform-verifier"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [profile.release]
 lto = "fat"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Security_Credentials", "Win32_Foundation"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "6.8.0"

@@ -6,11 +6,12 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 
 use crate::config::{App, Host};
-use crate::fault::{quoted, usage, Fault, Result};
+use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
-use crate::http::{escape, go_duration, now_ms, Client};
+use crate::http::{Client, escape, go_duration, now_ms};
 use crate::output::{
-    json_str, print, priority_style, rfc3339, state_style, time_ago, Io, Style, Table,
+    Style, Table, json_fields, json_str, print, priority_style, rfc3339, state_style, time_ago,
+    write_json,
 };
 
 #[derive(Deserialize, Default)]
@@ -141,7 +142,7 @@ fn decode_value(kind: &str, raw: &str) -> Option<Option<Value>> {
         "text" => {
             return serde_json::from_str::<WireText>(raw)
                 .ok()
-                .map(|t| t.text.map(Value::Named))
+                .map(|t| t.text.map(Value::Named));
         }
         "simple"
             if raw.starts_with(['"', '-']) || raw.starts_with(|c: char| c.is_ascii_digit()) =>
@@ -448,7 +449,10 @@ fn walk_issues(
 fn term(flag: &str, value: &str) -> Result<String> {
     let v = value.trim();
     if v.contains(['{', '}']) {
-        return usage(format!("{flag} {} contains a brace, which a query term cannot hold; write the query with --query instead", quoted(v)));
+        return usage(format!(
+            "{flag} {} contains a brace, which a query term cannot hold; write the query with --query instead",
+            quoted(v)
+        ));
     }
     Ok(if v.contains([' ', '\t', ',', ':', '#', '(', ')']) {
         format!("{{{v}}}")
@@ -541,45 +545,6 @@ fn shell_arg(s: &str) -> String {
     }
 }
 
-/// The sorted, distinct --json fields; None without --json, --jq or --template.
-fn json_fields(p: &Parsed) -> Result<Option<Vec<String>>> {
-    if p.changed("jq") && p.changed("template") {
-        return usage("cannot use `--jq` and `--template` together");
-    }
-    let known: Vec<String> = p
-        .spec
-        .notes
-        .get("help:json-fields")
-        .map(|s| s.split(',').map(String::from).collect())
-        .unwrap_or_default();
-    if !p.changed("json") {
-        return Ok((p.changed("jq") || p.changed("template")).then_some(known));
-    }
-    let mut names = p.list("json").to_vec();
-    if let Some(bad) = names.iter().find(|n| !known.contains(n)) {
-        return usage(format!(
-            "unknown JSON field: {}\nAvailable fields:\n  {}",
-            quoted(bad),
-            known.join("\n  ")
-        ));
-    }
-    if names.is_empty() {
-        return usage("flag needs an argument: --json");
-    }
-    names.sort();
-    names.dedup();
-    Ok(Some(names))
-}
-
-fn write_json(io: &Io, p: &Parsed, doc: &[u8]) -> Result<()> {
-    if p.changed("jq") || p.changed("template") || io.color {
-        return Err(Fault::Other(
-            "--jq, --template and colored JSON are not ported yet".into(),
-        ));
-    }
-    print(doc)
-}
-
 pub fn issue_list(app: &App, p: &Parsed) -> Result<()> {
     let json = json_fields(p)?;
     let q = p.text("query");
@@ -604,7 +569,9 @@ pub fn issue_list(app: &App, p: &Parsed) -> Result<()> {
     }
     let (sent, changed) = normalize_search(q);
     if changed {
-        eprintln!("note: searching \"Assignee:\" for \"for:\", which YouTrack understands in every language");
+        eprintln!(
+            "note: searching \"Assignee:\" for \"for:\", which YouTrack understands in every language"
+        );
     }
     let query = build_query(p, &sent, &assignee)?;
     let hint = |f: Fault| match f {
@@ -619,7 +586,10 @@ pub fn issue_list(app: &App, p: &Parsed) -> Result<()> {
                     quoted(assignee.trim())
                 )
             } else {
-                format!("\n`ytrack issue list -q {} --query-assist` shows YouTrack's completions for the query", shell_arg(&query))
+                format!(
+                    "\n`ytrack issue list -q {} --query-assist` shows YouTrack's completions for the query",
+                    shell_arg(&query)
+                )
             };
             Fault::Api {
                 status: 400,

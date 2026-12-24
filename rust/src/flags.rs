@@ -222,7 +222,7 @@ impl Parsed {
                     match words.next() {
                         Some(v) => p.set(f, v)?,
                         None => {
-                            return p.fault(format!("flag needs an argument: '{c}' in -{shorts}"))
+                            return p.fault(format!("flag needs an argument: '{c}' in -{shorts}"));
                         }
                     }
                 }
