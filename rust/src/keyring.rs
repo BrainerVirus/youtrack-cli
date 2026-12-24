@@ -402,7 +402,7 @@ mod mac {
 
 #[cfg(windows)]
 mod os {
-    use std::ptr::{null, null_mut};
+    use std::ptr::null_mut;
 
     use windows_sys::Win32::Foundation::ERROR_NOT_FOUND;
     use windows_sys::Win32::Security::Credentials::{
@@ -473,7 +473,6 @@ mod os {
 
     pub fn delete(service: &str, user: &str) -> Result<bool, String> {
         let name = target(service, user);
-        debug_assert!(name.as_ptr() != null());
         // SAFETY: `name` ends in NUL and outlives the call.
         if unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
             return failure().map_or(Ok(false), Err);

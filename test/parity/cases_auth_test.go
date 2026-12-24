@@ -431,6 +431,85 @@ func TestAuthKeyring(t *testing.T) {
 	}
 }
 
+// TestAuthPrompts answers the questions on a pseudo-terminal, which script(1)
+// makes. It compares exit codes, requests and files but not the screen: the
+// terminal may echo what was typed before a question was asked.
+func TestAuthPrompts(t *testing.T) {
+	goBin, ports := binaries(t)
+	if _, err := exec.LookPath("script"); err != nil || runtime.GOOS != "linux" {
+		t.Skip("needs util-linux's script")
+	}
+	for name, bin := range ports {
+		for _, c := range []struct {
+			name, cmd, input string
+			code             int
+			left             string // {2} is the second host in the list
+		}{
+			{"login", "auth login --insecure-storage", "http://{A}\n{TOKEN}\n", 0, "user: jdoe"},
+			{"login without an answer", "auth login", "\x04", 2, ""},
+			{"switch", "auth switch", "9\n2\n", 0, "default_host: {2}\n"},
+			{"switch without an answer", "auth switch", "\x04", 2, ""},
+		} {
+			t.Run(name+"/"+c.name, func(t *testing.T) {
+				a, b := twoServers(t)
+				first, second := min(a.Key(), b.Key()), max(a.Key(), b.Key())
+				left := strings.ReplaceAll(c.left, "{2}", second)
+				var got [2]string
+				for i, bin := range []string{goBin, bin} {
+					e := newAuthEnv(t, a, b, "unix:path=/nonexistent/bus")
+					if err := os.MkdirAll(e.config(), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if strings.HasPrefix(c.cmd, "auth switch") {
+						text := e.fill(strings.Replace(twoHosts, `default_host: "{A}"`, `default_host: "`+first+`"`, 1))
+						if err := os.WriteFile(filepath.Join(e.config(), "hosts.yml"), []byte(text), 0o600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					o := e.runTyped(t, bin, c.cmd, c.input)
+					files := e.files(t)
+					if o.code != c.code || !strings.Contains(files, left) {
+						t.Fatalf("%s: exit %d, want %d\n%s\n%s\nwant %q", bin, o.code, c.code, o.stdout, files, left)
+					}
+					if c.code == 2 && !strings.Contains(o.stdout, "cancelled") {
+						t.Errorf("%s does not say cancelled:\n%s", bin, o.stdout)
+					}
+					got[i] = strings.Join(o.requests, "\n") + "\n" + files
+				}
+				if got[0] != got[1] {
+					t.Errorf("requests and files:\n%s\nwant:\n%s", got[1], got[0])
+				}
+			})
+		}
+	}
+}
+
+// runTyped runs a command on a pseudo-terminal and types input.
+func (e authEnv) runTyped(t *testing.T, bin, command, input string) outcome {
+	t.Helper()
+	sent := len(e.a.Requests())
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "script", "-qec", "'"+bin+"' "+command, os.DevNull) //nolint:gosec // the two binaries under test
+	cmd.Dir = e.home
+	cmd.Env = []string{
+		"HOME=" + e.home, "PATH=" + os.Getenv("PATH"), "TERM=dumb", "SHELL=/bin/sh",
+		"DBUS_SESSION_BUS_ADDRESS=" + e.bus, "XDG_RUNTIME_DIR=" + e.home, "YTRACK_BROWSER=true",
+		"YTRACK_CONFIG_DIR=" + e.config(), "YTRACK_NO_UPDATE_NOTIFIER=1",
+	}
+	cmd.Stdin = strings.NewReader(e.fill(input))
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	o := outcome{stdout: string(out), code: cmd.ProcessState.ExitCode()}
+	for _, r := range e.a.Requests()[sent:] {
+		o.requests = append(o.requests, fmt.Sprintf("%s %s?%s %s", r.Method, r.Path, r.RawQuery, r.Header.Get("Accept")))
+	}
+	return o
+}
+
 // privateBus starts a D-Bus daemon that nobody else uses and that starts no
 // services, so nothing on it can lead to the user's keyring.
 func privateBus(t *testing.T) string {
@@ -446,7 +525,7 @@ func privateBus(t *testing.T) string {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	address, conf := "unix:path="+filepath.Join(dir, "bus"), filepath.Join(dir, "bus.conf")
 	text := `<busconfig><type>session</type><listen>` + address + `</listen><auth>EXTERNAL</auth>
-<policy context="default"><allow send_destination="*"/><allow own="*"/></policy></busconfig>`
+<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/><allow own="*"/></policy></busconfig>`
 	if err := os.WriteFile(conf, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +556,7 @@ func privateKeyring(t *testing.T) string {
 	// --unlock creates the login collection with the password on stdin.
 	start(t, home, "test", env, "gnome-keyring-daemon", "--foreground", "--unlock", "--components=secrets")
 	waitFor(t, "the login collection", func() bool {
-		cmd := exec.CommandContext(t.Context(), "dbus-send", "--bus="+bus, "--print-reply", "--dest=org.freedesktop.secrets",
+		cmd := exec.CommandContext(t.Context(), "dbus-send", "--bus="+bus, "--print-reply", "--reply-timeout=1000", "--dest=org.freedesktop.secrets",
 			"/org/freedesktop/secrets", "org.freedesktop.DBus.Properties.Get",
 			"string:org.freedesktop.Secret.Service", "string:Collections")
 		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + home}, env...)
