@@ -83,8 +83,13 @@ func makeInstalls(t *testing.T, rust string) (string, error) {
 	if err != nil {
 		return dir, err
 	}
+	// Where the Go implementation is once cmd/ytrack only installs the port.
+	cli := "./cmd/ytrack-go"
+	if _, err := os.Stat(filepath.Join(root, cli)); err != nil {
+		cli = "./cmd/ytrack"
+	}
 	build := exec.CommandContext(t.Context(), "go", "build", "-tags", "verifierblob", "-overlay", filepath.Join(dir, "overlay"),
-		"-ldflags", "-X github.com/BrainerVirus/youtrack-cli/internal/build.Version="+words[2], "-o", filepath.Join(dir, "go"), "./cmd/ytrack")
+		"-ldflags", "-X github.com/BrainerVirus/youtrack-cli/internal/build.Version="+words[2], "-o", filepath.Join(dir, "go"), cli)
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
 		return dir, fmt.Errorf("go build: %w\n%s", err, out)

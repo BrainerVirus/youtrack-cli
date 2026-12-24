@@ -107,6 +107,9 @@ func (l *doctorLab) fill(s string) string {
 var (
 	answeredIn = regexp.MustCompile(`answers \([0-9.]+m?s\)`)
 	clockIs    = regexp.MustCompile(`clock is 10m(29|30|31)s`)
+	// cutShort is a body that ran out of time. Go words it in one of three ways,
+	// by which of its timers is first; the port in one of them.
+	cutShort   = regexp.MustCompile(`response: (?:net/http: request canceled|context deadline exceeded)(?: \(Client\.Timeout[^)]*\))?`)
 	traceTimes = regexp.MustCompile(`(Request at |failed after |/api/config in )[0-9TZ:.-]+(?:ms|s)?`)
 	tempFile   = regexp.MustCompile(`(\.(?:_ytrack|skills|SKILL\.md|ytrack-skill-(?:new|old))[-.]*)[0-9]+(\.yml)?`)
 )
@@ -164,8 +167,7 @@ func (l *doctorLab) left(t *testing.T, o outcome, home, exe string, sentA, sentB
 	clean := func(s string) string {
 		s = answeredIn.ReplaceAllString(strings.ReplaceAll(s, home, "HOME"), "answers (TIME)")
 		s = traceTimes.ReplaceAllString(s, "${1}TIME")
-		// Go words this in one of two ways, by which of its timers is first.
-		s = strings.ReplaceAll(s, "net/http: request canceled (Client.Timeout", "context deadline exceeded (Client.Timeout")
+		s = cutShort.ReplaceAllString(s, "response: context deadline exceeded")
 		return tempFile.ReplaceAllString(clockIs.ReplaceAllString(s, "clock is 10m30s"), "${1}N$2")
 	}
 	o.stdout, o.stderr = clean(o.stdout), clean(o.stderr)
