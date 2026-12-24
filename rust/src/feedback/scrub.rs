@@ -36,8 +36,8 @@ const SECRET: &str = concat!(
 /// The start of a key or certificate with the lines after it, and its end.
 const PEM: &str = r#"-----BEGIN [A-Z0-9 ]+-----(?:(?:\s|\\n)+[A-Za-z0-9+/=]{16,})*"#;
 const PEM_END: &str = "-----END [A-Z0-9 ]+-----";
-/// The start of words that say how a token is written.
-const ENCODING: &str = "(?i)^(?:utf-?[0-9]+|base[0-9]+|sha-?[0-9]+|md5|rs[0-9]+|hs[0-9]+|es[0-9]+|x509|oauth2)(?:[^A-Za-z0-9]|$)";
+/// A word that says how a token is written, and nothing more.
+const ENCODING: &str = "(?i)^(?:utf-?[0-9]+|base[0-9]+|sha-?[0-9]+|md5|rs[0-9]+|hs[0-9]+|es[0-9]+|x509|oauth2)(?:[-_](?:encoded|hashed|signed|encrypted))?[.,;:!?)]*$";
 /// A line of one.
 const BASE64: &str = r#"[A-Za-z0-9+/]{60,}={0,2}"#;
 // What headers, command lines and sentences hold: the words before, then the secret.
@@ -832,10 +832,7 @@ fn secrets(t: &mut Text, marks: &mut Marks) {
     replace(t, BASE64, |m| {
         let line = m.get(0);
         let has = |of: fn(&char) -> bool| line.chars().any(|c| of(&c));
-        // The short names of a path are no key.
-        let long = line.split('/').any(|part| part.len() >= 20);
-        if long
-            && has(char::is_ascii_digit)
+        if has(char::is_ascii_digit)
             && has(char::is_ascii_lowercase)
             && has(char::is_ascii_uppercase)
         {

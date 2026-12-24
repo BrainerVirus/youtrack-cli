@@ -870,7 +870,9 @@ impl Client {
                 "refusing redirect to a URL with credentials".into()
             } else if let Some(was) = dropped {
                 let to = next.redacted();
-                format!("refusing redirect of {was} to {to}, which would not send it on")
+                format!(
+                    "refusing redirect of {was} to {to}, which would not send it on: log in with that address"
+                )
             } else {
                 String::new()
             };

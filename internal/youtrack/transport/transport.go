@@ -402,7 +402,7 @@ func (t *authTransport) checkRedirect(req *http.Request, via []*http.Request) er
 	// After 301, 302 and 303 only the address would be asked for: what was to
 	// be written is lost, and the answer looks like a success.
 	if was := via[len(via)-1].Method; was != req.Method {
-		return fmt.Errorf("refusing redirect of %s to %s, which would not send it on", was, redactURL(req.URL))
+		return fmt.Errorf("refusing redirect of %s to %s, which would not send it on: log in with that address", was, redactURL(req.URL))
 	}
 	return nil
 }

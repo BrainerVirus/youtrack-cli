@@ -75,8 +75,8 @@ var (
 	// pemEndRe its end; base64Re is a line of one.
 	pemRe    = lazyRegexp(`-----BEGIN [A-Z0-9 ]+-----(?:(?:\s|\\n)+[A-Za-z0-9+/=]{16,})*`)
 	pemEndRe = lazyRegexp(`-----END [A-Z0-9 ]+-----`)
-	// encodingRe starts words that say how a token is written.
-	encodingRe = lazyRegexp(`(?i)^(?:utf-?[0-9]+|base[0-9]+|sha-?[0-9]+|md5|rs[0-9]+|hs[0-9]+|es[0-9]+|x509|oauth2)(?:[^A-Za-z0-9]|$)`)
+	// encodingRe is a word that says how a token is written, and nothing more.
+	encodingRe = lazyRegexp(`(?i)^(?:utf-?[0-9]+|base[0-9]+|sha-?[0-9]+|md5|rs[0-9]+|hs[0-9]+|es[0-9]+|x509|oauth2)(?:[-_](?:encoded|hashed|signed|encrypted))?[.,;:!?)]*$`)
 	base64Re   = lazyRegexp(`[A-Za-z0-9+/]{60,}={0,2}`)
 	// What headers, command lines and sentences hold: the words before, then
 	// the secret.
@@ -208,7 +208,7 @@ func (sc Scrubber) Scrub(s string) string {
 		return m
 	})
 	s = base64Re().ReplaceAllStringFunc(s, func(m string) string {
-		if secretLike(m) && strings.ToLower(m) != m && strings.ToUpper(m) != m && !shortParts(m) {
+		if secretLike(m) && strings.ToLower(m) != m && strings.ToUpper(m) != m {
 			return mark("<secret>")
 		}
 		return m
@@ -312,12 +312,6 @@ func (sc Scrubber) Scrub(s string) string {
 		s = strings.ReplaceAll(s, "\x00"+strconv.Itoa(i)+"\x00", marks[i])
 	}
 	return s
-}
-
-// shortParts reports whether slashes split s into the short names of a path,
-// which an encoded key hardly ever has.
-func shortParts(s string) bool {
-	return !slices.ContainsFunc(strings.Split(s, "/"), func(part string) bool { return len(part) >= 20 })
 }
 
 // scrubKeys replaces keys and certificates, from BEGIN to END, or as far as
