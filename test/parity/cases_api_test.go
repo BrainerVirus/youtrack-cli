@@ -124,17 +124,17 @@ const document = `{"n":1,"f":2.5,"s":"Grüße <a&b> \"q\"","nul":null,"t":true,"
  "items":[{"id":"A-1","name":"one","tags":["x","y"],"v":10,"when":"2026-10-06T07:00:00Z"},{"id":"A-2","name":"two","tags":[],"v":5.25,"when":"2025-02-03T04:05:06Z"},{"id":"B-3","name":"thrée","tags":["y"],"v":null,"when":null}],
  "html":"<p>\u2028</p>","csv":["a\"b",1,null,true,"c,d"],"wide":"日本語テキスト","ctl":"a\u0001\u001b[31mb\tc\nd\u007f","stamp":1791270000000}`
 
-type binaries struct{ golang, rust string }
+type twoBuilds struct{ golang, rust string }
 
 // builds returns the two binaries PARITY_GO and PARITY_PORTS name.
-func builds(t *testing.T) binaries {
+func builds(t *testing.T) twoBuilds {
 	t.Helper()
 	golang := os.Getenv("PARITY_GO")
 	_, rust, _ := strings.Cut(strings.Split(os.Getenv("PARITY_PORTS"), ",")[0], "=")
 	if golang == "" || rust == "" {
 		t.Skip("set PARITY_GO=<path> and PARITY_PORTS=<name>=<path>")
 	}
-	return binaries{golang, rust}
+	return twoBuilds{golang, rust}
 }
 
 type invocation struct {
