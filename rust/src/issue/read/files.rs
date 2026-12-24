@@ -261,7 +261,9 @@ fn make_dirs(path: &str) -> std::result::Result<(), String> {
         return if found.is_dir() {
             Ok(())
         } else {
-            Err(format!("mkdir {path}: not a directory"))
+            // Go's ENOTDIR, which on Windows is "path not found".
+            let code = if cfg!(windows) { 3 } else { 20 };
+            Err(failed(&Error::from_raw_os_error(code)))
         };
     }
     let separator = |c| c == '/' || cfg!(windows) && c == '\\';

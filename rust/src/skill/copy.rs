@@ -72,6 +72,20 @@ fn failed(op: &str, path: &Path, e: &std::io::Error) -> Trouble {
     Trouble::Other(format!("{op} {}: {}", path.display(), os_error(e)))
 }
 
+/// Go's ENOTDIR, which on Windows is "path not found".
+fn not_a_directory() -> std::io::Error {
+    std::io::Error::from_raw_os_error(if cfg!(windows) { 3 } else { 20 })
+}
+
+/// The call Go names when it cannot look at a file.
+const fn look(op: &'static str) -> &'static str {
+    if cfg!(windows) {
+        "GetFileAttributesEx"
+    } else {
+        op
+    }
+}
+
 /// SKILL.md with metadata.version set to `version`.
 pub fn render(version: &str) -> String {
     let line = "\n  version:";
@@ -231,8 +245,12 @@ pub fn follow(path: &Path) -> Done<PathBuf> {
             }
         }
         let next = out.join(part);
-        let info = std::fs::symlink_metadata(&next).map_err(|e| failed("lstat", &next, &e))?;
+        let info =
+            std::fs::symlink_metadata(&next).map_err(|e| failed(look("lstat"), &next, &e))?;
         if !info.is_symlink() {
+            if !info.is_dir() && !todo.is_empty() {
+                return Err(Trouble::Other(os_error(&not_a_directory())));
+            }
             out = next;
             continue;
         }
@@ -251,10 +269,7 @@ fn mkdir_all(dir: &Path, mode: u32) -> Done<()> {
     match std::fs::metadata(dir) {
         Ok(info) if info.is_dir() => return Ok(()),
         Ok(_) => {
-            return Err(Trouble::Other(format!(
-                "mkdir {}: not a directory",
-                dir.display()
-            )));
+            return Err(failed("mkdir", dir, &not_a_directory()));
         }
         Err(_) => {}
     }
@@ -373,7 +388,7 @@ fn resolve_once(path: &Path) -> Done<Option<(PathBuf, bool)>> {
     let mut info = match std::fs::symlink_metadata(path) {
         Ok(info) => info,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Some((path.into(), false))),
-        Err(e) => return Err(failed("lstat", path, &e)),
+        Err(e) => return Err(failed(look("lstat"), path, &e)),
     };
     let mut dir = path.to_path_buf();
     if info.is_symlink() {
@@ -384,7 +399,7 @@ fn resolve_once(path: &Path) -> Done<Option<(PathBuf, bool)>> {
                 e.text()
             ))
         })?;
-        info = std::fs::metadata(&dir).map_err(|e| failed("stat", &dir, &e))?;
+        info = std::fs::metadata(&dir).map_err(|e| failed(look("stat"), &dir, &e))?;
     }
     let foreign = || Err(Trouble::Foreign(path.into()));
     if !info.is_dir() {
@@ -570,7 +585,7 @@ pub fn uninstall(root: &Path) -> Done<bool> {
     let info = match std::fs::symlink_metadata(&path) {
         Ok(info) => info,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(failed("lstat", &path, &e)),
+        Err(e) => return Err(failed(look("lstat"), &path, &e)),
     };
     if info.is_symlink() {
         // Windows removes a link to a directory as a directory.
