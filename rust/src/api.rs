@@ -8,7 +8,7 @@ use std::time::Instant;
 use crate::config::App;
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
-use crate::http::{Client, Headers, Response, Url, canonical, go_duration};
+use crate::http::{Client, Headers, Response, Url, canonical, go_duration, unescape};
 use crate::jq::{Escape, Json, Reader, quote};
 use crate::output::{print, print_text, write_json};
 
@@ -281,31 +281,30 @@ fn add_params(query: &mut String, params: &Params) -> Result<()> {
 fn normalize(given: &str, service: &str) -> Result<(String, String)> {
     let mut p = given.to_string();
     if given.contains("://") {
-        let elsewhere = || {
-            usage(format!(
-                "URL {} is not on the configured host {service}; pass a path such as /issues",
-                quoted(given)
-            ))
-        };
-        let scheme = given.split("://").next().unwrap_or_default();
-        if !scheme
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
-        {
-            return elsewhere();
-        }
         let u = match Url::parse(given) {
             Ok(u) => u,
             Err(e) => return usage(format!("invalid URL {}: {e}", quoted(given))),
         };
         let base = Url::parse(service).map_err(Fault::Other)?;
-        let prefix = base.path.trim_end_matches('/');
-        let rest = u.path.strip_prefix(prefix);
-        let rest = rest.filter(|r| prefix.is_empty() || r.is_empty() || r.starts_with('/'));
-        let same = u.scheme == base.scheme && u.host.eq_ignore_ascii_case(&base.host);
-        let Some(rest) = rest.filter(|_| same) else {
-            return elsewhere();
+        let under = |path: &str, prefix: &str| {
+            let rest = path.strip_prefix(prefix);
+            rest.is_some_and(|r| prefix.is_empty() || r.is_empty() || r.starts_with('/'))
         };
+        let same = u.scheme == base.scheme
+            && u.host.eq_ignore_ascii_case(&base.host)
+            && under(
+                &unescape(&u.path),
+                unescape(&base.path).trim_end_matches('/'),
+            );
+        let prefix = base.path.trim_end_matches('/');
+        if !same {
+            return usage(format!(
+                "URL {} is not on the configured host {service}; pass a path such as /issues",
+                quoted(given)
+            ));
+        }
+        // As Go: a prefix that is escaped in another way passes, and stays.
+        let rest = u.path.strip_prefix(prefix).unwrap_or(&u.path);
         p = match u.query.as_deref() {
             Some("") | None => rest.into(),
             Some(q) => format!("{rest}?{q}"),
@@ -318,6 +317,9 @@ fn normalize(given: &str, service: &str) -> Result<(String, String)> {
     }
     if path != "/api" && !path.starts_with("/api/") {
         path = format!("/api{}", path.strip_suffix('/').unwrap_or(&path));
+        if path == "/api/" {
+            path.pop();
+        }
     }
     Ok((path, query.into()))
 }

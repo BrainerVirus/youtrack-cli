@@ -157,6 +157,10 @@ fn emit(out: &mut Vec<u8>, v: &Val, io: &Io) -> Run {
     let mut text = String::new();
     marshal(&mut text, v).map_err(|e| Stop::Output(Fault::Other(e)))?;
     if !io.color && !io.out_tty {
+        // Go reads the text again, which has a limit; twice that many bytes are needed to reach it.
+        if text.len() > 20_000 {
+            Reader::document(text.as_bytes()).map_err(|e| Stop::Output(Fault::Other(e)))?;
+        }
         out.extend(text.as_bytes());
         out.push(b'\n');
         return Ok(());
