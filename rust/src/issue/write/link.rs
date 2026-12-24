@@ -125,6 +125,27 @@ fn link_types(c: &Client) -> Result<Vec<LinkType>> {
     pages(c, &path, "[]adapter.LinkType")
 }
 
+/// The phrase of each end, by the ID an activity's field has for it: the end 173-1t is $l1t. The
+/// first letter is a capital, as activities on an English instance show it.
+pub fn activity_phrases(c: &Client) -> Result<Vec<(String, String)>> {
+    let types = link_types(c)?;
+    let named = |end: End| {
+        let id = end.link.split_once('-').map_or("", |(_, id)| id);
+        let mut rest = end.phrase.chars();
+        let first = rest.next()?;
+        // A letter whose capital is several (ß) stays, as in Go.
+        let mut upper = first.to_uppercase();
+        let capital = upper.next().filter(|_| upper.next().is_none());
+        let phrase = format!("{}{}", capital.unwrap_or(first), rest.as_str());
+        Some((format!("$l{id}"), phrase))
+    };
+    Ok(types
+        .iter()
+        .flat_map(LinkType::ends)
+        .filter_map(named)
+        .collect())
+}
+
 /// The end --type names, or an error that lists what it can be.
 fn resolve_type(c: &Client, phrase: &str) -> Result<End> {
     let types = link_types(c)?;

@@ -2,7 +2,7 @@
 
 mod command;
 mod html;
-mod link;
+pub mod link;
 mod save;
 mod toggle;
 

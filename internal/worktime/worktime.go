@@ -90,6 +90,35 @@ func FormatMinutes(minutes int) string {
 	return fmt.Sprintf("%dh %dm", h, m)
 }
 
+// isoPeriod is the ID of a YouTrack period, such as P1W2DT4H30M or PT0S.
+var isoPeriod = regexp.MustCompile(`^P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:0+S)?)?$`)
+
+// PlainPeriod is the text of a period or a duration in the units w, d, h and
+// m, as an English instance shows it and as --field takes it. YouTrack
+// translates the units of its presentation, shown ("1s 2d" is a week and two
+// days in Spanish), but not the ID of a period, from which the text is made.
+// The ID of a work item's duration holds only its minutes: there shown stays
+// when it is in those units, and otherwise the minutes are given in hours and
+// minutes. "" stays "".
+func PlainPeriod(id, shown string, minutes int) string {
+	if m := isoPeriod.FindStringSubmatch(id); m != nil {
+		var parts []string
+		for i, unit := range []string{"w", "d", "h", "m"} {
+			if n := strings.TrimLeft(m[i+1], "0"); n != "" {
+				parts = append(parts, n+unit)
+			}
+		}
+		if len(parts) == 0 {
+			return "0m"
+		}
+		return strings.Join(parts, " ")
+	}
+	if strings.Trim(shown, "0123456789wdhm -") == "" {
+		return shown
+	}
+	return FormatMinutes(minutes)
+}
+
 // DateLayout is the layout of work item dates on the command line and in
 // output.
 const DateLayout = "2006-01-02"

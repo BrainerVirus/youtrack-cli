@@ -127,7 +127,7 @@
     },
     "IssueLink": {"id": [], "direction": [], "linkType": ["IssueLinkType"], "issues": ["Issue"]},
     "IssueLinkType": {"id": [], "name": [], "sourceToTarget": [], "targetToSource": [], "directed": [], "localizedName": [], "localizedSourceToTarget": [], "localizedTargetToSource": []},
-    "DurationValue": {"minutes": [], "presentation": []},
+    "DurationValue": {"id": [], "minutes": [], "presentation": []},
     "WorkItemType": {"id": [], "name": []},
     "ProjectTimeTrackingSettings": {"enabled": [], "workItemTypes": ["WorkItemType"]},
     "WorkTimeSettings": {"minutesADay": [], "daysAWeek": []},
@@ -150,7 +150,7 @@
     "CommandList": {"query": [], "caret": [], "comment": [], "silent": [], "issues": ["Issue"], "commands": ["ParsedCommand"], "suggestions": ["Suggestion"]},
     "ParsedCommand": {"description": [], "error": [], "delete": []},
     "UserGroup": {"name": []},
-    "PeriodValue": {"minutes": [], "presentation": []},
+    "PeriodValue": {"id": [], "minutes": [], "presentation": []},
     "TextFieldValue": {"text": []},
     "IssueWatchers": {"hasStar": [], "issueWatchers": ["IssueWatcher"]},
     "IssueWatcher": {"user": ["User"], "isStarred": []},
@@ -162,11 +162,11 @@
       "author": ["User"],
       "category": ["ActivityCategory"],
       "field": ["FilterField"],
-      "added": ["BundleElement", "User", "Issue", "IssueComment", "Tag", "PeriodValue", "TextFieldValue"],
-      "removed": ["BundleElement", "User", "Issue", "IssueComment", "Tag", "PeriodValue", "TextFieldValue"]
+      "added": ["BundleElement", "User", "Issue", "IssueComment", "Tag", "PeriodValue", "DurationValue", "TextFieldValue"],
+      "removed": ["BundleElement", "User", "Issue", "IssueComment", "Tag", "PeriodValue", "DurationValue", "TextFieldValue"]
     },
     "ActivityCategory": {"id": []},
-    "FilterField": {"name": []},
+    "FilterField": {"id": [], "name": [], "customField": ["CustomField"]},
     "IssueCountResponse": {"count": [], "query": []},
     "SearchSuggestions": {"query": [], "caret": [], "suggestions": ["Suggestion"]},
     "Suggestion": {"option": [], "description": [], "prefix": [], "suffix": [], "completionStart": [], "completionEnd": []}

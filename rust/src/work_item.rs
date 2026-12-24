@@ -18,7 +18,9 @@ use crate::jq;
 use crate::lookup::{all, json_object, within};
 use crate::output::{Style, Table, json_fields, json_str, paint, print, rfc3339, write_json};
 use crate::prompt;
-use crate::worktime::{day_ms, format_minutes, parse_day, parse_duration, work_date, zone};
+use crate::worktime::{
+    day_ms, format_minutes, parse_day, parse_duration, plain_period, work_date, zone,
+};
 
 /// Runs the command at `path`.
 pub fn run(app: &App, path: &str, p: &Parsed) -> Result<()> {
@@ -86,12 +88,16 @@ impl WorkItem {
         self.duration.as_ref().and_then(|d| d.minutes).unwrap_or(0)
     }
 
-    /// YouTrack's text for the duration, else ytrack's own.
+    /// The duration's text, or its hours and minutes when YouTrack sent none.
     fn presentation(&self) -> String {
-        let shown = self.duration.as_ref().and_then(|d| d.presentation.clone());
-        shown
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format_minutes(self.minutes()))
+        let shown = self
+            .duration
+            .as_ref()
+            .and_then(|d| d.presentation.as_deref());
+        shown.filter(|s| !s.is_empty()).map_or_else(
+            || format_minutes(self.minutes()),
+            |s| plain_period("", s, self.minutes()),
+        )
     }
 
     fn login(&self) -> &str {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -751,7 +752,9 @@ func (yt *FakeYouTrack) commandPart(kw, value string, defs []map[string]any) com
 			return bad(kw + ": invalid period " + value)
 		}
 		return commandPart{description: kw + ": " + value, html: boldHTML("Set "+kw, value), apply: func(is map[string]any) {
-			setField(is, kw, map[string]any{"$type": "PeriodIssueCustomField", "name": kw, "value": map[string]any{"$type": "PeriodValue", "minutes": yt.periodMinutes(value), "presentation": value}})
+			minutes := yt.periodMinutes(value)
+			id, shown := yt.periodText(minutes)
+			setField(is, kw, map[string]any{"$type": "PeriodIssueCustomField", "name": kw, "value": map[string]any{"$type": "PeriodValue", "id": id, "minutes": minutes, "presentation": shown}})
 		}}
 	}
 	names, localized := bundleMembers(def, "values", "name"), bundleMembers(def, "values", "localizedName")
@@ -794,6 +797,37 @@ func (yt *FakeYouTrack) periodMinutes(v string) int {
 		n = 0
 	}
 	return total
+}
+
+// periodText is a period as YouTrack returns it, in its ISO 8601 id and in
+// its presentation: 3630 minutes are P1W2DT4H30M and 1w 2d 4h 30m.
+func (yt *FakeYouTrack) periodText(minutes int) (id, shown string) {
+	if minutes == 0 {
+		return "PT0S", "0m"
+	}
+	day, week := yt.schedule()
+	var parts []string
+	date, clock := "", ""
+	for _, u := range []struct {
+		name string
+		size int
+	}{{"W", week * day}, {"D", day}, {"H", 60}, {"M", 1}} {
+		n := minutes / u.size
+		if minutes %= u.size; n == 0 {
+			continue
+		}
+		part := strconv.Itoa(n) + u.name
+		parts = append(parts, strings.ToLower(part))
+		if u.name == "W" || u.name == "D" {
+			date += part
+		} else {
+			clock += part
+		}
+	}
+	if clock != "" {
+		clock = "T" + clock
+	}
+	return "P" + date + clock, strings.Join(parts, " ")
 }
 
 func forbidden(w http.ResponseWriter) {

@@ -16,7 +16,8 @@ use self::comment::{Comment, comments_of, export_all};
 use self::files::attachments_of;
 use super::keywords::search_query;
 use super::list::assist_hint;
-use super::model::{Issue, User, json_list, json_object, json_time, json_user, projection};
+use super::model::{Issue, Named, User, json_list, json_object, json_time, json_user, projection};
+use super::write::link::activity_phrases;
 use super::{Ref, issue_url, not_found, on_issue, parse_ref};
 use crate::auth::browse;
 use crate::config::{App, Config, Host};
@@ -28,6 +29,7 @@ use crate::output::{
     Style, Table, json_fields, json_str, paint, print, priority_style, rfc3339, sanitize,
     state_style, time_ago, write_json,
 };
+use crate::worktime::plain_period;
 
 const ONE_ISSUE: &str = "expected one issue ID or URL, e.g. APP-123";
 
@@ -490,7 +492,7 @@ struct Activity {
     timestamp: Option<i64>,
     author: Option<User>,
     category: Option<Category>,
-    field: Option<FieldName>,
+    field: Option<FilterField>,
     added: Option<Json>,
     removed: Option<Json>,
 }
@@ -500,9 +502,40 @@ struct Category {
     id: Option<String>,
 }
 
+/// What an activity changed. YouTrack translates its name.
 #[derive(Deserialize)]
-struct FieldName {
+#[serde(rename_all = "camelCase")]
+struct FilterField {
+    #[serde(rename = "$type")]
+    wire: Option<String>,
+    id: Option<String>,
     name: Option<String>,
+    custom_field: Option<Named>,
+}
+
+impl FilterField {
+    fn is_link(&self) -> bool {
+        self.wire.as_deref() == Some("LinkTypeFilterField")
+    }
+
+    /// The field's name on an English instance; `phrases` are those of the link types, by field ID.
+    fn canonical<'a>(&'a self, phrases: &'a [(String, String)]) -> &'a str {
+        let id = self.id.as_deref();
+        let own = match self.wire.as_deref() {
+            Some("CustomFilterField") => self.custom_field.as_ref().and_then(|f| f.name.as_deref()),
+            Some("PredefinedFilterField") => id,
+            // Even its id is translated.
+            Some("WorkItemFilterField") => Some("work"),
+            Some("LinkTypeFilterField") => phrases
+                .iter()
+                .find(|(end, _)| Some(end.as_str()) == id)
+                .map(|(_, phrase)| phrase.as_str()),
+            _ => None,
+        };
+        own.filter(|n| !n.is_empty())
+            .or(self.name.as_deref())
+            .unwrap_or_default()
+    }
 }
 
 impl Activity {
@@ -514,9 +547,8 @@ impl Activity {
         known.map_or(id, |(name, _)| name)
     }
 
-    fn field(&self) -> &str {
-        let name = self.field.as_ref().and_then(|f| f.name.as_deref());
-        name.unwrap_or_default()
+    fn field<'a>(&'a self, phrases: &'a [(String, String)]) -> &'a str {
+        self.field.as_ref().map_or("", |f| f.canonical(phrases))
     }
 }
 
@@ -528,6 +560,19 @@ fn value_texts(v: &Json, out: &mut Vec<String>) {
         Json::Array(items) => items.iter().for_each(|v| value_texts(v, out)),
         Json::Object(o) => {
             let text = |key: &&str| o.get(*key).and_then(Json::as_str);
+            let minutes = o.get("minutes").and_then(Json::as_i64);
+            match (text(&"$type"), minutes) {
+                // The tag behind a star.
+                (Some("StarWatchFolder"), _) => return out.push("Star".into()),
+                (Some("PeriodValue" | "DurationValue"), Some(minutes)) => {
+                    let [id, shown] = ["id", "presentation"].map(|k| text(&k).unwrap_or_default());
+                    let shown = plain_period(id, shown, minutes);
+                    if !shown.is_empty() {
+                        return out.push(shown);
+                    }
+                }
+                _ => {}
+            }
             let name = ["name", "login", "idReadable", "presentation", "text"]
                 .iter()
                 .filter_map(text)
@@ -560,14 +605,22 @@ fn activities(app: &App, p: &Parsed) -> Result<()> {
         ));
     };
     let ids = category_ids(p.list("category"))?.join(",");
-    const VALUE: &str = "name,login,idReadable,presentation,text";
+    const VALUE: &str = "name,login,idReadable,presentation,text,id,minutes";
     let path = format!(
-        "{}/activities?fields=id,timestamp,author(login,fullName),category(id),field(name),added({VALUE}),removed({VALUE})&categories={}",
+        "{}/activities?fields=id,timestamp,author(login,fullName),category(id),field(id,name,customField(name)),added({VALUE}),removed({VALUE})&categories={}",
         issue_path(&issue.id),
         escape(&ids).replace("%20", "+")
     );
-    let list: Vec<Activity> = on_issue(app, &issue, false, |c, host| {
-        pages(c, &path, 0, limit).map_err(|f| not_found(f, c, host, &issue.id))
+    let (list, phrases) = on_issue(app, &issue, false, |c, host| {
+        let list: Vec<Activity> =
+            pages(c, &path, 0, limit).map_err(|f| not_found(f, c, host, &issue.id))?;
+        let linked = |a: &Activity| a.field.as_ref().is_some_and(FilterField::is_link);
+        let phrases = if list.iter().any(linked) {
+            activity_phrases(c)?
+        } else {
+            vec![]
+        };
+        Ok((list, phrases))
     })?;
     if let Some(names) = json {
         let mut out = vec![];
@@ -580,7 +633,7 @@ fn activities(app: &App, p: &Parsed) -> Result<()> {
                 "timestamp" => json_time(out, a.timestamp),
                 "author" => json_user(out, a.author.as_ref()),
                 "category" => json_str(out, a.category()),
-                "field" => json_str(out, a.field()),
+                "field" => json_str(out, a.field(&phrases)),
                 "added" => strings(out, a.added.as_ref()),
                 _ => strings(out, a.removed.as_ref()),
             });
@@ -600,7 +653,7 @@ fn activities(app: &App, p: &Parsed) -> Result<()> {
         t.cell(&time.unwrap_or_default(), Style::Dim);
         t.cell(written(a.author.as_ref()), Style::Plain);
         t.cell(a.category(), Style::Dim);
-        t.cell(a.field(), Style::Bold);
+        t.cell(a.field(&phrases), Style::Bold);
         t.cell(&texts(a.removed.as_ref()).join(", "), Style::Plain);
         t.cell(&texts(a.added.as_ref()).join(", "), Style::Accent);
     }
