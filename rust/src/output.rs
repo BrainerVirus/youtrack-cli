@@ -253,25 +253,119 @@ pub fn priority_style(name: &str) -> Style {
     }
 }
 
-fn truncate(width: usize, s: &str) -> String {
-    if s.width() <= width {
+/// Splits text into characters and whether each belongs to a terminal escape sequence.
+fn visible(s: &str) -> impl Iterator<Item = (char, bool)> {
+    enum At {
+        Text,
+        Escape,
+        /// ESC [ up to a final letter.
+        Control,
+        /// ESC ] up to BEL or ESC \\.
+        System,
+        Closing,
+    }
+    let mut at = At::Text;
+    s.chars().map(move |c| {
+        let shown = matches!(at, At::Text) && c != '\x1b';
+        at = match (&at, c) {
+            (At::Text | At::Control, '\x1b') => At::Escape,
+            (At::Escape, '[') => At::Control,
+            (At::Escape, ']') => At::System,
+            (At::System, '\x1b') => At::Closing,
+            (At::Control, '@'..='~')
+            | (At::System, '\x07')
+            | (At::Escape | At::Closing | At::Text, _) => At::Text,
+            (At::Control, _) => At::Control,
+            (At::System, _) => At::System,
+        };
+        (c, shown)
+    })
+}
+
+/// The columns text takes on a terminal: those of its widest line, without escape sequences.
+pub fn display_width(s: &str) -> usize {
+    if !s.contains(['\x1b', '\n']) {
+        return s.width();
+    }
+    let plain: String = visible(s)
+        .filter(|(_, shown)| *shown)
+        .map(|(c, _)| c)
+        .collect();
+    plain
+        .split('\n')
+        .map(UnicodeWidthStr::width)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Shortens text to a width, ending in "..." when there is room; a cut color is reset.
+pub fn truncate(width: usize, s: &str) -> String {
+    if display_width(s) <= width {
         return s.to_string();
     }
     let tail = if width >= 5 { "..." } else { "" };
     let (mut out, mut used) = (String::new(), tail.len());
-    for c in s.chars() {
-        let w = c.width().unwrap_or(0);
-        if used + w > width {
-            break;
+    // The style in force where the text is cut.
+    let mut sequence = String::new();
+    let mut styled = false;
+    for (c, shown) in visible(s) {
+        if shown {
+            used += c.width().unwrap_or(0);
+            if used > width {
+                break;
+            }
+        } else {
+            sequence.push(c);
+            if c == 'm' {
+                styled = !sequence.ends_with("[0m");
+                sequence.clear();
+            }
         }
-        used += w;
         out.push(c);
     }
     out.push_str(tail);
-    if used < width {
+    if styled {
+        out.push_str("\x1b[0m");
+    }
+    if display_width(&out) < width {
         out.push(' ');
     }
     out
+}
+
+/// Column widths that fit a terminal, as go-gh's table printer computes them.
+pub fn column_widths(longest: &[usize], width: usize) -> Vec<usize> {
+    let n = longest.len();
+    let max: Vec<i64> = longest.iter().map(|w| *w as i64).collect();
+    let mut own = vec![0i64; n];
+    let room = width as i64 - 2 * (n as i64 - 1);
+    if n > 0 && room > 0 {
+        let per = room / n as i64;
+        for c in 0..n {
+            if max[c] < per {
+                own[c] = max[c];
+            }
+        }
+    }
+    let flex = own.iter().filter(|w| **w == 0).count() as i64;
+    if flex > 0 {
+        let per = (room - own.iter().sum::<i64>()) / flex;
+        for c in 0..n {
+            if own[c] == 0 {
+                own[c] = if max[c] < per { max[c] } else { per.max(0) };
+            }
+        }
+    }
+    let mut left = room - own.iter().sum::<i64>();
+    for c in 0..n {
+        if left <= 0 {
+            break;
+        }
+        let add = left.min(max[c] - own[c]);
+        own[c] += add;
+        left -= add;
+    }
+    own.into_iter().map(|w| w.max(0) as usize).collect()
 }
 
 /// Aligned columns with a header on a terminal, tab-separated values otherwise.
@@ -302,42 +396,12 @@ impl Table<'_> {
         self.cells.push((sanitize(text, true), style));
     }
 
-    /// Column widths that fit the terminal, as go-gh's table printer computes them.
     fn widths(&self) -> Vec<usize> {
-        let n = self.cols;
-        let mut max = vec![0i64; n];
+        let mut longest = vec![0; self.cols];
         for (i, (text, _)) in self.cells.iter().enumerate() {
-            max[i % n] = max[i % n].max(text.width() as i64);
+            longest[i % self.cols] = text.width().max(longest[i % self.cols]);
         }
-        let mut width = vec![0i64; n];
-        let room = self.io.width as i64 - 2 * (n as i64 - 1);
-        if room > 0 {
-            let per = room / n as i64;
-            for c in 0..n {
-                if max[c] < per {
-                    width[c] = max[c];
-                }
-            }
-        }
-        let flex = width.iter().filter(|w| **w == 0).count() as i64;
-        if flex > 0 {
-            let per = (room - width.iter().sum::<i64>()) / flex;
-            for c in 0..n {
-                if width[c] == 0 {
-                    width[c] = if max[c] < per { max[c] } else { per.max(0) };
-                }
-            }
-        }
-        let mut left = room - width.iter().sum::<i64>();
-        for c in 0..n {
-            if left <= 0 {
-                break;
-            }
-            let add = left.min(max[c] - width[c]);
-            width[c] += add;
-            left -= add;
-        }
-        width.into_iter().map(|w| w.max(0) as usize).collect()
+        column_widths(&longest, self.io.width)
     }
 
     pub fn render(&self) -> Vec<u8> {
