@@ -8,13 +8,14 @@ mod install;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 use crate::auth::answered;
+use crate::config::state_dir;
 use crate::config::{App, Config, cache_dir, config_dir, env, home};
 use crate::fault::{Fault, Result, usage};
 use crate::flags::Parsed;
 use crate::output::{Style, json_str, paint, print, sanitize};
 use crate::prompt;
 use crate::skill::copy::clean;
-use crate::upgrade::state::{state_dir, state_path};
+use crate::upgrade::state::state_path;
 
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 enum Status {

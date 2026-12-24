@@ -46,9 +46,12 @@ pub struct Notice {
     check: Option<Receiver<Checked>>,
 }
 
-/// Set to something other than "", "0" or "false".
 pub fn on(name: &str) -> bool {
-    !matches!(env(name).as_str(), "" | "0" | "false")
+    turned_on(&env(name))
+}
+
+fn turned_on(value: &str) -> bool {
+    !matches!(value, "" | "0" | "false")
 }
 
 pub fn in_ci() -> bool {
@@ -359,6 +362,19 @@ mod tests {
 
     const NOTICE: &str = "A new release of ytrack is available: 0.10.1 → 0.11.0; run `ytrack \
                           upgrade` (https://example.com/v0.11.0)\n";
+
+    #[test]
+    fn given_a_variable_set_to_no_it_is_off() {
+        for (value, on) in [
+            ("", false),
+            ("0", false),
+            ("false", false),
+            ("1", true),
+            ("no", true),
+        ] {
+            assert_eq!(turned_on(value), on, "{value:?}");
+        }
+    }
 
     #[test]
     fn given_a_cached_newer_release_it_is_announced_once() {

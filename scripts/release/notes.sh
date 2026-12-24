@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Prints the release notes of a tag: its CHANGELOG.md section, the commits since
+# Prints the release notes of a tag: its CHANGELOG.md section (a candidate's is Unreleased), the commits since
 # the release before it, and how to install and verify.
 #   notes.sh <tag>
 set -euo pipefail
 
 tag=$1 version=${1#v}
 cd "$(dirname "$0")/../.."
-awk -v v="$version" '
+# A candidate has no section of its own: what it will be is under Unreleased.
+heading=$version
+if ! grep -qF "## [$version]" CHANGELOG.md; then
+  case $tag in *-*) heading=Unreleased ;; esac
+fi
+awk -v v="$heading" '
   index($0, "## [" v "]") == 1 { on = 1; next }
   on && /^## \[/ { exit }
   on { print }

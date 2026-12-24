@@ -33,12 +33,16 @@ pub fn named_file(path: &str) -> PathBuf {
     #[cfg(unix)]
     if path.contains(char::REPLACEMENT_CHARACTER) {
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        let mut found: Vec<Vec<u8>> = vec![];
         for word in std::env::args_os().skip(1) {
             let word = word.as_bytes();
             let end = (0..word.len()).find(|&i| String::from_utf8_lossy(&word[i..]) == path);
-            if let Some(i) = end {
-                return OsString::from_vec(word[i..].to_vec()).into();
-            }
+            found.extend(end.map(|i| word[i..].to_vec()));
+        }
+        found.dedup();
+        // Two names that read the same: rather none than the wrong one.
+        if let ([_], Some(name)) = (&found[..], found.first()) {
+            return OsString::from_vec(name.clone()).into();
         }
     }
     path.into()
@@ -124,6 +128,25 @@ pub fn config_dir() -> Result<PathBuf> {
     match home_dir() {
         Ok(home) => Ok(home.join(".config").join("ytrack")),
         Err(e) => other(format!("cannot locate the config directory: {e}")),
+    }
+}
+
+/// $XDG_STATE_HOME/ytrack, %LocalAppData%\ytrack on Windows, else ~/.local/state/ytrack.
+pub fn state_dir() -> Result<PathBuf> {
+    let local = if cfg!(windows) { "LocalAppData" } else { "" };
+    for name in ["XDG_STATE_HOME", local] {
+        let base = if name.is_empty() {
+            OsString::new()
+        } else {
+            env_os(name)
+        };
+        if !base.is_empty() {
+            return Ok(Path::new(&base).join("ytrack"));
+        }
+    }
+    match home_dir() {
+        Ok(home) => Ok(home.join(".local").join("state").join("ytrack")),
+        Err(e) => other(format!("cannot locate the state directory: {e}")),
     }
 }
 

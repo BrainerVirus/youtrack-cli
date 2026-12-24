@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -390,7 +391,6 @@ func errorLine(t *testing.T, w *world) string {
 }
 
 func TestInterrupt(t *testing.T) {
-	needsShell(t)
 	b := built(t)
 	// Tells where it runs, then does not end by itself.
 	const hang = `echo $$ > "$TMPDIR/pid"; while :; do :; done`
@@ -416,6 +416,7 @@ func TestInterrupt(t *testing.T) {
 			}
 			w := install(t, bin, "bin/ytrack", gh)
 			cmd := w.command("upgrade")
+			ownGroup(cmd)
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			if err := cmd.Start(); err != nil {
@@ -434,8 +435,7 @@ func TestInterrupt(t *testing.T) {
 				}
 				_ = os.Remove(w.path("tmp/pid"))
 			}
-			// Only the upgrade gets the signal, not its process group.
-			if err := cmd.Process.Signal(syscall.SIGINT); err != nil {
+			if err := interrupt(cmd.Process); err != nil {
 				t.Fatal(err)
 			}
 			_ = cmd.Wait()
@@ -458,6 +458,9 @@ func TestInterrupt(t *testing.T) {
 			return result{stderr: w.clean(stderr.String()), code: cmd.ProcessState.ExitCode()}
 		}
 		t.Run("given a signal during "+c.name+", both builds end the same", func(t *testing.T) {
+			if c.path == "" {
+				needsShell(t)
+			}
 			want, got := run(t, b.goOld), run(t, b.rustOld)
 			code, says := 2, "cancelled\n"
 			if c.upgrades {
@@ -512,6 +515,14 @@ func TestReleaseBuildRefusesOtherSignatures(t *testing.T) {
 	}
 	if !bytes.Equal(w.installed(), read(t, b.rustRelease)) || len(w.leftovers()) > 0 {
 		t.Errorf("changed files: %v", w.leftovers())
+	}
+	// Remembered, so an older copy of the keys is refused later.
+	cache := map[string]string{"darwin": "home/Library/Caches", "windows": "home"}[runtime.GOOS]
+	if cache == "" {
+		cache = "cache"
+	}
+	if kept, err := os.ReadDir(w.path(cache + "/ytrack/sigstore-trust")); len(kept) == 0 {
+		t.Errorf("kept no keys: %v", err)
 	}
 }
 

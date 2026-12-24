@@ -53,7 +53,7 @@ func New(version string, log io.Writer) *Installer {
 // exactTag accepts checksums that this repository's release workflow signed
 // for tag and no other.
 func exactTag(tag string) upgrade.Verifier {
-	return upgrade.VerifierFunc(func(_ context.Context, bundle, artifact []byte) error {
+	verify := func(bundle, artifact []byte) error {
 		root, err := sigverify.PublicGoodTrustedRoot()
 		if err != nil {
 			return err
@@ -63,8 +63,27 @@ func exactTag(tag string) upgrade.Verifier {
 			Issuer:        sigverify.ReleaseIdentity.Issuer,
 			SubjectRegexp: "^" + regexp.QuoteMeta(subject) + "$",
 		}})
+	}
+	return upgrade.VerifierFunc(func(ctx context.Context, bundle, artifact []byte) error {
+		return untilDone(ctx, func() error { return verify(bundle, artifact) })
 	})
 }
+
+// untilDone runs f, or gives up on it when ctx ends: fetching Sigstore's keys
+// takes no context, and Ctrl-C must work meanwhile.
+func untilDone(ctx context.Context, f func() error) error {
+	done := make(chan error, 1)
+	go func() { done <- f() }()
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// errReplaced says that something else took this program's place meanwhile.
+var errReplaced = errors.New("another program was installed here meanwhile")
 
 // Self is the path of the running program, with symlinks followed.
 func Self() (string, error) {
@@ -77,7 +96,7 @@ func Self() (string, error) {
 
 // Install downloads the release, checks it as `ytrack upgrade` does and puts it
 // in place of exe. After any failure exe is as it was, so the next run tries
-// again.
+// again. When another run or an upgrade replaced exe meanwhile, that one stays.
 func (i *Installer) Install(exe string) error {
 	if !update.IsRelease(i.Version) {
 		return fmt.Errorf("this is a development build (%s) of the program `go install` runs; build ytrack itself with cargo, see %s/blob/main/CONTRIBUTING.md", i.Version, repo)
@@ -90,7 +109,11 @@ func (i *Installer) Install(exe string) error {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	fmt.Fprintf(i.Log, "Finishing the installation of ytrack %s...\n", i.Version)
-	if err := i.replace(ctx, exe); err != nil {
+	err := i.replace(ctx, exe)
+	if errors.Is(err, errReplaced) {
+		return nil
+	}
+	if err != nil {
 		if errors.Is(context.Cause(ctx), context.Canceled) {
 			return errors.New("cancelled; the next run finishes the installation")
 		}
@@ -100,6 +123,10 @@ func (i *Installer) Install(exe string) error {
 }
 
 func (i *Installer) replace(ctx context.Context, exe string) error {
+	before, err := os.Stat(exe)
+	if err != nil {
+		return err
+	}
 	tag := "v" + i.Version
 	rel, err := i.Releases.Tag(ctx, tag)
 	if errors.Is(err, update.ErrReleaseNotFound) {
@@ -121,6 +148,12 @@ func (i *Installer) replace(ctx context.Context, exe string) error {
 		return err
 	}
 	return upgrade.ReplaceExecutable(exe, bin, func(candidate string) error {
-		return upgrade.SmokeTest(ctx, upgrade.RunBinary, candidate, i.Version)
+		if err := upgrade.SmokeTest(ctx, upgrade.RunBinary, candidate, i.Version); err != nil {
+			return err
+		}
+		if now, err := os.Stat(exe); err != nil || !os.SameFile(before, now) || now.Size() != before.Size() || !now.ModTime().Equal(before.ModTime()) {
+			return errReplaced
+		}
+		return nil
 	})
 }

@@ -100,6 +100,13 @@ HTTP, from ureq:
 - Templates have no complex numbers, and a string escape such as `"\xff"` that is not UTF-8 gives
   U+FFFD.
 
+Upgrades:
+
+- `ytrack upgrade --version` refuses a signature, or an answer from GitHub, for another release than the
+  one named. Go accepts any release this project signed.
+- A background upgrade that is cancelled is not recorded as failed, so it is tried again without the
+  wait that follows a failure.
+
 Text and files:
 
 - An attachment whose file name is not UTF-8 is uploaded with U+FFFD in its name; Go sends the bytes

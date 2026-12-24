@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use saphyr::{LoadableYamlNode, MarkedYaml, Scalar, YamlData};
 
-use crate::config::{env, os_error};
+use crate::config::{env_os, os_error};
 use crate::fault::quoted;
 
 /// The skill's directory and its frontmatter name.
@@ -208,7 +208,7 @@ pub fn absolute(path: &Path) -> Done<PathBuf> {
         return Ok(clean(path));
     }
     let real = std::env::current_dir().map_err(|e| Trouble::Other(os_error(&e)))?;
-    let named = PathBuf::from(env("PWD"));
+    let named = PathBuf::from(env_os("PWD"));
     let same = || {
         let of = |p: &Path| std::fs::canonicalize(p).ok();
         of(&named).is_some_and(|p| Some(p) == of(&real))

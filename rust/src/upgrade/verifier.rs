@@ -14,7 +14,7 @@ use sigstore_verify::{IdentityMatcher, VerificationPolicy};
 
 use super::release::REPO;
 use super::web::{Http, Request, Web, WebError};
-use crate::config::env;
+use crate::config::env_os;
 
 const FAILED: &str = "signature verification failed";
 const ISSUER: &str = "https://token.actions.githubusercontent.com";
@@ -134,7 +134,11 @@ fn chain(e: &dyn std::error::Error) -> String {
 /// Next to the Go build's cache, not in it: both keep root.json and timestamp.json, but this crate
 /// adds a root history that Go's client does not know, and either must work whatever the other did.
 fn cache_dir() -> Option<PathBuf> {
-    let set = |name| Some(env(name)).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let set = |name| {
+        Some(env_os(name))
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
     let user = if cfg!(windows) {
         set("LocalAppData")
     } else if cfg!(target_os = "macos") {

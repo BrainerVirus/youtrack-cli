@@ -10,7 +10,7 @@ use super::copy::{
     ENTRY, NAME, Taken, Trouble, absolute, clean, entries, follow, install, parse_meta, resolve,
     scalar, try_lock,
 };
-use crate::config::{env_os, os_error, write_file_atomic};
+use crate::config::{os_error, state_dir, write_file_atomic};
 use crate::upgrade::version::{is_release, newer};
 
 const HEADER: &str = "# The skills directories ytrack installed its agent skill into. Managed by
@@ -36,19 +36,6 @@ pub fn home() -> Result<PathBuf, String> {
     crate::config::home_dir().map_err(Into::into)
 }
 
-fn state_dir() -> Result<PathBuf, String> {
-    let mut names = vec!["XDG_STATE_HOME"];
-    if cfg!(windows) {
-        names.push("LocalAppData");
-    }
-    if let Some(dir) = names.into_iter().map(env_os).find(|d| !d.is_empty()) {
-        return Ok(Path::new(&dir).join("ytrack"));
-    }
-    home()
-        .map(|h| h.join(".local").join("state").join("ytrack"))
-        .map_err(|e| format!("cannot locate the state directory: {e}"))
-}
-
 /// Where the copies and the registry are. A value rather than the environment, so tests never see
 /// the user's own.
 pub struct Places {
@@ -59,7 +46,7 @@ pub struct Places {
 impl Places {
     pub fn from_env() -> Result<Places, String> {
         Ok(Places {
-            state: state_dir()?,
+            state: state_dir().map_err(|e| e.message().to_string())?,
             home: home()?,
         })
     }

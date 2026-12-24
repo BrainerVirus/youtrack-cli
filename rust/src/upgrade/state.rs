@@ -11,8 +11,7 @@ use saphyr::{LoadableYamlNode, MarkedYaml, Scalar, YamlData};
 use super::release::{Release, ReleaseError};
 use super::stamp::Stamp;
 use super::version::{is_release, newer};
-use crate::config::{env, write_file_atomic};
-use crate::fault::Fault;
+use crate::config::{state_dir, write_file_atomic};
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
@@ -51,29 +50,6 @@ pub struct Auto {
     pub error: String,
     pub failures: i64,
     pub retry_at: Stamp,
-}
-
-/// $XDG_STATE_HOME/ytrack, %LocalAppData%\ytrack on Windows, else ~/.local/state/ytrack.
-pub fn state_dir() -> crate::fault::Result<PathBuf> {
-    let xdg = env("XDG_STATE_HOME");
-    if !xdg.is_empty() {
-        return Ok(Path::new(&xdg).join("ytrack"));
-    }
-    let local = env("LocalAppData");
-    if cfg!(windows) && !local.is_empty() {
-        return Ok(Path::new(&local).join("ytrack"));
-    }
-    let (var, unset) = if cfg!(windows) {
-        ("USERPROFILE", "%userprofile%")
-    } else {
-        ("HOME", "$HOME")
-    };
-    match env(var).as_str() {
-        "" => Err(Fault::Other(format!(
-            "cannot locate the state directory: {unset} is not defined"
-        ))),
-        home => Ok(Path::new(home).join(".local/state/ytrack")),
-    }
 }
 
 pub fn state_path() -> crate::fault::Result<PathBuf> {

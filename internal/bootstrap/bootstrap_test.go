@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/BrainerVirus/youtrack-cli/internal/update"
+	"github.com/BrainerVirus/youtrack-cli/internal/upgrade"
 	"github.com/BrainerVirus/youtrack-cli/internal/upgrade/upgradetest"
 )
 
@@ -105,6 +106,41 @@ func TestInstallLeavesTheProgramWhenItCannotFinish(t *testing.T) {
 				t.Errorf("left files behind: %v", left)
 			}
 		})
+	}
+}
+
+func TestInstallKeepsAProgramInstalledMeanwhile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake release is a shell script")
+	}
+	i, exe, _ := installer(t, "1.2.0", &upgradetest.Release{Version: "1.2.0", Binary: program("1.2.0")})
+	const newer = "ytrack 1.3.0"
+	verifier := i.Verifier
+	i.Verifier = upgrade.VerifierFunc(func(ctx context.Context, bundle, artifact []byte) error {
+		// As every installer does: a new file takes the old one's name.
+		if err := os.WriteFile(exe+".tmp", []byte(newer), 0o755); err != nil {
+			return err
+		}
+		if err := os.Rename(exe+".tmp", exe); err != nil {
+			return err
+		}
+		return verifier.Verify(ctx, bundle, artifact)
+	})
+	if err := i.Install(exe); err != nil {
+		t.Errorf("got %v; the caller must run what is there now", err)
+	}
+	if got := content(t, exe); got != newer {
+		t.Errorf("the newer program became %q", got)
+	}
+}
+
+func TestACancelledCheckDoesNotWait(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	hang := make(chan struct{})
+	defer close(hang)
+	err := untilDone(ctx, func() error { cancel(); <-hang; return nil })
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("got %v", err)
 	}
 }
 

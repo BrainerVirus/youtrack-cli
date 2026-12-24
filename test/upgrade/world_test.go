@@ -71,7 +71,7 @@ var exeSuffix = map[bool]string{true: ".exe"}[runtime.GOOS == "windows"]
 func needsShell(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
-		t.Skip("Windows runs no shell scripts and sends no signals")
+		t.Skip("Windows runs no shell scripts")
 	}
 }
 
