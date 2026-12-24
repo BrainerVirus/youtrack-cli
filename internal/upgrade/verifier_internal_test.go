@@ -11,7 +11,7 @@ import (
 )
 
 // TestEmbeddedRunsTheHelper embeds this test binary as the helper (gzip, as
-// the Go releases up to 0.10 built it writes it); TestMain in verifier_test.go turns it
+// in the Go releases up to 0.10); TestMain in verifier_test.go turns it
 // into a fake helper that confirms the artifact.
 func TestEmbeddedRunsTheHelper(t *testing.T) {
 	self, err := os.Executable()
