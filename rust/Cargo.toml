@@ -7,6 +7,7 @@ publish = false
 
 [dependencies]
 base64 = "0.23.1"
+flate2 = "1.1.11"
 idna = "1.1.0"
 jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 libm = "0.2.16"
@@ -25,7 +26,6 @@ unicode-width = "0.2.3"
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 
 [dev-dependencies]
-flate2 = "1.1.11"
 tar = "0.4.47"
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
@@ -47,5 +47,4 @@ futures-core = { version = "0.3", default-features = false }
 zbus = "6.8.0"
 
 [target.'cfg(not(windows))'.dependencies]
-flate2 = "1.1.11"
 tar = "0.4.47"

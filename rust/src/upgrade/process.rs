@@ -106,9 +106,10 @@ pub fn run(mut cmd: Command, limit: Duration, both: bool) -> Ran {
         }
     };
     let out = read_all(out);
-    let running = interrupt::running(child.id());
-    let error = wait(&mut child, limit);
-    drop(running);
+    let error = {
+        let _running = interrupt::running(child.id());
+        wait(&mut child, limit)
+    };
     Ran {
         error,
         // A grandchild may keep the pipe open; do not wait for it.

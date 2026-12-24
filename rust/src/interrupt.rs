@@ -96,7 +96,7 @@ mod system {
         if let Some(path) = &undo.0 {
             let _ = std::fs::remove_file(path);
         }
-        eprint!("{}cancelled\n", undo.1);
+        eprintln!("{}cancelled", undo.1);
         std::process::exit(2);
     }
 

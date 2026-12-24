@@ -91,6 +91,9 @@ jobs:
         with:
           workspaces: rust
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # `make lint` has this for Linux; here for the code of this system.
+      - run: cargo clippy --locked --all-targets --manifest-path rust/Cargo.toml -- -D warnings
+        if: runner.os != 'Linux'
       # What `make test-rust` runs; the Windows runner has no make.
       - run: cargo test --locked --manifest-path rust/Cargo.toml
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq dbus-daemon fish gnome-keyring zsh

@@ -243,6 +243,7 @@ fn make_dirs(path: &str) -> std::result::Result<(), String> {
     if !parent.is_empty() {
         make_dirs(parent)?;
     }
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o750);
