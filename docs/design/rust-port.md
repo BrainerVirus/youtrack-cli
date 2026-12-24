@@ -110,6 +110,11 @@ sits at the repository root because Cargo looks for it from the working director
 `rust/Cargo.toml`. rustls's other library, ring, is as fast and 2 MB smaller, but rustls has
 deprecated it for lack of post-quantum key exchange.
 
+The build is optimized for size (`opt-level = "s"`). Measured on 2026-12-24 with every command in
+place, that made the Linux binary 7.5 MB instead of 11.1 MB (Go: 20.8 MB), with `issue list` as fast
+within the noise and `--jq` over 20,000 issues up to 8% slower. `"z"` saved 0.4 MB more and made that
+`--jq` 25% slower.
+
 `test/parity/bench.sh` measures HTTP and HTTPS. A change that makes an HTTPS case slower than Go does
 not ship.
 
