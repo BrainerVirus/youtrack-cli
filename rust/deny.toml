@@ -30,8 +30,8 @@ allow = [
 ignore = true
 
 [bans]
-# Two versions of a crate cost size, not safety: listed, not refused.
-multiple-versions = "warn"
+# Two versions of a crate cost size, not safety; `cargo tree -d` lists them.
+multiple-versions = "allow"
 wildcards = "deny"
 deny = [
     { crate = "openssl-sys", reason = "TLS is rustls; a system library would break the static build" },
