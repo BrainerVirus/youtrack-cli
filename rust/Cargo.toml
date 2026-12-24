@@ -9,7 +9,7 @@ publish = false
 base64 = "0.23.1"
 flate2 = "1.1.11"
 idna = "1.1.0"
-jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
+jiff = { version = "1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 libm = "0.2.16"
 rpassword = "7.5.5"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
