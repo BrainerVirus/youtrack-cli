@@ -29,6 +29,20 @@ MIT License (the same terms as below)
   - internal/output/ghtemplate/template.go: pkg/template v2.17.1, with its five
     sprig functions defined locally (from github.com/Masterminds/sprig/v3
     v3.3.0, Copyright (C) 2013-2020 Masterminds, MIT) instead of linking sprig.
+  - rust/src/template.rs, rust/src/output.rs and rust/src/jq/json.rs: the same
+    template functions, pkg/tableprinter, pkg/text and pkg/jsonpretty v2.17.1,
+    ported to Rust.
+
+gojq and timefmt-go: https://github.com/itchyny/gojq and
+https://github.com/itchyny/timefmt-go
+Copyright (c) 2019-2026 itchyny
+MIT License (the same terms as below)
+
+  Adapted into this repository:
+  - rust/src/jq.rs and rust/src/jq/: gojq v0.12.20, and in dates.rs timefmt-go
+    v0.1.9, ported to Rust.
+  - rust/src/jq/testdata/gojq-v0.12.20.yaml: gojq's cli/test.yaml, unchanged
+    but for a header with its license.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -47,6 +61,41 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Go: https://go.dev
+Copyright 2009 The Go Authors.
+
+  Adapted into this repository:
+  - rust/src/template.rs: text/template and its parse package, from Go 1.27,
+    ported to Rust.
+  - rust/src/jq/builtins.rs: Cbrt, Pow, Log2 and Log10 of the math package,
+    ported to Rust.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google LLC nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Go module dependencies (used as libraries, under their own licenses):
   github.com/cli/go-gh/v2 (MIT), github.com/cli/browser (BSD-2-Clause),
