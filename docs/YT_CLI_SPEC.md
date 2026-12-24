@@ -131,7 +131,12 @@ disagrees, these win.
     of fields, enum and state values and link types is accepted as an alias
     of the canonical name. Every rewrite or alias prints a `note:` line; an
     alias that collides with another canonical name is refused, never
-    guessed. ytrack never parses YouTrack's message text (it follows the
+    guessed. Output is canonical too: where the API has a text only in the
+    instance's language, ytrack derives the English one from what does not
+    change, the ISO 8601 id of a period and the id, custom field or link type
+    behind an activity's field. Names chosen on the instance and YouTrack's
+    answers to typed commands and queries stay as they are.
+    ytrack never parses YouTrack's message text (it follows the
     user's profile language); errors are classified by HTTP status and the
     `error` code. Details: [issues.md, Keywords and
     languages](issues.md#keywords-and-languages).
