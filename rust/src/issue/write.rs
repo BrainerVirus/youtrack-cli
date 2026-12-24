@@ -10,7 +10,6 @@ use std::io::IsTerminal;
 
 use super::model::{Issue, projection};
 use super::{issue_url, not_found, parse_ref};
-use crate::auth::prompt::{self, Answer, Cancelled};
 use crate::config::{App, Config, Host};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::fields::resolve::same_text;
@@ -18,6 +17,7 @@ use crate::fields::wire::{decode, fetch, send};
 use crate::flags::Parsed;
 use crate::http::{Client, escape_segment};
 use crate::output::{Style, paint, print, sanitize};
+use crate::prompt::{self, Answer, Cancelled};
 
 const ONE_ISSUE: &str = "expected one issue ID or URL, e.g. APP-123";
 

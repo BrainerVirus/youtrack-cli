@@ -9,7 +9,6 @@ use super::super::{not_found, on_issue, parse_ref, shell_arg};
 use super::command::Order;
 use super::toggle::current_user;
 use super::{ONE_ISSUE, answered, ask_issue, done, issue_in, issue_path, print_issue, text};
-use crate::auth::prompt;
 use crate::config::{App, Config, Host};
 use crate::editor::Source;
 use crate::fault::{Fault, Result, quoted, usage};
@@ -21,6 +20,7 @@ use crate::fields::{Project, borrowed, field_users, find_project, from_settings}
 use crate::flags::Parsed;
 use crate::http::{Client, escape_segment};
 use crate::output::{json_fields, json_str, sanitize, write_json};
+use crate::prompt;
 use crate::worktime::zone;
 
 /// The --field values and --assignee as names and values.

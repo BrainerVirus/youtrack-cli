@@ -44,7 +44,7 @@ fn split(line: &str) -> Option<Vec<String>> {
 }
 
 /// Creates a file only this user can read, named prefix, something unused, suffix.
-fn temp_file(prefix: &str, suffix: &str, text: &str) -> std::io::Result<PathBuf> {
+pub fn temp_file(prefix: &str, suffix: &str, text: &str) -> std::io::Result<PathBuf> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

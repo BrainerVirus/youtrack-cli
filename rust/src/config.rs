@@ -65,7 +65,7 @@ pub fn warn(msg: &str) {
     }
 }
 
-fn home() -> std::result::Result<String, &'static str> {
+pub fn home() -> std::result::Result<String, &'static str> {
     let (name, missing) = if cfg!(windows) {
         ("USERPROFILE", "%userprofile% is not defined")
     } else {
@@ -941,7 +941,7 @@ fn display(p: &Path) -> String {
 }
 
 /// The working directory as the shell names it and, when it differs, with its links resolved.
-fn work_dirs() -> Vec<String> {
+pub fn work_dirs() -> Vec<String> {
     let Ok(real) = std::env::current_dir().and_then(std::fs::canonicalize) else {
         return vec![];
     };
@@ -1134,6 +1134,17 @@ impl ProjectCache {
             let _ = write_file_atomic(&self.file, &text);
         }
     }
+}
+
+/// The project short names the cache knows.
+pub fn cached_projects() -> Vec<String> {
+    let cache = cache_dir().map(|d| ProjectCache {
+        file: d.join("projects.json"),
+    });
+    let known = cache.map(|c| c.read()).unwrap_or_default();
+    let names = known.keys().filter_map(|k| k.rsplit(' ').next());
+    let names: std::collections::BTreeSet<&str> = names.filter(|n| !n.is_empty()).collect();
+    names.into_iter().map(String::from).collect()
 }
 
 /// Epoch milliseconds of an RFC 3339 time, with any fraction and offset.

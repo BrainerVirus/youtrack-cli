@@ -744,10 +744,22 @@ impl Client {
         path: &str,
         body: Option<&str>,
     ) -> Result<T> {
-        let bytes = self.call(method, path, body)?;
-        serde_json::from_slice(&bytes)
-            .map_err(|e| Fault::Other(format!("decoding {path} response: {e}")))
+        decode(&self.call(method, path, body)?, path)
     }
+}
+
+/// Reads the first JSON value of an answer, as Go's Decoder does; bad JSON is worded as there.
+pub fn decode<'a, T: Deserialize<'a>>(bytes: &'a [u8], path: &str) -> Result<T> {
+    let mut from = serde_json::Deserializer::from_slice(bytes);
+    T::deserialize(&mut from).map_err(|e| {
+        let why = match crate::jq::Reader::new(bytes).value(0) {
+            Err(_) if bytes.trim_ascii().is_empty() => "EOF".into(),
+            Err(why) if why == "unexpected end of JSON input" => "unexpected EOF".into(),
+            Err(why) => why,
+            Ok(_) => e.to_string(),
+        };
+        Fault::Other(format!("decoding {path} response: {why}"))
+    })
 }
 
 const REDACTED: &str = "[REDACTED]";

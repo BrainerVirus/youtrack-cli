@@ -17,6 +17,7 @@ mod jq;
 mod keyring;
 mod lookup;
 mod output;
+mod prompt;
 mod skill;
 mod spec;
 mod template;
