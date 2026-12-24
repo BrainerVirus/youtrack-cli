@@ -981,7 +981,8 @@ impl Parser<'_> {
                 Some(n) => Part::Number(t.text, n),
                 None => {
                     let digits = t.text.trim_start_matches(['+', '-']);
-                    let long = digits.bytes().all(|b| b.is_ascii_digit() || b == b'_');
+                    let digit = |b: u8| b.is_ascii_digit() || b == b'_';
+                    let long = !digits.is_empty() && digits.bytes().all(digit);
                     let why = if long {
                         "integer overflow"
                     } else {
@@ -2610,4 +2611,73 @@ fn run(doc: &[u8], template: &str, io: &Io) -> Result<()> {
     };
     print(&run.out)?;
     done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn given_printf_verbs_it_formats_as_go() {
+        let (f, n) = (Float(2.5), Int(-255));
+        let text = |format: &str, args: &[Value]| sprintf(format, args);
+        assert_eq!(
+            text("%6.2f|%-6v|%06d|%x", &[f, "a".into(), n.clone(), n]),
+            "  2.50|a     |-00255|-ff"
+        );
+        assert_eq!(text("%d %s", &["a".into()]), "%!d(string=a) %!s(MISSING)");
+        assert_eq!(
+            text("%v%%", &[Null, Bool(true)]),
+            "<nil>%%!(EXTRA bool=true)"
+        );
+        assert_eq!(go_float(1_791_270_000_000.0), "1.79127e+12");
+        assert_eq!(
+            [go_float(0.00001), go_float(123_456.5)],
+            ["1e-05", "123456.5"]
+        );
+    }
+
+    #[test]
+    fn given_a_time_it_reads_and_writes_go_layouts() {
+        let t = parse_time("2026-10-06T07:08:09.25-03:30").expect("a time");
+        assert_eq!(t.unix, 1_791_283_089);
+        assert_eq!(
+            format_time(&t, "Mon, 02 January 2006 3:04:05.000PM Z07:00 -0700 002"),
+            "Tue, 06 October 2026 7:08:09.250AM -03:30 -0330 279"
+        );
+        let why = |s: &str| parse_time(s).expect_err("not a time");
+        assert!(why("2026-02-30T00:00:00Z").ends_with(": day out of range"));
+        assert!(why("2026-02-03").ends_with("cannot parse \"\" as \"T\""));
+    }
+
+    #[test]
+    fn given_a_style_it_gives_the_codes_of_mgutz_ansi() {
+        let codes = ["red", "green+bh", "208+u:blue+h", "reset", "off"].map(color_code);
+        assert_eq!(
+            codes,
+            [
+                "\x1b[0;31m",
+                "\x1b[0;1;92m",
+                "\x1b[0;4;38;5;208;104m",
+                "\x1b[0m",
+                ""
+            ]
+        );
+    }
+
+    #[test]
+    fn given_ages_it_words_them_as_gh() {
+        const HOUR: i64 = 3_600_000;
+        let ages = [59_999, 60_000, HOUR * 23, HOUR * 24 * 45, HOUR * 24 * 800].map(time_ago);
+        assert_eq!(
+            ages,
+            [
+                "just now",
+                "1 minute ago",
+                "23 hours ago",
+                "1 month ago",
+                "2 years ago"
+            ]
+        );
+    }
 }

@@ -454,3 +454,23 @@ pub fn time_ago(now_ms: i64, then_ms: i64) -> String {
     };
     format!("about {n} {unit}{} ago", if n == 1 { "" } else { "s" })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn given_wide_or_colored_text_it_truncates_by_what_is_shown() {
+        assert_eq!(truncate(5, "abcdef"), "ab...");
+        assert_eq!(truncate(3, "abcdef"), "abc");
+        assert_eq!(truncate(6, "日本語テキスト"), "日... ");
+        assert_eq!(truncate(5, "\x1b[31mabcdef\x1b[0m"), "\x1b[31mab...\x1b[0m");
+        assert_eq!(display_width("\x1b]8;;http://x\x1b\\ab\x1b]8;;\x1b\\"), 2);
+    }
+
+    #[test]
+    fn given_a_narrow_terminal_it_shares_the_room_between_long_columns() {
+        assert_eq!(column_widths(&[5, 10], 80), [5, 10]);
+        assert_eq!(column_widths(&[5, 100, 100], 40), [5, 16, 15]);
+    }
+}

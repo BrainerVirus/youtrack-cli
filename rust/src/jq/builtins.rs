@@ -584,13 +584,13 @@ pub fn math1(name: &str, x: f64) -> Option<f64> {
         "sqrt" => x.sqrt(),
         "cbrt" => cbrt(x),
         "exp" => x.exp(),
-        "exp10" => 10f64.powf(x),
+        "exp10" => pow(10.0, x),
         "exp2" => x.exp2(),
         "expm1" => x.exp_m1(),
-        "log" => x.ln(),
-        "log10" => x.log10(),
+        "log" => libm::log(x),
+        "log10" => libm::log(x) * std::f64::consts::LOG10_E,
         "log1p" => x.ln_1p(),
-        "log2" => x.log2(),
+        "log2" => log2(x),
         "logb" if x == 0.0 => f64::NEG_INFINITY,
         "logb" if x.is_infinite() => f64::INFINITY,
         "logb" if x.is_nan() => x,
@@ -626,22 +626,76 @@ pub fn math2(name: &str, x: f64, y: f64) -> Option<f64> {
         "nextafter" | "nexttoward" if x == y => x,
         "nextafter" | "nexttoward" if x < y => x.next_up(),
         "nextafter" | "nexttoward" => x.next_down(),
-        "ldexp" | "scalb" | "scalbln" => {
-            // In steps, so that a result in range is not lost to an intermediate one out of it.
-            let mut n = Float(y).int()?.clamp(-5000, 5000) as i32;
-            let mut x = x;
-            while n != 0 {
-                let step = n.clamp(-1000, 1000);
-                x *= 2f64.powi(step);
-                n -= step;
-            }
-            x
-        }
+        "ldexp" | "scalb" | "scalbln" => scale(x, Float(y).int()?),
         "jn" => bessel_j(Float(x).int()?, y),
         "yn" => bessel_y(Float(x).int()?, y),
-        "pow" => x.powf(y),
+        "pow" => pow(x, y),
         _ => return None,
     })
+}
+
+fn log2(x: f64) -> f64 {
+    let (fraction, exponent) = frexp(x);
+    if fraction == 0.5 {
+        return (exponent - 1) as f64;
+    }
+    libm::log(fraction) * std::f64::consts::LOG2_E + exponent as f64
+}
+
+/// Go's power, by repeated squaring, which can differ from the C library's in the last digit.
+fn pow(x: f64, y: f64) -> f64 {
+    let whole = y.abs().trunc();
+    let part = y.abs() - whole;
+    let special = x == 1.0 || x == 0.0 || !x.is_finite() || !y.is_finite();
+    if special || y == 0.0 || (part != 0.0 && x < 0.0) || whole >= 9.2e18 {
+        return x.powf(y);
+    }
+    if y.abs() == 0.5 {
+        return if y > 0.0 { x.sqrt() } else { 1.0 / x.sqrt() };
+    }
+    if y == 1.0 {
+        return x;
+    }
+    let (mut n, mut answer, mut exponent) = (whole as i64, 1.0, 0i64);
+    if part > 0.5 {
+        n += 1;
+        answer = ((part - 1.0) * libm::log(x)).exp();
+    } else if part != 0.0 {
+        answer = (part * libm::log(x)).exp();
+    }
+    let (mut base, mut power) = frexp(x);
+    while n != 0 {
+        if power.abs() > 1 << 12 {
+            exponent += power;
+            break;
+        }
+        if n & 1 == 1 {
+            answer *= base;
+            exponent += power;
+        }
+        base *= base;
+        power <<= 1;
+        if base < 0.5 {
+            base += base;
+            power -= 1;
+        }
+        n >>= 1;
+    }
+    if y < 0.0 {
+        (answer, exponent) = (1.0 / answer, -exponent);
+    }
+    scale(answer, exponent)
+}
+
+/// x * 2^n, in steps, so that a result in range is not lost to an intermediate one out of it.
+fn scale(mut x: f64, n: i64) -> f64 {
+    let mut n = n.clamp(-5000, 5000) as i32;
+    while n != 0 {
+        let step = n.clamp(-1000, 1000);
+        x *= 2f64.powi(step);
+        n -= step;
+    }
+    x
 }
 
 /// Go's cube root (FreeBSD's s_cbrt.c), which can differ from others in the last digit.

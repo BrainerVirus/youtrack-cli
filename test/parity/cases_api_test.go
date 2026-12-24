@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"math/big"
 	"net"
 	"net/http"
@@ -163,7 +164,8 @@ func runAt(t *testing.T, bin string, in invocation) outcome {
 	if err != nil && !errors.As(err, &exit) {
 		t.Fatal(err)
 	}
-	clean := func(s string) string { return strings.ReplaceAll(s, in.url, "http://fake") }
+	// Go reports a body that timed out in either of two ways, as it happens.
+	clean := strings.NewReplacer(in.url, "http://fake", "net/http: request canceled (Client", "context deadline exceeded (Client").Replace
 	return outcome{stdout: clean(stdout.String()), stderr: clean(stderr.String()), code: cmd.ProcessState.ExitCode()}
 }
 
@@ -800,25 +802,38 @@ func TestParityQueries(t *testing.T) {
 	})
 }
 
-// mathQueries sweep functions of the math library, which can differ in the last
-// digit from one implementation to another.
-func mathQueries() []string {
-	var list []string
-	for _, f := range strings.Fields("sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh cbrt exp exp10 exp2 expm1 log log10 log1p log2 logb gamma tgamma lgamma erf erfc j0 j1 y0 y1 significand") {
-		list = append(list, "[0.1, 0.37, 0.5, 0.9, 1, 1.5, 2, 2.7, 3.3, 5, 7.25, 10, 12.5, 33, 100.1, -0.3, -1.5, -4.2, 1e-9, 1e9] | map("+f+" | if isnan then \"nan\" elif isinfinite then \"inf\" else . end)")
-	}
-	for _, f := range strings.Fields("atan2 fmod hypot pow drem remainder jn yn") {
-		list = append(list, "[(0.3, 1, 2, 3.7, 9) as $a | (0.7, 1, 2.2, 5) as $b | "+f+"($a; $b) | if isnan then \"nan\" else . end]")
-	}
-	return list
-}
-
-// TestParityMath compares them.
+// TestParityMath sweeps the math functions. Those of exact must print the same
+// digits; the others come from another library and may differ in the last ones.
 func TestParityMath(t *testing.T) {
 	url := docServer(t, map[string]string{"/api/doc": document})
-	same(t, mathQueries(), func(q string) invocation {
-		return invocation{url: url, args: []string{"api", "/doc?fields=x", "--jq", q}}
-	})
+	exact := "floor ceil round trunc sqrt fabs cbrt exp10 log log10 log2 logb significand pow fmod drem ldexp"
+	others := "sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh exp exp2 expm1 log1p gamma tgamma lgamma erf erfc j0 j1 y0 y1 atan2 hypot jn yn"
+	query := func(f string) string {
+		if strings.Contains(" pow fmod drem ldexp atan2 hypot jn yn ", " "+f+" ") {
+			return "(0.3, 1, 2, 3.7, 9, 10) as $a | (0.7, 1, 2.2, 5, 12, -3) as $b | [" + f + "($a; $b)] | tostring"
+		}
+		return "0.1, 0.37, 0.5, 0.9, 1, 1.5, 2, 2.7, 3.3, 5, 7.25, 10, 12.5, 33, 100.1, 1000, -0.3, -1.5, -4.2, 1e-9, 1e9 | [" + f + "] | tostring"
+	}
+	run := func(f string) invocation {
+		return invocation{url: url, args: []string{"api", "/doc?fields=x", "--jq", query(f)}}
+	}
+	same(t, strings.Fields(exact), run)
+	b := builds(t)
+	for f := range strings.FieldsSeq(others) {
+		t.Run(f, func(t *testing.T) {
+			got, want := lines(runAt(t, b.rust, run(f)).stdout), lines(runAt(t, b.golang, run(f)).stdout)
+			if len(got) != len(want) {
+				t.Fatalf("%d results, want %d", len(got), len(want))
+			}
+			for i := range want {
+				x, errX := strconv.ParseFloat(strings.Trim(got[i], "[]"), 64)
+				y, errY := strconv.ParseFloat(strings.Trim(want[i], "[]"), 64)
+				if got[i] != want[i] && (errX != nil || errY != nil || math.Abs(x-y) > 1e-13*math.Abs(y)) {
+					t.Errorf("result %d: %s, want %s", i, got[i], want[i])
+				}
+			}
+		})
+	}
 }
 
 // templates are Go templates run on document.

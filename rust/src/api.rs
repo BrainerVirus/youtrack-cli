@@ -608,3 +608,72 @@ pub fn run(app: &App, p: &Parsed) -> Result<()> {
     }
     print_text(&app.io, &r.received)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body(fields: &[&str], magic: bool) -> std::result::Result<String, String> {
+        let mut params = Params::new();
+        for f in fields {
+            add_field(&mut params, f, magic)?;
+        }
+        let mut out = String::new();
+        params_json(&params, &mut out);
+        Ok(out)
+    }
+
+    #[test]
+    fn given_nested_fields_it_builds_the_body_gh_builds() {
+        let nested = body(
+            &[
+                "p[id]=0-1",
+                "t[][n]=x",
+                "t[][m]=2",
+                "t[][n]=y",
+                "e[]",
+                "b=true",
+            ],
+            true,
+        );
+        let want = r#"{"b":true,"e":[],"p":{"id":"0-1"},"t":[{"m":2,"n":"x"},{"n":"y"}]}"#;
+        assert_eq!(nested, Ok(want.into()));
+        assert_eq!(
+            body(&["a=1", "b=null"], false),
+            Ok(r#"{"a":"1","b":"null"}"#.into())
+        );
+        let twice = body(&["a=1", "a[]=2"], false);
+        assert_eq!(
+            twice,
+            Err("expected array type under \"a\", got string".into())
+        );
+    }
+
+    #[test]
+    fn given_a_path_it_puts_it_under_api_and_refuses_other_hosts() {
+        let at =
+            |p: &str| normalize(p, "https://h.io/youtrack").map_err(|f| f.message().to_string());
+        let want = |p: &str, q: &str| Ok((p.to_string(), q.to_string()));
+        assert_eq!(at("issues/"), want("/api/issues", ""));
+        assert_eq!(at("/api/issues?a=b"), want("/api/issues", "a=b"));
+        assert_eq!(at("HTTPS://H.io/youtrack/api/x?q"), want("/api/x", "q"));
+        for other in [
+            "https://evil.io/youtrack/api/x",
+            "http://h.io/youtrack/api/x",
+            "https://h.io/youtrackx/api",
+        ] {
+            assert!(
+                at(other).is_err_and(|e| e.contains("is not on the configured host")),
+                "{other}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_a_page_it_copies_items_as_gos_encoder_does() {
+        assert_eq!(
+            compact(r#"{"a" : "< \" >", "b": [ 1.50 ]}"#),
+            r#"{"a":"\u003c \" \u003e","b":[1.50]}"#
+        );
+    }
+}

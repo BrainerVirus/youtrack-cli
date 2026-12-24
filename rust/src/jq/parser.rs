@@ -481,11 +481,6 @@ impl<'a> Parser<'a> {
         self.ahead.get_or_insert_with(|| lexer.lex())
     }
 
-    pub fn next(&mut self) -> Tok {
-        self.peek();
-        self.ahead.take().unwrap_or(Tok::End)
-    }
-
     /// The error for the token ahead, which nothing accepts.
     pub fn unexpected<T>(&mut self) -> Parse<T> {
         let tok = self.peek().clone();

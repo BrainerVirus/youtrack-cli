@@ -176,7 +176,7 @@ impl<'a> Reader<'a> {
             self.at += 1;
             let c = self.next()?;
             if !c.is_ascii_digit() {
-                return self.bad(c, "after decimal point in numeric literal");
+                return self.bad(c, "in numeric literal");
             }
             self.digits();
         }
@@ -187,7 +187,7 @@ impl<'a> Reader<'a> {
                 c = self.next()?;
             }
             if !c.is_ascii_digit() {
-                return self.bad(c, "in exponent of numeric literal");
+                return self.bad(c, "in numeric literal");
             }
             self.digits();
         }
@@ -260,45 +260,74 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// A number no float can hold, and where it is.
+struct TooLarge {
+    number: String,
+    path: String,
+    /// Whether it is the value of an object's key.
+    field: bool,
+}
+
+type Built = std::result::Result<Val, TooLarge>;
+
+impl TooLarge {
+    fn within(mut self, step: &str, field: bool) -> TooLarge {
+        self.field = if self.path.is_empty() {
+            field
+        } else {
+            self.field
+        };
+        self.path.insert_str(0, &format!(".{step}"));
+        self
+    }
+}
+
 impl Json {
     /// As Go's json.Unmarshal gives it: every number a float.
     pub fn decode(self) -> std::result::Result<Val, String> {
-        // Go 1.27 names the place of a number that is the whole document this way.
-        let place = if let Json::Num(_) = self {
-            ".0"
-        } else {
-            "Go value"
-        };
-        self.build(&|n| match n.parse::<f64>() {
+        let float = |n: &str| match n.parse::<f64>() {
             Ok(f) if f.is_finite() => Ok(Float(f)),
-            _ => Err(format!(
-                "json: cannot unmarshal number {n} into {place} of type float64"
-            )),
+            _ => Err(TooLarge {
+                number: n.into(),
+                path: String::new(),
+                field: false,
+            }),
+        };
+        self.build(&float).map_err(|e| {
+            let place = match e.path.as_str() {
+                "" => "Go value".into(),
+                path if e.field => format!("Go struct field {path}"),
+                path => path.into(),
+            };
+            let n = e.number;
+            format!("json: cannot unmarshal number {n} into {place} of type float64")
         })
     }
 
     /// As fromjson gives it: numbers keep their text.
     pub fn literal(self) -> std::result::Result<Val, String> {
-        self.build(&|n| Ok(Lit(n.into())))
+        self.build(&|n| Ok(Lit(n.into()))).map_err(|e| e.number)
     }
 
-    fn build(
-        self,
-        num: &dyn Fn(&str) -> std::result::Result<Val, String>,
-    ) -> std::result::Result<Val, String> {
+    fn build(self, num: &dyn Fn(&str) -> Built) -> Built {
         Ok(match self {
             Json::Null => Null,
             Json::Bool(b) => Bool(b),
             Json::Num(n) => num(&n)?,
             Json::Str(s) => s.into(),
-            Json::Arr(items) => arr(items
-                .into_iter()
-                .map(|v| v.build(num))
-                .collect::<std::result::Result<_, _>>()?),
+            Json::Arr(items) => {
+                let mut out = Vec::with_capacity(items.len());
+                for (i, v) in items.into_iter().enumerate() {
+                    let v = v.build(num).map_err(|e| e.within(&i.to_string(), false));
+                    out.push(v?);
+                }
+                arr(out)
+            }
             Json::Obj(entries) => {
                 let mut m = BTreeMap::new();
                 for (k, v) in entries {
-                    m.insert(k.into(), v.build(num)?);
+                    let v = v.build(num).map_err(|e| e.within(&k, true))?;
+                    m.insert(k.into(), v);
                 }
                 Obj(Rc::new(m))
             }

@@ -15,9 +15,6 @@ use crate::fault::Fault;
 
 const CASES: &str = include_str!("testdata/gojq-v0.12.20.yaml");
 
-/// Where this port answers differently, and why.
-const DIFFERENT: &[(&str, &str)] = &[];
-
 struct Case {
     name: String,
     query: String,
@@ -206,10 +203,6 @@ fn given_gojqs_own_cases_it_answers_as_gojq() {
                     continue;
                 }
             };
-            if let Some((_, why)) = DIFFERENT.iter().find(|(name, _)| *name == case.name) {
-                *skipped.entry(why).or_default() += 1;
-                continue;
-            }
             let (out, errors) = run(&case, floor);
             let right = if case.error.is_empty() {
                 errors.is_empty()
@@ -237,5 +230,5 @@ fn given_gojqs_own_cases_it_answers_as_gojq() {
         failed.len(),
         failed.join("\n")
     );
-    assert!(passed > 600, "only {passed} cases ran");
+    assert!(passed > 700, "only {passed} cases ran");
 }
