@@ -1,106 +1,595 @@
-//! hosts.yml, config.yml and credentials.yml, and which host and token a command uses.
+//! hosts.yml, config.yml, credentials.yml and the project cache, and which host and token a
+//! command uses. Every file is one the Go build reads and writes too (docs/design/rust-port.md).
 
-use std::io::ErrorKind;
+use std::collections::BTreeMap;
+use std::io::{ErrorKind, Write};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
-use saphyr::{LoadableYamlNode, Yaml};
+use idna::uts46::{AsciiDenyList, DnsLength, Hyphens, Uts46};
+use saphyr::{LoadableYamlNode, Scalar, Yaml};
+use serde::{Deserialize, Serialize};
 
 use crate::fault::{Fault, Result, quoted, usage};
-use crate::http::Client;
+use crate::http::{Client, now_ms};
 use crate::keyring;
-use crate::output::Io;
+use crate::output::{Io, rfc3339};
 
 pub fn env(name: &str) -> String {
     std::env::var(name).unwrap_or_default()
 }
 
-fn config_dir() -> Result<PathBuf> {
-    let (own, xdg, home) = (
-        env("YTRACK_CONFIG_DIR"),
-        env("XDG_CONFIG_HOME"),
-        env("HOME"),
-    );
-    match (own.as_str(), xdg.as_str(), home.as_str()) {
-        ("", "", "") => Err(Fault::Other(
-            "cannot locate the config directory: $HOME is not defined".into(),
-        )),
-        ("", "", home) => Ok(Path::new(home).join(".config/ytrack")),
-        ("", xdg, _) => Ok(Path::new(xdg).join("ytrack")),
-        (own, _, _) => Ok(own.into()),
+fn other<T>(msg: impl Into<String>) -> Result<T> {
+    Err(Fault::Other(msg.into()))
+}
+
+/// The system's text for an I/O error as Go prints it: "permission denied".
+pub fn os_error(e: &std::io::Error) -> String {
+    let text = e.to_string();
+    let text = text.split(" (os error").next().unwrap_or_default();
+    let mut chars = text.chars();
+    chars.next().map_or(String::new(), |c| {
+        c.to_lowercase().chain(chars).collect::<String>()
+    })
+}
+
+/// Prints a "! " warning once, however many clients a command makes.
+pub fn warn(msg: &str) {
+    static SEEN: Mutex<Vec<String>> = Mutex::new(vec![]);
+    let Ok(mut seen) = SEEN.lock() else { return };
+    if !seen.iter().any(|m| m == msg) {
+        eprintln!("! {msg}");
+        seen.push(msg.into());
     }
 }
 
-/// Reads a YAML file; a missing one is empty.
-fn read_yaml<T: Default>(path: &Path, read: impl FnOnce(&Yaml) -> T) -> Result<T> {
+fn home() -> std::result::Result<String, &'static str> {
+    let (name, missing) = if cfg!(windows) {
+        ("USERPROFILE", "%userprofile% is not defined")
+    } else {
+        ("HOME", "$HOME is not defined")
+    };
+    Some(env(name)).filter(|h| !h.is_empty()).ok_or(missing)
+}
+
+/// The first of `own`, `xdg`/ytrack and, on Windows, `windows`/ytrack whose variable is set.
+fn dir_from_env(own: &str, xdg: &str, windows: &str) -> Option<PathBuf> {
+    let set = |name: &str| Some(env(name)).filter(|v| !v.is_empty());
+    if let Some(dir) = set(own) {
+        return Some(dir.into());
+    }
+    set(xdg)
+        .or_else(|| set(windows).filter(|_| cfg!(windows)))
+        .map(|base| Path::new(&base).join("ytrack"))
+}
+
+fn config_dir() -> Result<PathBuf> {
+    if let Some(dir) = dir_from_env("YTRACK_CONFIG_DIR", "XDG_CONFIG_HOME", "AppData") {
+        return Ok(dir);
+    }
+    match home() {
+        Ok(home) => Ok(Path::new(&home).join(".config").join("ytrack")),
+        Err(e) => other(format!("cannot locate the config directory: {e}")),
+    }
+}
+
+/// Where ytrack keeps what it can rebuild; None when no directory is known.
+fn cache_dir() -> Option<PathBuf> {
+    dir_from_env("YTRACK_CACHE_DIR", "XDG_CACHE_HOME", "LocalAppData").or_else(|| {
+        let base = if cfg!(target_os = "macos") {
+            "Library/Caches"
+        } else {
+            ".cache"
+        };
+        Some(Path::new(&home().ok()?).join(base).join("ytrack"))
+    })
+}
+
+/// Reads a YAML file; a missing one is empty. `read` returns None for a document of another shape,
+/// which is an error: taking it as empty would lose it on the next save.
+fn read_yaml<T: Default>(path: &Path, read: impl FnOnce(&Yaml) -> Option<T>) -> Result<T> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(T::default()),
-        Err(e) => return Err(Fault::Other(format!("open {}: {e}", path.display()))),
+        Err(e) => return other(format!("open {}: {}", path.display(), os_error(&e))),
     };
+    // Neither message quotes the file: credentials.yml holds tokens.
     let docs = Yaml::load_from_str(&text)
         .map_err(|_| Fault::Other(format!("invalid {}: not valid YAML", path.display())))?;
-    Ok(docs.first().map_or_else(T::default, read))
+    match docs.first() {
+        None => Ok(T::default()),
+        Some(doc) => read(doc).ok_or_else(|| {
+            Fault::Other(format!("invalid {}: unexpected contents", path.display()))
+        }),
+    }
 }
 
-fn text(y: &Yaml, key: &str) -> String {
-    y.as_mapping_get(key)
-        .and_then(|v| v.as_str())
-        .unwrap_or_default()
-        .to_string()
+/// A scalar's text; None for a list or a mapping. Go reads any scalar into a string.
+fn scalar(y: &Yaml) -> Option<String> {
+    Some(match y {
+        Yaml::Value(Scalar::Null) => String::new(),
+        Yaml::Value(Scalar::Boolean(b)) => b.to_string(),
+        Yaml::Value(Scalar::Integer(i)) => i.to_string(),
+        Yaml::Value(Scalar::FloatingPoint(f)) => f.to_string(),
+        Yaml::Value(Scalar::String(s)) => s.to_string(),
+        _ => return None,
+    })
 }
 
+/// The entries of a mapping, with null as an empty one.
+fn entries<'a, 'y>(y: &'a Yaml<'y>) -> Option<Vec<(String, &'a Yaml<'y>)>> {
+    match y {
+        Yaml::Value(Scalar::Null) => Some(vec![]),
+        _ => y
+            .as_mapping()?
+            .iter()
+            .map(|(k, v)| Some((scalar(k)?, v)))
+            .collect(),
+    }
+}
+
+/// Whether yaml.v3 would read a plain `s` as something other than a string, or YAML 1.1 would.
+fn needs_quotes(s: &str) -> bool {
+    let words = [
+        "", "~", "null", "true", "false", "y", "n", "yes", "no", "on", "off", "<<", ".nan", ".inf",
+        "+.inf", "-.inf",
+    ];
+    if words.contains(&s.to_ascii_lowercase().as_str()) {
+        return true;
+    }
+    if !s.starts_with(|c: char| c.is_ascii_digit() || "+-.".contains(c)) {
+        return false;
+    }
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    // Dates, and any other text that starts like one: quotes never change a string.
+    if s.get(..4).is_some_and(digits) && s[4..].starts_with('-') {
+        return true;
+    }
+    let plain = s.replace('_', "");
+    let unsigned = plain.trim_start_matches(['+', '-']);
+    let radix = |prefix: &str, radix| {
+        unsigned
+            .strip_prefix(prefix)
+            .is_some_and(|d| u64::from_str_radix(d, radix).is_ok())
+    };
+    let number = plain
+        .chars()
+        .all(|c| c.is_ascii_digit() || "+-.eE".contains(c))
+        && plain.parse::<f64>().is_ok();
+    // Base 60, as in 1:30:15.5.
+    let sixty = unsigned.rsplit_once(':').is_some_and(|(head, last)| {
+        head.split(':').all(digits) && digits(last.split('.').next().unwrap_or_default())
+    });
+    number
+        || sixty
+        || radix("0x", 16)
+        || radix("0X", 16)
+        || radix("0o", 8)
+        || radix("0O", 8)
+        || radix("0b", 2)
+        || radix("0B", 2)
+}
+
+/// `s` as yaml.v3 writes it: plain when that reads back as the same string, else quoted.
+fn yaml_string(s: &str) -> String {
+    let odd = |c: char| {
+        c.is_control() || c as u32 > 0xffff || matches!(c, '\u{2028}' | '\u{2029}' | '\u{feff}')
+    };
+    if needs_quotes(s) || s.contains(odd) {
+        let mut out = String::from("\"");
+        for c in s.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '\t' => out.push_str("\\t"),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                c if !odd(c) => out.push(c),
+                c if (c as u32) < 0x100 => out.push_str(&format!("\\x{:02X}", c as u32)),
+                c if (c as u32) < 0x1_0000 => out.push_str(&format!("\\u{:04X}", c as u32)),
+                c => out.push_str(&format!("\\U{:08X}", c as u32)),
+            }
+        }
+        return out + "\"";
+    }
+    let indicator = s.starts_with(|c: char| "#,[]{}&*!|>'\"%@`".contains(c))
+        || s.starts_with("---")
+        || s.starts_with("...")
+        || ["-", "?", ":"].contains(&s)
+        || ["- ", "? "].iter().any(|p| s.starts_with(p))
+        || s.contains(": ")
+        || s.ends_with(':')
+        || s.contains(" #");
+    if indicator || s.starts_with(' ') || s.ends_with(' ') {
+        return format!("'{}'", s.replace('\'', "''"));
+    }
+    s.into()
+}
+
+/// Writes `data` to `path` with mode 0600, creating its directory with mode 0700, through a
+/// temporary file and a rename.
+pub fn write_file_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let mut builder = std::fs::DirBuilder::new();
+    let mut options = std::fs::OpenOptions::new();
+    builder.recursive(true);
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+        builder.mode(0o700);
+        options.mode(0o600);
+    }
+    builder.create(dir)?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let tmp = dir.join(format!(".{name}.{}{nanos}", std::process::id()));
+    let written = options
+        .open(&tmp)
+        .and_then(|mut f| f.write_all(data))
+        .and_then(|()| std::fs::rename(&tmp, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
+}
+
+fn save(path: &Path, data: &str) -> Result<()> {
+    write_file_atomic(path, data.as_bytes())
+        .map_err(|e| Fault::Other(format!("write {}: {}", path.display(), os_error(&e))))
+}
+
+/// What is kept of a logged-in host; never its token.
+#[derive(Default, Clone, Debug, PartialEq)]
 pub struct HostEntry {
     pub key: String,
     pub url: String,
+    pub user: String,
+    pub auth: String,
+    /// Where login put the token: "keyring" or "file".
+    pub storage: String,
     pub paths: Vec<String>,
 }
 
+#[derive(Default, Debug, PartialEq)]
+struct Preferences {
+    browser: String,
+    timezone: String,
+    check_update: Option<bool>,
+    auto_upgrade: Option<bool>,
+}
+
+#[derive(Default)]
 pub struct Config {
-    dir: PathBuf,
-    default_host: String,
+    pub dir: PathBuf,
+    prefs: Preferences,
+    pub default_host: String,
+    /// Sorted by key.
     pub hosts: Vec<HostEntry>,
+}
+
+fn read_preferences(y: &Yaml) -> Option<Preferences> {
+    let mut prefs = Preferences::default();
+    for (key, value) in entries(y)? {
+        let text = scalar(value);
+        // yaml.v3 also takes YAML 1.1's words for a bool field.
+        let flag = || match text.as_deref()?.to_ascii_lowercase().as_str() {
+            "" => Some(None),
+            "true" | "yes" | "on" | "y" => Some(Some(true)),
+            "false" | "no" | "off" | "n" => Some(Some(false)),
+            _ => None,
+        };
+        match key.as_str() {
+            "browser" => prefs.browser = text?,
+            "timezone" => prefs.timezone = text?,
+            "check_update" => prefs.check_update = flag()?,
+            "auto_upgrade" => prefs.auto_upgrade = flag()?,
+            _ => {}
+        }
+    }
+    Some(prefs)
+}
+
+fn read_host(key: String, y: &Yaml) -> Option<HostEntry> {
+    let mut host = HostEntry {
+        key,
+        ..HostEntry::default()
+    };
+    for (name, value) in entries(y)? {
+        match name.as_str() {
+            "url" => host.url = scalar(value)?,
+            "user" => host.user = scalar(value)?,
+            "auth" => host.auth = scalar(value)?,
+            "storage" => host.storage = scalar(value)?,
+            "paths" if matches!(value, Yaml::Value(Scalar::Null)) => {}
+            "paths" => {
+                host.paths = value
+                    .as_sequence()?
+                    .iter()
+                    .map(scalar)
+                    .collect::<Option<_>>()?;
+            }
+            _ => {}
+        }
+    }
+    Some(host)
+}
+
+fn read_hosts(y: &Yaml) -> Option<(String, Vec<HostEntry>)> {
+    let (mut default_host, mut hosts) = (String::new(), vec![]);
+    for (key, value) in entries(y)? {
+        match key.as_str() {
+            "default_host" => default_host = scalar(value)?,
+            "hosts" => {
+                hosts = entries(value)?
+                    .into_iter()
+                    .map(|(key, v)| read_host(key, v))
+                    .collect::<Option<_>>()?;
+            }
+            _ => {}
+        }
+    }
+    hosts.sort_by(|a, b| a.key.cmp(&b.key));
+    Some((default_host, hosts))
 }
 
 impl Config {
     pub fn load() -> Result<Config> {
-        let dir = config_dir()?;
-        // Read for its errors, as the Go CLI does.
-        read_yaml(&dir.join("config.yml"), |_| ())?;
-        let (default_host, mut hosts) = read_yaml(&dir.join("hosts.yml"), |y| {
-            let mut hosts = vec![];
-            for (key, v) in y
-                .as_mapping_get("hosts")
-                .and_then(|h| h.as_mapping())
-                .into_iter()
-                .flatten()
-            {
-                let paths = v
-                    .as_mapping_get("paths")
-                    .and_then(|p| p.as_sequence())
-                    .into_iter()
-                    .flatten();
-                hosts.push(HostEntry {
-                    key: key.as_str().unwrap_or_default().to_string(),
-                    url: text(v, "url"),
-                    paths: paths.filter_map(|p| p.as_str()).map(String::from).collect(),
-                });
-            }
-            (text(y, "default_host"), hosts)
-        })?;
-        hosts.sort_by(|a, b| a.key.cmp(&b.key));
+        Config::load_from(config_dir()?)
+    }
+
+    fn load_from(dir: PathBuf) -> Result<Config> {
+        let prefs = read_yaml(&dir.join("config.yml"), read_preferences)?;
+        let (default_host, hosts) = read_yaml(&dir.join("hosts.yml"), read_hosts)?;
         Ok(Config {
             dir,
+            prefs,
             default_host,
             hosts,
         })
     }
 
-    fn host(&self, key: &str) -> Option<&HostEntry> {
+    pub fn browser(&self) -> &str {
+        &self.prefs.browser
+    }
+
+    pub fn host(&self, key: &str) -> Option<&HostEntry> {
         self.hosts.iter().find(|h| h.key == key)
+    }
+
+    pub fn host_keys(&self) -> Vec<String> {
+        self.hosts.iter().map(|h| h.key.clone()).collect()
+    }
+
+    fn others(&self, key: &str) -> Vec<String> {
+        self.host_keys().into_iter().filter(|k| k != key).collect()
+    }
+
+    /// Adds or replaces a host, keeping the folder paths of the entry it replaces. The first host
+    /// becomes the default.
+    pub fn set_host(&mut self, mut entry: HostEntry) {
+        if self.default_host.is_empty() {
+            self.default_host.clone_from(&entry.key);
+        }
+        match self.hosts.binary_search_by(|h| h.key.cmp(&entry.key)) {
+            Ok(at) => {
+                if entry.paths.is_empty() {
+                    entry.paths = std::mem::take(&mut self.hosts[at].paths);
+                }
+                self.hosts[at] = entry;
+            }
+            Err(at) => self.hosts.insert(at, entry),
+        }
+    }
+
+    /// Removes a host. If it was the default, the first one left becomes the default.
+    pub fn remove_host(&mut self, key: &str) {
+        self.hosts.retain(|h| h.key != key);
+        if self.default_host == key {
+            self.default_host = self
+                .hosts
+                .first()
+                .map(|h| h.key.clone())
+                .unwrap_or_default();
+        }
+    }
+
+    fn hosts_yaml(&self) -> String {
+        let mut out = String::new();
+        if !self.default_host.is_empty() {
+            out += &format!("default_host: {}\n", yaml_string(&self.default_host));
+        }
+        if !self.hosts.is_empty() {
+            out += "hosts:\n";
+        }
+        for h in &self.hosts {
+            out += &format!("    {}:\n", yaml_string(&h.key));
+            out += &format!("        url: {}\n", yaml_string(&h.url));
+            for (name, value) in [
+                ("user", &h.user),
+                ("auth", &h.auth),
+                ("storage", &h.storage),
+            ] {
+                if !value.is_empty() {
+                    out += &format!("        {name}: {}\n", yaml_string(value));
+                }
+            }
+            if !h.paths.is_empty() {
+                out += "        paths:\n";
+            }
+            for p in &h.paths {
+                out += &format!("            - {}\n", yaml_string(p));
+            }
+        }
+        if out.is_empty() { "{}\n".into() } else { out }
+    }
+
+    /// Writes hosts.yml, and config.yml when a preference is set.
+    pub fn save(&self) -> Result<()> {
+        save(&self.dir.join("hosts.yml"), &self.hosts_yaml())?;
+        if self.prefs == Preferences::default() {
+            return Ok(());
+        }
+        let mut out = String::new();
+        for (name, value) in [
+            ("browser", &self.prefs.browser),
+            ("timezone", &self.prefs.timezone),
+        ] {
+            if !value.is_empty() {
+                out += &format!("{name}: {}\n", yaml_string(value));
+            }
+        }
+        for (name, value) in [
+            ("check_update", self.prefs.check_update),
+            ("auto_upgrade", self.prefs.auto_upgrade),
+        ] {
+            if let Some(on) = value {
+                out += &format!("{name}: {on}\n");
+            }
+        }
+        save(&self.dir.join("config.yml"), &out)
+    }
+
+    /// The stored path of a host that names the same path as `glob`.
+    pub fn find_path(&self, key: &str, glob: &str) -> Option<&str> {
+        let paths = &self.host(key)?.paths;
+        paths
+            .iter()
+            .find(|p| PathOs::HERE.same(p, glob))
+            .map(String::as_str)
+    }
+
+    pub fn add_path(&mut self, key: &str, glob: &str) {
+        if self.find_path(key, glob).is_none()
+            && let Some(h) = self.hosts.iter_mut().find(|h| h.key == key)
+        {
+            h.paths.push(glob.into());
+        }
+    }
+
+    /// Removes a path and says whether it was there.
+    pub fn remove_path(&mut self, key: &str, glob: &str) -> bool {
+        let Some(h) = self.hosts.iter_mut().find(|h| h.key == key) else {
+            return false;
+        };
+        let before = h.paths.len();
+        h.paths.retain(|p| !PathOs::HERE.same(p, glob));
+        h.paths.len() < before
     }
 }
 
+/// Tokens by host key: the OS keyring, or credentials.yml when the user asked for it. Nothing
+/// moves from the keyring to the file on its own.
+pub struct Store {
+    file: PathBuf,
+}
+
+/// Why a token was not stored.
+pub enum StoreFault {
+    NoKeyring(String),
+    File(Fault),
+}
+
+impl Store {
+    pub fn new(c: &Config) -> Store {
+        Store {
+            file: c.dir.join("credentials.yml"),
+        }
+    }
+
+    fn read(&self) -> Result<BTreeMap<String, String>> {
+        read_yaml(&self.file, |y| {
+            entries(y)?
+                .into_iter()
+                .map(|(k, v)| Some((k, scalar(v)?)))
+                .collect()
+        })
+    }
+
+    fn write(&self, tokens: &BTreeMap<String, String>) -> Result<()> {
+        if tokens.is_empty() {
+            return match std::fs::remove_file(&self.file) {
+                Err(e) if e.kind() != ErrorKind::NotFound => {
+                    other(format!("remove {}: {}", self.file.display(), os_error(&e)))
+                }
+                _ => Ok(()),
+            };
+        }
+        let lines = tokens
+            .iter()
+            .map(|(k, v)| format!("{}: {}\n", yaml_string(k), yaml_string(v)));
+        save(&self.file, &lines.collect::<String>())
+    }
+
+    /// Removes a host's token from the file and says whether there was one.
+    fn delete_from_file(&self, key: &str) -> Result<bool> {
+        let mut tokens = self.read()?;
+        if tokens.remove(key).is_none() {
+            return Ok(false);
+        }
+        self.write(&tokens).map(|()| true)
+    }
+
+    /// Stores a token and returns where it went: "keyring" or "file".
+    pub fn set(
+        &self,
+        key: &str,
+        token: &str,
+        insecure: bool,
+    ) -> std::result::Result<&'static str, StoreFault> {
+        if insecure {
+            let mut tokens = self.read().map_err(StoreFault::File)?;
+            tokens.insert(key.into(), token.into());
+            self.write(&tokens).map_err(StoreFault::File)?;
+            // The keyring would win over the file; without one there is nothing to remove.
+            let _ = keyring::delete(key);
+            return Ok("file");
+        }
+        keyring::set(key, token).map_err(StoreFault::NoKeyring)?;
+        // An earlier --insecure-storage login must not leave a plain-text copy behind.
+        self.delete_from_file(key).map_err(StoreFault::File)?;
+        Ok("keyring")
+    }
+
+    /// The stored token and its source, both empty when there is none. A keyring that fails is an
+    /// error unless the file has the token, so it never reads as "not logged in".
+    pub fn get(&self, key: &str) -> Result<(String, &'static str)> {
+        let found = keyring::get(key);
+        if let Ok(Some(token)) = &found
+            && !token.is_empty()
+        {
+            return Ok((token.clone(), "keyring"));
+        }
+        if let Some(token) = self.read()?.remove(key).filter(|t| !t.is_empty()) {
+            return Ok((token, "file"));
+        }
+        match found {
+            Err(e) => other(format!(
+                "could not read the token for {key} from the OS keyring: {e}"
+            )),
+            Ok(_) => Ok((String::new(), "")),
+        }
+    }
+
+    /// Removes a token from the keyring and the file. A keyring failure counts only when the file
+    /// had no copy: a host saved with --insecure-storage may have no keyring at all.
+    pub fn delete(&self, key: &str) -> Result<()> {
+        let removed = keyring::delete(key);
+        let in_file = self.delete_from_file(key)?;
+        match removed {
+            Err(e) if !in_file => other(format!(
+                "could not remove the token from the OS keyring: {e}"
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Host {
     pub url: String,
     pub key: String,
@@ -113,36 +602,68 @@ impl Host {
         if s.is_empty() {
             return usage("host is empty");
         }
-        let q = quoted(input);
-        let (scheme, rest) = s.split_once("://").unwrap_or(("https", s));
+        let with_scheme = if s.contains("://") {
+            s.to_string()
+        } else {
+            format!("https://{s}")
+        };
+        let invalid = |why: String| usage(format!("invalid host {}: {why}", quoted(input)));
+        // As Go's url.Parse words its errors.
+        let unparsable = |why: String| invalid(format!("parse {}: {why}", quoted(&with_scheme)));
+        if with_scheme.contains(|c: char| c.is_ascii_control()) {
+            return unparsable("net/url: invalid control character in URL".into());
+        }
+        let (scheme, rest) = with_scheme.split_once("://").unwrap_or_default();
         let scheme = scheme.to_ascii_lowercase();
         if scheme != "https" && scheme != "http" {
-            return usage(format!("invalid host {q}: scheme must be http or https"));
+            return invalid("scheme must be http or https".into());
         }
         let rest = rest.split(['?', '#']).next().unwrap_or_default();
         let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-        if authority.is_empty() {
-            return usage(format!("invalid host {q}: missing hostname"));
-        }
-        if authority.contains('@') {
-            return usage(format!(
-                "invalid host {q}: credentials in the URL are not allowed"
+        let (user, authority) = authority
+            .rsplit_once('@')
+            .map_or((None, authority), |(u, a)| (Some(u), a));
+        if let Some(c) = authority.chars().find(|c| " \\^`{|}".contains(*c)) {
+            return unparsable(format!(
+                "invalid character {} in host name",
+                quoted(&c.to_string())
             ));
+        }
+        let (name, port) = match authority.rsplit_once(':') {
+            Some((n, p)) if !authority.ends_with(']') => (n, p),
+            _ => (authority, ""),
+        };
+        if !port.bytes().all(|b| b.is_ascii_digit()) {
+            return unparsable(format!(
+                "invalid port {} after host",
+                quoted(&format!(":{port}"))
+            ));
+        }
+        if authority.is_empty() {
+            return invalid("missing hostname".into());
+        }
+        if user.is_some() {
+            return invalid("credentials in the URL are not allowed".into());
         }
         let path = path.trim_end_matches('/');
         let path = path
             .strip_suffix("/api")
             .unwrap_or(path)
             .trim_end_matches('/');
-        let (name, port) = match authority.rsplit_once(':') {
-            Some((n, p)) if !authority.ends_with(']') => (n, p),
-            _ => (authority, ""),
-        };
-        let mut key = if name.starts_with('[') {
-            name.to_ascii_lowercase()
-        } else {
-            idna::domain_to_ascii(name)
-                .or_else(|_| usage(format!("invalid host {q}: invalid hostname")))?
+        let bare = name.trim_start_matches('[').trim_end_matches(']');
+        // One host has one key, so names are stored as punycode and addresses in their short form.
+        let mut key = match bare.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
+            Ok(IpAddr::V4(ip)) => ip.to_string(),
+            Ok(IpAddr::V6(ip)) => format!("[{ip}]"),
+            Err(_) => match Uts46::new().to_ascii(
+                bare.as_bytes(),
+                AsciiDenyList::STD3,
+                Hyphens::Check,
+                DnsLength::Ignore,
+            ) {
+                Ok(name) => name.into_owned(),
+                Err(_) => return invalid(format!("idna: {}", idna_fault(bare))),
+            },
         };
         if !port.is_empty() && port != if scheme == "https" { "443" } else { "80" } {
             key = format!("{key}:{port}");
@@ -154,6 +675,10 @@ impl Host {
         })
     }
 
+    pub fn is_https(&self) -> bool {
+        self.url.starts_with("https://")
+    }
+
     fn is_loopback(&self) -> bool {
         let authority = self.key.split('/').next().unwrap_or_default();
         let name = authority
@@ -162,8 +687,152 @@ impl Host {
             .map_or(authority, |(n, _)| n);
         name == "localhost"
             || name.ends_with(".localhost")
-            || name.starts_with("127.")
-            || name == "[::1]"
+            || name
+                .trim_matches(['[', ']'])
+                .parse::<IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    }
+}
+
+/// Why a name is not a host name, in the words of golang.org/x/net/idna.
+fn idna_fault(name: &str) -> String {
+    let bad = |c: &char| c.is_ascii() && !c.is_ascii_alphanumeric() && *c != '-' && *c != '.';
+    if let Some(c) = name.chars().find(bad) {
+        return format!("disallowed rune U+{:04X}", c as u32);
+    }
+    let hyphens = |l: &&str| {
+        l.starts_with('-') || l.ends_with('-') || l.as_bytes().get(2..4) == Some(b"--".as_slice())
+    };
+    let label = name.split('.').find(hyphens).unwrap_or(name);
+    format!("invalid label {}", quoted(label))
+}
+
+/// How paths compare: macOS and Windows ignore case, and Windows also takes \ as a separator and
+/// a drive letter as the root. A value rather than cfg!, so tests cover every OS from one machine.
+#[derive(Clone, Copy, PartialEq)]
+#[cfg_attr(not(test), allow(dead_code))] // Each build uses one; the tests use all three.
+enum PathOs {
+    Linux,
+    Mac,
+    Windows,
+}
+
+impl PathOs {
+    const HERE: PathOs = if cfg!(windows) {
+        PathOs::Windows
+    } else if cfg!(target_os = "macos") {
+        PathOs::Mac
+    } else {
+        PathOs::Linux
+    };
+
+    fn slashes(self, p: &str) -> String {
+        if self == PathOs::Windows {
+            p.replace('\\', "/")
+        } else {
+            p.into()
+        }
+    }
+
+    /// The form two paths are compared in.
+    fn fold(self, p: &str) -> String {
+        let p = self.slashes(p);
+        if self == PathOs::Linux {
+            p
+        } else {
+            p.to_lowercase()
+        }
+    }
+
+    fn same(self, a: &str, b: &str) -> bool {
+        self.fold(a) == self.fold(b)
+    }
+
+    fn has_drive(self, p: &str) -> bool {
+        self == PathOs::Windows
+            && matches!(p.as_bytes(), [d, b':', b'/', ..] if d.is_ascii_alphabetic())
+    }
+
+    /// Why `glob` cannot be a host path: it is absolute or starts with ~/, and its only wildcards
+    /// are * and **.
+    fn validate(self, glob: &str) -> std::result::Result<(), String> {
+        if glob.is_empty() {
+            return Err("empty path".into());
+        }
+        let bad = glob
+            .chars()
+            .find(|c| "?[]{}".contains(*c))
+            .or_else(|| glob.starts_with('!').then_some('!'));
+        if let Some(c) = bad {
+            return Err(format!(
+                "unsupported '{c}' in path {}: use * and ** only, e.g. /home/me/work/**",
+                quoted(glob)
+            ));
+        }
+        if is_home(glob) {
+            return expand_home(glob).map(|_| ());
+        }
+        let g = self.slashes(glob);
+        if !g.starts_with('/') && !self.has_drive(&g) {
+            return Err(format!(
+                "path {} is not absolute: start it with / or ~/",
+                quoted(glob)
+            ));
+        }
+        Ok(())
+    }
+
+    /// The length of the text before the first wildcard when `glob` matches one of `dirs`.
+    fn matches(self, glob: &str, dirs: &[String]) -> Option<usize> {
+        self.validate(glob).ok()?;
+        let g = self.slashes(&expand_home(glob).ok()?);
+        let g = if g.len() > 1 {
+            g.trim_end_matches('/')
+        } else {
+            &g
+        };
+        let folded = self.fold(g);
+        dirs.iter()
+            .any(|d| glob_match(&folded, &clean(&self.fold(d))))
+            .then(|| g.find('*').unwrap_or(g.len()))
+    }
+}
+
+pub fn validate_path_glob(glob: &str) -> std::result::Result<(), String> {
+    PathOs::HERE.validate(glob)
+}
+
+fn is_home(glob: &str) -> bool {
+    glob == "~" || glob.starts_with("~/") || glob.starts_with("~\\")
+}
+
+fn expand_home(glob: &str) -> std::result::Result<String, String> {
+    if !is_home(glob) {
+        return Ok(glob.into());
+    }
+    let home = home().map_err(|e| format!("cannot expand ~ in {}: {e}", quoted(glob)))?;
+    Ok(PathOs::HERE.slashes(&home) + &glob[1..])
+}
+
+/// Go's path.Clean for a slash-separated path: no empty, "." or ".." parts.
+fn clean(p: &str) -> String {
+    let rooted = p.starts_with('/');
+    let mut parts: Vec<&str> = vec![];
+    for part in p.split('/') {
+        match part {
+            "" | "." => {}
+            ".." if parts.last().is_some_and(|l| *l != "..") => {
+                parts.pop();
+            }
+            ".." if rooted => {}
+            part => parts.push(part),
+        }
+    }
+    let joined = parts.join("/");
+    match (rooted, joined.is_empty()) {
+        (true, _) => format!("/{joined}"),
+        (false, true) => ".".into(),
+        (false, false) => joined,
     }
 }
 
@@ -203,6 +872,165 @@ fn glob_match(glob: &str, path: &str) -> bool {
     }
 }
 
+/// The host whose glob matches one of `dirs` with the longest text before its first wildcard, and
+/// that glob. A tie goes to the first host key, except between two globs that differ only by case.
+fn host_for_path(c: &Config, dirs: &[String], os: PathOs) -> Result<Option<(String, String)>> {
+    let mut top: Vec<(&str, &str)> = vec![];
+    let mut best = 0;
+    for h in &c.hosts {
+        for glob in &h.paths {
+            match os.matches(glob, dirs) {
+                Some(len) if top.is_empty() || len > best => {
+                    top = vec![(h.key.as_str(), glob.as_str())];
+                    best = len;
+                }
+                Some(len) if len == best => top.push((&h.key, glob)),
+                _ => {}
+            }
+        }
+    }
+    for (i, a) in top.iter().enumerate() {
+        if let Some(b) = top[i + 1..]
+            .iter()
+            .find(|b| os != PathOs::Linux && a.0 != b.0 && a.1 != b.1 && os.same(a.1, b.1))
+        {
+            return other(format!(
+                "cannot pick a host by folder: path {} of {} and path {} of {} differ only by \
+                 case, and case does not matter on this OS; remove one with `ytrack auth paths --remove`",
+                quoted(a.1),
+                a.0,
+                quoted(b.1),
+                b.0
+            ));
+        }
+    }
+    Ok(top
+        .first()
+        .map(|(key, glob)| (key.to_string(), glob.to_string())))
+}
+
+fn display(p: &Path) -> String {
+    let text = p.to_string_lossy();
+    // Windows resolves links to a path with this prefix, which no glob has.
+    text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
+}
+
+/// The working directory as the shell names it and, when it differs, with its links resolved.
+fn work_dirs() -> Vec<String> {
+    let Ok(real) = std::env::current_dir().and_then(std::fs::canonicalize) else {
+        return vec![];
+    };
+    let named = PathBuf::from(env("PWD"));
+    let mut dirs = vec![];
+    if named.is_absolute() && std::fs::canonicalize(&named).is_ok_and(|p| p == real) {
+        dirs.push(display(&named));
+    }
+    let real = display(&real);
+    if !dirs.contains(&real) {
+        dirs.push(real);
+    }
+    dirs
+}
+
+/// The folder in the main checkout that stands for `dir` in a linked git worktree, read from the
+/// worktree's .git file and its commondir file, so no git binary is needed. None in a main
+/// checkout, a submodule and outside a repository.
+fn main_checkout(dir: &str) -> Option<String> {
+    let dir = Path::new(dir);
+    let root = dir.ancestors().find(|d| d.join(".git").exists())?;
+    if root.join(".git").is_dir() {
+        return None;
+    }
+    let gitdir = path_in_file(&root.join(".git"), "gitdir: ", root)?;
+    let common = path_in_file(&gitdir.join("commondir"), "", &gitdir)?;
+    let main = common.parent()?;
+    // A bare repository has no checkout: the folder that holds it stands for one.
+    if common.file_name().is_none_or(|n| n != ".git") {
+        return Some(display(main));
+    }
+    Some(display(&main.join(dir.strip_prefix(root).ok()?)))
+}
+
+/// The path after `prefix` in a one-line file; a relative one is taken against `base`.
+fn path_in_file(file: &Path, prefix: &str, base: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let path = text.lines().next()?.trim().strip_prefix(prefix)?;
+    if path.is_empty() {
+        return None;
+    }
+    let joined = PathOs::HERE.slashes(&base.join(path).to_string_lossy());
+    Some(clean(&joined).into())
+}
+
+/// Why a host was picked.
+#[derive(Clone, Default, Debug)]
+pub struct Resolution {
+    /// "flag", "url", "env", "key", "path", "path (main checkout)" or "default".
+    pub source: &'static str,
+    /// The path that matched, when a folder rule picked the host.
+    pub glob: String,
+    /// The project of the issue key, when that picked the host.
+    project: String,
+}
+
+pub const MAIN_CHECKOUT: &str = "path (main checkout)";
+
+impl Resolution {
+    fn from(source: &'static str) -> Resolution {
+        Resolution {
+            source,
+            ..Resolution::default()
+        }
+    }
+
+    /// Completes "<host> chosen ...".
+    fn why(&self) -> String {
+        match self.source {
+            "flag" => "by --host".into(),
+            "url" => "by the issue URL".into(),
+            "env" => "by YTRACK_HOST".into(),
+            "key" => format!("because it has project {}", self.project),
+            "path" => format!("by the folder rule {}", self.glob),
+            MAIN_CHECKOUT => format!(
+                "by the folder rule {} (this worktree's main checkout)",
+                self.glob
+            ),
+            _ => "as the default host".into(),
+        }
+    }
+}
+
+/// The host a folder rule picks here. When none matches and this is a linked git worktree, the
+/// rules are matched against its main checkout, so a worktree kept elsewhere gets the same host.
+fn folder_rule(c: &Config) -> Result<Option<(String, Resolution)>> {
+    if c.hosts.iter().all(|h| h.paths.is_empty()) {
+        return Ok(None);
+    }
+    let dirs = work_dirs();
+    let mut source = "path";
+    let mut found = host_for_path(c, &dirs, PathOs::HERE)?;
+    if found.is_none() {
+        let main: Vec<String> = dirs.iter().filter_map(|d| main_checkout(d)).collect();
+        source = MAIN_CHECKOUT;
+        found = host_for_path(c, &main, PathOs::HERE)?;
+    }
+    Ok(found.map(|(key, glob)| {
+        let mut why = Resolution::from(source);
+        why.glob = glob;
+        (key, why)
+    }))
+}
+
+/// The logged-in hosts among `keys` that a command run here may ask or name: a host tied to
+/// folders by `auth paths` is left out unless a folder rule picks it here.
+fn suggestable(c: &Config, keys: &[String]) -> Vec<String> {
+    let here = folder_rule(c).ok().flatten().map(|(key, _)| key);
+    keys.iter()
+        .filter(|k| c.host(k).is_none_or(|h| h.paths.is_empty()) || here.as_ref() == Some(k))
+        .cloned()
+        .collect()
+}
+
 /// A Go duration such as 30s, 1m30s or 1.5h.
 fn parse_go_duration(s: &str) -> Option<Duration> {
     let number = |c: char| c.is_ascii_digit() || c == '.';
@@ -226,6 +1054,212 @@ fn parse_go_duration(s: &str) -> Option<Duration> {
     (ms > 0.0).then(|| Duration::from_millis((ms as u64).max(1)))
 }
 
+/// How long an answer to "does this host have project P" is trusted.
+const PROJECT_TTL_MS: i64 = 7 * 24 * 3_600_000;
+
+#[derive(Serialize, Deserialize)]
+struct ProjectEntry {
+    has: bool,
+    checked: String,
+}
+
+/// Which hosts have which projects, by "<service URL> <PROJECT>". Only a hint: a missing, old or
+/// unreadable file means "unknown", and a failed write is ignored.
+struct ProjectCache {
+    file: PathBuf,
+}
+
+impl ProjectCache {
+    /// The entries with their times; one bad time spoils the file, as it does for Go.
+    fn read(&self) -> BTreeMap<String, (ProjectEntry, i64)> {
+        let read = || {
+            let text = std::fs::read(&self.file).ok()?;
+            serde_json::from_slice::<BTreeMap<String, ProjectEntry>>(&text)
+                .ok()?
+                .into_iter()
+                .map(|(k, e)| {
+                    let at = parse_rfc3339(&e.checked)?;
+                    Some((k, (e, at)))
+                })
+                .collect::<Option<_>>()
+        };
+        read().unwrap_or_default()
+    }
+
+    fn lookup(&self, url: &str, project: &str, now: i64) -> Option<bool> {
+        let (e, at) = self.read().remove(&format!("{url} {project}"))?;
+        (0..=PROJECT_TTL_MS).contains(&(now - at)).then_some(e.has)
+    }
+
+    fn store(&self, url: &str, project: &str, has: bool, now: i64) {
+        let mut all: BTreeMap<String, ProjectEntry> = self
+            .read()
+            .into_iter()
+            .filter(|(_, (_, at))| now - at <= PROJECT_TTL_MS)
+            .map(|(k, (e, _))| (k, e))
+            .collect();
+        let checked = rfc3339(now);
+        all.insert(format!("{url} {project}"), ProjectEntry { has, checked });
+        if let Ok(text) = serde_json::to_vec(&all) {
+            let _ = write_file_atomic(&self.file, &text);
+        }
+    }
+}
+
+/// Epoch milliseconds of an RFC 3339 time, with any fraction and offset.
+fn parse_rfc3339(s: &str) -> Option<i64> {
+    let number = |from: usize, to: usize| s.get(from..to)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
+    let (hour, minute, second) = (number(11, 13)?, number(14, 16)?, number(17, 19)?);
+    let rest = s.get(19..)?;
+    let at = rest.find(['Z', '+', '-'])?;
+    let millis = match rest[..at].strip_prefix('.') {
+        Some(f) => format!("{f:0<3}").get(..3)?.parse().ok()?,
+        None => 0,
+    };
+    let offset = match rest[at..].split_at(1) {
+        ("Z", "") => 0,
+        (sign, hm) => {
+            let (h, m) = hm.split_once(':')?;
+            let minutes = h.parse::<i64>().ok()? * 60 + m.parse::<i64>().ok()?;
+            if sign == "-" { -minutes } else { minutes }
+        }
+    };
+    // Howard Hinnant's civil-to-days algorithm.
+    let y = if month <= 2 { year - 1 } else { year };
+    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+    let yoe = y.rem_euclid(400);
+    let days = y.div_euclid(400) * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    let secs = days * 86_400 + hour * 3600 + (minute - offset) * 60 + second;
+    Some(secs * 1000 + millis)
+}
+
+/// The project of a readable issue ID, in capitals: APP for app-123. None for a database ID.
+fn issue_project(id: &str) -> Option<String> {
+    let (project, number) = id.rsplit_once('-')?;
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    (project.starts_with(|c: char| c.is_ascii_alphabetic())
+        && project.chars().all(word)
+        && !number.is_empty()
+        && number.bytes().all(|b| b.is_ascii_digit()))
+    .then(|| project.to_ascii_uppercase())
+}
+
+fn is_not_found(f: &Fault) -> bool {
+    matches!(f, Fault::Api { status: 404, .. })
+}
+
+fn with_suffix(f: Fault, suffix: &str) -> Fault {
+    match f {
+        Fault::Api { status, code, msg } => Fault::Api {
+            status,
+            code,
+            msg: msg + suffix,
+        },
+        f => f,
+    }
+}
+
+/// Ends a not-found when a host tied to other folders might own the key: how to pick another host,
+/// without naming that one.
+const PICK_HINT: &str = "; to use another logged-in host, pass --host <host>, or tie this folder \
+    to it with `ytrack auth paths add '<dir>/**' --host <host>`";
+
+/// Asks which logged-in hosts have a project.
+struct Probe<'a> {
+    app: &'a App,
+    c: &'a Config,
+    project: &'a str,
+    cache: Option<ProjectCache>,
+}
+
+impl Probe<'_> {
+    /// Whether the host has the project and whether the cache said so; None when unknown. Without
+    /// `lookup` only the cache is asked, and with `refresh` only the host.
+    fn has(&self, key: &str, lookup: bool, refresh: bool) -> Option<(bool, bool)> {
+        // By URL, so a key logged in again at another URL does not reuse old answers.
+        let host = Host::parse(&self.c.host(key)?.url).ok()?;
+        let cache = self.cache.as_ref();
+        if !refresh
+            && let Some(has) = cache.and_then(|c| c.lookup(&host.url, self.project, now_ms()))
+        {
+            return Some((has, true));
+        }
+        if !lookup {
+            return None;
+        }
+        let (token, _) = Store::new(self.c).get(key).ok()?;
+        if token.is_empty() {
+            return None;
+        }
+        let has = has_project(&self.app.client_for(&host, token), self.project).ok()?;
+        if let Some(cache) = cache {
+            cache.store(&host.url, self.project, has, now_ms());
+        }
+        Some((has, false))
+    }
+
+    /// The hosts in `others` that have the project, and whether the answer for `picked` was
+    /// cached. None when `picked` has it or an answer is unknown.
+    fn owners(&self, picked: &str, others: &[String], lookup: bool) -> Option<(Vec<String>, bool)> {
+        let (has, cached) = self.has(picked, lookup, false)?;
+        if has {
+            return None;
+        }
+        let mut owners = vec![];
+        for key in others {
+            if self.has(key, lookup, false)?.0 {
+                owners.push(key.clone());
+            }
+        }
+        Some((owners, cached))
+    }
+
+    /// The only other host with the project. Before a write, a cached "`picked` lacks it" is asked
+    /// again: the project may be new.
+    fn owner(&self, picked: &str, others: &[String], write: bool) -> Option<String> {
+        let (mut owners, cached) = self.owners(picked, others, write)?;
+        if owners.len() != 1 || (write && cached && self.has(picked, true, true)?.0) {
+            return None;
+        }
+        owners.pop()
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ShortName {
+    short_name: Option<String>,
+}
+
+/// Whether the account can see the project: pages through the projects up to the first match. A
+/// server may cap $top, so only a page shorter than the first one, or an empty one, is the last.
+fn has_project(client: &Client, project: &str) -> Result<bool> {
+    let started = Instant::now();
+    let (mut skip, mut full) = (0, 0);
+    loop {
+        let path = format!("/api/admin/projects?fields=shortName&$skip={skip}&$top=100");
+        let page: Vec<ShortName> = client.json("GET", &path, None)?;
+        let named = |p: &ShortName| {
+            let name = p.short_name.as_deref().unwrap_or_default();
+            name.to_lowercase() == project.to_lowercase()
+        };
+        if page.iter().any(named) {
+            return Ok(true);
+        }
+        if page.is_empty() || page.len() < full {
+            return Ok(false);
+        }
+        if started.elapsed() > client.timeout * 10 {
+            return other("paginated request stopped");
+        }
+        if full == 0 {
+            full = page.len();
+        }
+        skip += page.len();
+    }
+}
+
 /// What a run knows before its command starts.
 pub struct App {
     pub io: Io,
@@ -235,17 +1269,18 @@ pub struct App {
 }
 
 impl App {
-    /// --host, $YTRACK_HOST, a folder rule, then the default host; and why.
-    fn pick_host(&self, c: &Config) -> Result<(Host, String, bool)> {
-        let from_env = env("YTRACK_HOST");
-        let (input, why, explicit) = if !self.host_flag.is_empty() {
-            (self.host_flag.clone(), "by --host".into(), true)
-        } else if !from_env.is_empty() {
-            (from_env, "by YTRACK_HOST".into(), true)
-        } else if let Some((key, glob)) = folder_rule(c) {
-            (key, format!("by the folder rule {glob}"), false)
-        } else {
-            (c.default_host.clone(), "as the default host".into(), false)
+    /// Picks the host and says why: --host, the service URL of an issue URL argument ("" without
+    /// one), $YTRACK_HOST, a folder rule, then the default host. A known host keeps its stored URL.
+    pub fn resolve_host(&self, c: &Config, service_url: &str) -> Result<(Host, Resolution)> {
+        let named = [
+            ("flag", self.host_flag.clone()),
+            ("url", service_url.to_string()),
+            ("env", env("YTRACK_HOST")),
+        ];
+        let (input, why) = match named.into_iter().find(|(_, v)| !v.is_empty()) {
+            Some((source, input)) => (input, Resolution::from(source)),
+            None => folder_rule(c)?
+                .unwrap_or_else(|| (c.default_host.clone(), Resolution::from("default"))),
         };
         if input.is_empty() {
             return Err(Fault::Auth(
@@ -253,106 +1288,221 @@ impl App {
             ));
         }
         let host = Host::parse(&input)?;
-        match c.host(&host.key) {
-            Some(e) if !e.url.is_empty() => Ok((Host::parse(&e.url)?, why, explicit)),
-            _ => Ok((host, why, explicit)),
-        }
+        let stored = c.host(&host.key).filter(|e| !e.url.is_empty());
+        let stored = stored.and_then(|e| Host::parse(&e.url).ok());
+        Ok((stored.unwrap_or(host), why))
     }
 
-    fn token(&self, c: &Config, host: &Host, explicit: bool) -> Result<String> {
+    /// The token for a host and where it came from, both empty when there is none. $YTRACK_TOKEN
+    /// wins; sending it to a host that is neither logged in nor named by the user is worth a
+    /// warning.
+    pub fn resolve_token(
+        &self,
+        c: &Config,
+        host: &Host,
+        why: &Resolution,
+    ) -> Result<(String, &'static str)> {
         let given = env("YTRACK_TOKEN");
-        if !given.is_empty() {
-            if c.host(&host.key).is_none() && !explicit {
-                eprintln!(
-                    "! sending YTRACK_TOKEN to {}, which is not a logged-in host in hosts.yml",
-                    host.key
-                );
-            }
-            return Ok(given);
+        if given.is_empty() {
+            return Store::new(c).get(&host.key);
         }
-        if let Some(token) = keyring::get(&host.key)? {
-            return Ok(token);
+        if c.host(&host.key).is_none() && !matches!(why.source, "flag" | "env") {
+            warn(&format!(
+                "sending YTRACK_TOKEN to {}, which is not a logged-in host in hosts.yml",
+                host.key
+            ));
         }
-        read_yaml(&c.dir.join("credentials.yml"), |y| text(y, &host.key))
+        Ok((given, "YTRACK_TOKEN"))
     }
 
-    /// A client for the host and token this run resolves to; exit 4 when either is missing.
-    pub fn client(&self) -> Result<(Client, Host)> {
-        let c = Config::load()?;
-        let (host, why, explicit) = self.pick_host(&c)?;
-        let key = &host.key;
-        let token = self.token(&c, &host, explicit)?;
-        if token.is_empty() {
-            return Err(Fault::Auth(format!(
-                "not logged in to {key}; run `ytrack auth login --host {key}` or set YTRACK_TOKEN"
-            )));
-        }
-        if host.url.starts_with("http://") && !host.is_loopback() {
-            eprintln!(
-                "! {} uses plain http; requests and tokens are sent unencrypted",
-                host.url
-            );
-        }
+    /// A client for a host and token that are already known.
+    pub fn client_for(&self, host: &Host, token: String) -> Client {
+        self.client_from(host, token, String::new())
+    }
+
+    fn client_from(&self, host: &Host, token: String, from: String) -> Client {
         let mut timeout = Duration::from_secs(60);
         let asked = env("YTRACK_TIMEOUT");
         if !asked.is_empty() {
             match parse_go_duration(&asked) {
                 Some(d) => timeout = d,
-                None => eprintln!(
-                    "! ignoring YTRACK_TIMEOUT={}: want a positive duration such as 30s or 2m; using 1m0s",
+                None => warn(&format!(
+                    "ignoring YTRACK_TIMEOUT={}: want a positive duration such as 30s or 2m; using 1m0s",
                     quoted(&asked)
-                ),
+                )),
             }
         }
-        let several = c.hosts.iter().any(|h| h.key != *key);
-        let from = if several {
-            format!(" from {key} (chosen {why})")
-        } else {
-            String::new()
-        };
+        if !host.is_https() && !host.is_loopback() {
+            warn(&format!(
+                "{} uses plain http; requests and tokens are sent unencrypted",
+                host.url
+            ));
+        }
         let debug = self.debug
             || !matches!(
                 env("YTRACK_DEBUG").to_ascii_lowercase().as_str(),
                 "" | "0" | "f" | "false"
             );
-        Ok((
-            Client::new(
-                &host.url,
-                token,
-                &format!("ytrack/{}", self.version),
-                timeout,
-                debug,
-                from,
-            ),
-            host,
-        ))
+        Client::new(
+            &host.url,
+            token,
+            &format!("ytrack/{}", self.version),
+            timeout,
+            debug,
+            from,
+        )
     }
-}
 
-/// The host whose path glob matches the working directory with the longest literal prefix.
-fn folder_rule(c: &Config) -> Option<(String, String)> {
-    let cwd = std::env::current_dir().ok()?;
-    let cwd = cwd.to_str()?;
-    let mut best: Option<(usize, String, String)> = None;
-    for h in &c.hosts {
-        for raw in &h.paths {
-            let glob = raw
-                .strip_prefix('~')
-                .map_or(raw.clone(), |rest| env("HOME") + rest);
-            let literal = glob.find('*').unwrap_or(glob.len());
-            if best.as_ref().is_none_or(|b| literal > b.0)
-                && glob_match(glob.trim_end_matches('/'), cwd)
-            {
-                best = Some((literal, h.key.clone(), raw.clone()));
+    fn connect(&self, c: &Config, host: Host, why: &Resolution) -> Result<(Client, Host)> {
+        let key = &host.key;
+        let (token, _) = self.resolve_token(c, &host, why)?;
+        if token.is_empty() {
+            return Err(Fault::Auth(format!(
+                "not logged in to {key}; run `ytrack auth login --host {key}` or set YTRACK_TOKEN"
+            )));
+        }
+        // Errors name the host only when another one could have been meant.
+        let from = if c.others(key).is_empty() {
+            String::new()
+        } else {
+            format!(" from {key} (chosen {})", why.why())
+        };
+        Ok((self.client_from(&host, token, from), host))
+    }
+
+    /// A client for the host and token this run resolves to; exit 4 when either is missing.
+    pub fn client(&self) -> Result<(Client, Host)> {
+        let c = Config::load()?;
+        let (host, why) = self.resolve_host(&c, "")?;
+        self.connect(&c, host, &why)
+    }
+
+    /// Runs `run` for a command about issue `id`, with a client for the host that owns it.
+    ///
+    /// `service_url` is the one of an issue URL argument, else "". When only a folder rule or the
+    /// default host picked the host, that host does not have the issue's project and exactly one
+    /// other logged-in host does, `run` gets that host and a line on stderr says so. The project
+    /// cache answers first. Without an answer there, a read goes to the picked host and only its
+    /// 404 starts the lookup and one more `run`; with `write` the lookup comes first, so a write
+    /// never reaches a host that does not own the key. Several owners are named after the 404.
+    /// Hosts that `auth paths` ties to other folders are never asked, used or named.
+    #[allow(dead_code)] // For the issue and work-item commands, which are not ported yet.
+    pub fn with_issue_host<T>(
+        &self,
+        id: &str,
+        service_url: &str,
+        write: bool,
+        run: impl FnMut(&Client, &Host) -> Result<T>,
+    ) -> Result<T> {
+        self.with_issue_host_in(&Config::load()?, id, service_url, write, run)
+    }
+
+    fn with_issue_host_in<T>(
+        &self,
+        c: &Config,
+        id: &str,
+        service_url: &str,
+        write: bool,
+        mut run: impl FnMut(&Client, &Host) -> Result<T>,
+    ) -> Result<T> {
+        let (host, why) = self.resolve_host(c, service_url)?;
+        let picked = host.key.clone();
+        let mut run_at = |host: Host, why: &Resolution| {
+            let (client, host) = self.connect(c, host, why)?;
+            run(&client, &host)
+        };
+        let guessed = matches!(why.source, "path" | MAIN_CHECKOUT | "default");
+        let project = match issue_project(id) {
+            Some(p) if guessed && env("YTRACK_TOKEN").is_empty() => p,
+            _ => return run_at(host, &why),
+        };
+        let all = c.others(&picked);
+        let others = suggestable(c, &all);
+        let fenced = others.len() < all.len();
+        let probe = Probe {
+            app: self,
+            c,
+            project: &project,
+            cache: cache_dir().map(|d| ProjectCache {
+                file: d.join("projects.json"),
+            }),
+        };
+        if others.is_empty() {
+            return run_at(host, &why).map_err(|f| {
+                let lacks = || matches!(probe.has(&picked, true, false), Some((false, _)));
+                if fenced && is_not_found(&f) && lacks() {
+                    return with_suffix(f, PICK_HINT);
+                }
+                f
+            });
+        }
+        // Says so, then gives the owner's address and the reason for it.
+        let switch_to = |owner: &str| -> Result<(Host, Resolution)> {
+            let picker = if why.source == "default" {
+                "the default host is"
+            } else {
+                "the folder rule picked"
+            };
+            eprintln!("using {owner} for {project}-* ({picker} {picked})");
+            let mut why = Resolution::from("key");
+            why.project.clone_from(&project);
+            let url = c.host(owner).map_or("", |h| &h.url);
+            Ok((Host::parse(url)?, why))
+        };
+        if let Some(owner) = probe.owner(&picked, &others, write) {
+            let (host, why) = switch_to(&owner)?;
+            return run_at(host, &why);
+        }
+        let fault = match run_at(host, &why) {
+            Err(f) if is_not_found(&f) => f,
+            done => return done,
+        };
+        match probe.owners(&picked, &others, true) {
+            Some((owners, _)) if owners.is_empty() && fenced => Err(with_suffix(fault, PICK_HINT)),
+            Some((owners, _)) if owners.len() == 1 && !write => {
+                let (host, why) = switch_to(&owners[0])?;
+                run_at(host, &why)
             }
+            Some((owners, _)) if !owners.is_empty() => {
+                let tries: Vec<String> = owners.iter().map(|o| format!("--host {o}")).collect();
+                Err(with_suffix(fault, &format!("; try {}", tries.join(" or "))))
+            }
+            _ => Err(fault),
         }
     }
-    best.map(|(_, key, glob)| (key, glob))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read;
+    use std::net::TcpListener;
+    use std::sync::Arc;
+
     use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ytrack-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::canonicalize(dir).unwrap()
+    }
+
+    fn entry(key: &str, url: &str, paths: &[&str]) -> HostEntry {
+        HostEntry {
+            key: key.into(),
+            url: url.into(),
+            paths: paths.iter().map(|p| p.to_string()).collect(),
+            ..HostEntry::default()
+        }
+    }
+
+    fn with_hosts(hosts: Vec<HostEntry>) -> Config {
+        let mut c = Config::default();
+        for h in hosts {
+            c.set_host(h);
+        }
+        c
+    }
 
     #[test]
     fn given_a_path_glob_it_follows_the_folder_rules() {
@@ -363,6 +1513,63 @@ mod tests {
         );
         assert!(glob_match("/w/*/src", "/w/app/src") && !glob_match("/w/*/src", "/w/a/b/src"));
         assert!(glob_match("/w/**/src", "/w/a/b/src") && glob_match("/w/**/src", "/w/src"));
+    }
+
+    #[test]
+    fn given_another_os_paths_compare_as_there() {
+        let at = |os: PathOs, glob: &str, dir: &str| os.matches(glob, &[dir.into()]).is_some();
+        assert!(at(PathOs::Mac, "/Code/**", "/code/app"));
+        assert!(!at(PathOs::Linux, "/Code/**", "/code/app"));
+        assert!(at(PathOs::Windows, r"c:\Code\**", r"C:\code\app"));
+        assert!(at(PathOs::Windows, "C:/Code/", r"C:\Code"));
+        assert!(!at(PathOs::Linux, "C:/Code/**", "C:/Code/app"));
+        assert!(at(PathOs::Linux, "/a/b/", "/a/./x/../b"));
+    }
+
+    #[test]
+    fn given_several_matching_paths_the_most_specific_wins() {
+        let c = with_hosts(vec![
+            entry("a.example", "", &["/w/**", "/w/deep/x/**"]),
+            entry("b.example", "", &["/w/**", "/w/deep/**"]),
+        ]);
+        let pick = |dir: &str| {
+            host_for_path(&c, &[dir.into()], PathOs::Linux)
+                .unwrap()
+                .map(|(k, _)| k)
+        };
+        assert_eq!(pick("/w/deep/y").as_deref(), Some("b.example"));
+        assert_eq!(pick("/w/deep/x/y").as_deref(), Some("a.example"));
+        assert_eq!(pick("/w/other").as_deref(), Some("a.example"));
+        assert_eq!(pick("/elsewhere"), None);
+    }
+
+    #[test]
+    fn given_two_hosts_whose_paths_differ_only_by_case_it_picks_neither_where_case_is_ignored() {
+        let c = with_hosts(vec![
+            entry("a.example", "", &["/Work/**"]),
+            entry("b.example", "", &["/work/**"]),
+        ]);
+        let dirs = ["/work/x".to_string()];
+        let e = host_for_path(&c, &dirs, PathOs::Mac).unwrap_err();
+        assert!(e.message().contains("differ only by case"));
+        let found = host_for_path(&c, &dirs, PathOs::Linux).unwrap().unwrap();
+        assert_eq!(found.0, "b.example");
+    }
+
+    #[test]
+    fn given_a_linked_worktree_it_maps_the_folder_into_the_main_checkout() {
+        let base = temp_dir("worktree");
+        let (git, tree) = (base.join("repo/.git/worktrees/wt"), base.join("else/wt"));
+        std::fs::create_dir_all(&git).unwrap();
+        std::fs::create_dir_all(tree.join("sub")).unwrap();
+        std::fs::write(tree.join(".git"), format!("gitdir: {}\n", git.display())).unwrap();
+        let at = |d: &Path| main_checkout(d.to_str().unwrap()).map(PathBuf::from);
+        // Without a commondir file it is a submodule.
+        assert_eq!(at(&tree), None);
+        std::fs::write(git.join("commondir"), "../..\n").unwrap();
+        assert_eq!(at(&tree.join("sub")), Some(base.join("repo/sub")));
+        assert_eq!(at(&base.join("repo")), None);
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     #[test]
@@ -377,5 +1584,276 @@ mod tests {
             ],
             [None; 3]
         );
+    }
+
+    #[test]
+    fn given_a_string_it_writes_the_yaml_go_writes() {
+        // The right side is yaml.v3's output for each string.
+        for (s, want) in [
+            ("acme.youtrack.cloud", "acme.youtrack.cloud"),
+            ("127.0.0.1:8080", "127.0.0.1:8080"),
+            ("[::1]:8080", "'[::1]:8080'"),
+            ("perm-am9obg==.x", "perm-am9obg==.x"),
+            ("~/work/**", "~/work/**"),
+            ("/x: y", "'/x: y'"),
+            ("/a #b", "'/a #b'"),
+            ("/q'\"\\", "/q'\"\\"),
+            (" /lead", "' /lead'"),
+            ("/ñ", "/ñ"),
+            ("/a\tb", r#""/a\tb""#),
+            ("/😀", r#""/\U0001F600""#),
+            ("", r#""""#),
+            ("123", r#""123""#),
+            ("1e3", r#""1e3""#),
+            ("0x1f", r#""0x1f""#),
+            ("1:30", r#""1:30""#),
+            ("2001-01-02", r#""2001-01-02""#),
+            ("yes", r#""yes""#),
+            ("null", r#""null""#),
+        ] {
+            assert_eq!(yaml_string(s), want);
+            let text = format!("k: {want}\n");
+            let docs = Yaml::load_from_str(&text).unwrap();
+            assert_eq!(entries(&docs[0]).unwrap()[0].1.as_str(), Some(s));
+        }
+    }
+
+    #[test]
+    fn given_a_saved_config_it_loads_the_same_and_only_the_owner_can_read_it() {
+        let dir = temp_dir("config");
+        std::fs::write(
+            dir.join("config.yml"),
+            "browser: firefox -P x\ncheck_update: no\n",
+        )
+        .unwrap();
+        let mut c = Config::load_from(dir.join("nested")).unwrap();
+        c.prefs = read_yaml(&dir.join("config.yml"), read_preferences).unwrap();
+        let mut host = entry("[::1]:80", "http://[::1]:80", &["~/w/**", "/a: b/*"]);
+        host.user = "123".into();
+        c.set_host(host);
+        c.set_host(entry("a.example", "https://a.example", &[]));
+        c.save().unwrap();
+        let back = Config::load_from(dir.join("nested")).unwrap();
+        assert_eq!(back.hosts, c.hosts);
+        assert_eq!(back.default_host, "[::1]:80");
+        assert_eq!(back.prefs, c.prefs);
+        assert_eq!(back.prefs.check_update, Some(false));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |p: PathBuf| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(dir.join("nested")), 0o700);
+            assert_eq!(mode(dir.join("nested/hosts.yml")), 0o600);
+        }
+        let left: Vec<_> = std::fs::read_dir(dir.join("nested")).unwrap().collect();
+        assert_eq!(left.len(), 2, "a temporary file was left behind");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn given_a_file_of_another_shape_it_fails_without_quoting_it() {
+        let dir = temp_dir("shape");
+        let file = dir.join("credentials.yml");
+        for text in ["- perm-s3cret\n", "a: [perm-s3cret]\n", "a: 'perm-s3cret\n"] {
+            std::fs::write(&file, text).unwrap();
+            let store = Store { file: file.clone() };
+            let e = store.read().unwrap_err();
+            assert!(e.message().starts_with("invalid "), "{}", e.message());
+            assert!(!e.message().contains("s3cret"), "{}", e.message());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn given_host_spellings_one_host_has_one_key() {
+        for (input, key) in [
+            ("Acme.YouTrack.cloud", "acme.youtrack.cloud"),
+            ("https://acme.youtrack.cloud:443/", "acme.youtrack.cloud"),
+            (
+                "http://tools.acme.com:8080/youtrack/api/",
+                "tools.acme.com:8080/youtrack",
+            ),
+            ("https://bücher.example", "xn--bcher-kva.example"),
+            ("http://[0:0:0:0:0:0:0:1]:8080", "[::1]:8080"),
+        ] {
+            assert_eq!(Host::parse(input).unwrap().key, key);
+        }
+        for bad in ["", "ftp://a", "https://", "u:p@a", "a b", "a_b", "a:x"] {
+            assert!(
+                matches!(Host::parse(bad), Err(Fault::Usage { .. })),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_a_name_that_only_looks_like_loopback_it_is_not() {
+        let loopback = |s: &str| Host::parse(s).unwrap().is_loopback();
+        assert!(loopback("http://127.0.0.1:80") && loopback("http://[::1]"));
+        assert!(loopback("http://yt.localhost:8080/x"));
+        assert!(!loopback("http://127.evil.example") && !loopback("http://10.0.0.1"));
+    }
+
+    #[test]
+    fn given_times_as_go_writes_them_it_reads_them() {
+        assert_eq!(parse_rfc3339("1970-01-01T00:00:00Z"), Some(0));
+        let ms = parse_rfc3339("2026-12-24T10:20:30.123456789-03:00").unwrap();
+        assert_eq!(
+            (rfc3339(ms).as_str(), ms % 1000),
+            ("2026-12-24T13:20:30Z", 123)
+        );
+        assert_eq!(parse_rfc3339("yesterday"), None);
+    }
+
+    #[test]
+    fn given_the_project_cache_old_and_future_answers_are_unknown() {
+        let dir = temp_dir("projects");
+        let cache = ProjectCache {
+            file: dir.join("projects.json"),
+        };
+        let now = 1_800_000_000_000;
+        cache.store("https://a.example", "APP", true, now);
+        cache.store("https://b.example", "APP", false, now);
+        assert_eq!(cache.lookup("https://a.example", "APP", now), Some(true));
+        assert_eq!(cache.lookup("https://b.example", "APP", now), Some(false));
+        assert_eq!(cache.lookup("https://a.example", "NSR", now), None);
+        let late = now + PROJECT_TTL_MS + 1;
+        assert_eq!(cache.lookup("https://a.example", "APP", late), None);
+        assert_eq!(cache.lookup("https://a.example", "APP", now - 5000), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A server that lists `project` and answers 404 to everything else, and the paths it got.
+    fn server(project: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let key = listener.local_addr().unwrap().to_string();
+        let seen = Arc::new(Mutex::new(vec![]));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let mut head = vec![];
+                let mut byte = [0];
+                while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
+                    head.push(byte[0]);
+                }
+                let head = String::from_utf8(head).unwrap();
+                let path = head.split(' ').nth(1).unwrap_or_default().to_string();
+                let (status, body) = match () {
+                    () if !path.starts_with("/api/admin/projects") => {
+                        ("404 Not Found", "{}".into())
+                    }
+                    () if path.contains("$skip=0") => {
+                        ("200 OK", format!("[{{\"shortName\":\"{project}\"}}]"))
+                    }
+                    () => ("200 OK", "[]".into()),
+                };
+                log.lock().unwrap().push(path);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
+        });
+        (key, seen)
+    }
+
+    /// Which host each run of a command about APP-1 reached, and its result. The tokens are in
+    /// credentials.yml of a private directory and the keyring's bus address leads nowhere.
+    fn issue_run(
+        app: &App,
+        c: &Config,
+        write: bool,
+        owner: Option<&str>,
+    ) -> (Vec<String>, Result<()>) {
+        let mut ran = vec![];
+        let done = app.with_issue_host_in(c, "app-1", "", write, |client, host| {
+            ran.push(host.key.clone());
+            if owner == Some(host.key.as_str()) {
+                return Ok(());
+            }
+            client.call("GET", "/api/issues/APP-1", None).map(|_| ())
+        });
+        (ran, done)
+    }
+
+    #[test]
+    fn given_an_issue_key_of_another_host_the_command_goes_to_the_host_that_owns_it() {
+        let dir = temp_dir("issue-host");
+        // The only test that reads the environment these change.
+        // SAFETY: no other test thread reads or writes these variables while it runs: std's own
+        // reads take the same lock, and nothing here calls C code that reads the environment.
+        unsafe {
+            std::env::set_var("YTRACK_CACHE_DIR", dir.join("cache"));
+            std::env::set_var("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent");
+            for name in [
+                "YTRACK_HOST",
+                "YTRACK_TOKEN",
+                "YTRACK_TIMEOUT",
+                "YTRACK_DEBUG",
+            ] {
+                std::env::remove_var(name);
+            }
+        }
+        let forget = || std::fs::remove_dir_all(dir.join("cache")).unwrap_or_default();
+        let app = App {
+            io: Io::system(),
+            version: "test",
+            host_flag: String::new(),
+            debug: false,
+        };
+        let ((home, _), (work, work_seen), (third, _)) =
+            (server("HOME"), server("APP"), server("APP"));
+        let config = |hosts: &[(&str, &[&str])]| {
+            let mut c = Config {
+                dir: dir.clone(),
+                ..Config::default()
+            };
+            let mut tokens = String::new();
+            for (key, paths) in hosts {
+                c.set_host(entry(key, &format!("http://{key}"), paths));
+                tokens += &format!("{key}: perm-{key}\n");
+            }
+            std::fs::write(dir.join("credentials.yml"), tokens).unwrap();
+            c
+        };
+
+        // A read: the picked host's 404 starts the lookup; the cache answers the next time.
+        let c = config(&[(&home, &[]), (&work, &[])]);
+        let (ran, done) = issue_run(&app, &c, false, Some(&work));
+        assert!(done.is_ok());
+        assert_eq!(ran, [home.as_str(), &work]);
+        let (ran, _) = issue_run(&app, &c, false, Some(&work));
+        assert_eq!(ran, [work.as_str()]);
+
+        // A write never reaches the host that lacks the project.
+        forget();
+        let (ran, done) = issue_run(&app, &c, true, Some(&work));
+        assert!(done.is_ok());
+        assert_eq!(ran, [work.as_str()]);
+
+        // Two owners are named, not picked.
+        forget();
+        let c = config(&[(&home, &[]), (&work, &[]), (&third, &[])]);
+        let (ran, done) = issue_run(&app, &c, false, None);
+        assert_eq!(ran, [home.as_str()]);
+        let msg = done.unwrap_err().message().to_string();
+        let mut owners = [work.clone(), third.clone()];
+        owners.sort();
+        let want = format!("; try --host {} or --host {}", owners[0], owners[1]);
+        assert!(msg.ends_with(&want), "{msg}");
+        assert!(msg.contains(&format!("from {home} (chosen as the default host)")));
+
+        // A host tied to other folders is neither asked nor named.
+        forget();
+        work_seen.lock().unwrap().clear();
+        let c = config(&[(&home, &[]), (&work, &["/nowhere/**"])]);
+        let (ran, done) = issue_run(&app, &c, false, None);
+        assert_eq!(ran, [home.as_str()]);
+        let msg = done.unwrap_err().message().to_string();
+        assert!(msg.ends_with(PICK_HINT) && !msg.contains(&work), "{msg}");
+        assert!(work_seen.lock().unwrap().is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
