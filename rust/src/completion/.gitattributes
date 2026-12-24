@@ -1,0 +1,2 @@
+# The scripts are embedded and must stay byte-identical to the Go build's on every platform.
+*.txt text eol=lf
