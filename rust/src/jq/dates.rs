@@ -1,6 +1,7 @@
 //! gojq's time functions, with the formats of itchyny/timefmt-go v0.1.9 (MIT; see NOTICE).
 
 use crate::fault::quoted;
+use crate::worktime::system;
 
 use super::value::Val::{self, Arr, Float, Int, Str};
 use super::value::{Answer, arr, failed, refuse, refuse1};
@@ -90,8 +91,7 @@ pub fn local_zone(unix: i64) -> (i64, String) {
     let Ok(at) = jiff::Timestamp::from_second(unix) else {
         return (0, "UTC".into());
     };
-    let system = jiff::tz::TimeZone::system();
-    let info = system.to_offset_info(at);
+    let info = system().to_offset_info(at);
     (info.offset().seconds().into(), info.abbreviation().into())
 }
 

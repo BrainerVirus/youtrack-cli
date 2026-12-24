@@ -27,6 +27,14 @@ type feedbackHome struct {
 	partial bool
 }
 
+// opener is the program that opens the system's browser.
+func opener() string {
+	if runtime.GOOS == "darwin" {
+		return "open"
+	}
+	return "xdg-open"
+}
+
 const feedbackHosts = `default_host: acme.youtrack.cloud
 hosts:
   acme.youtrack.cloud: {url: "https://acme.youtrack.cloud", user: jperez, storage: file, paths: ["/none/**"]}
@@ -236,13 +244,13 @@ func TestParityFeedback(t *testing.T) {
 	t.Run("gh is not a program", func(t *testing.T) {
 		h := newFeedbackHome(t)
 		h.write(t, "bin/gh", "x", 0o600)
-		h.program(t, "xdg-open", "", "exit 0")
+		h.program(t, opener(), "", "exit 0")
 		h.compare(t, []string{"--title", "x", "--yes"})
 	})
 	t.Run("gh only in the current folder", func(t *testing.T) {
 		h := newFeedbackHome(t)
 		h.write(t, "src/acme-group/OrbitPortal/gh", "#!/bin/sh\necho ran > '"+h.home+"/local.args'\n", 0o700)
-		h.program(t, "xdg-open", "", "exit 0")
+		h.program(t, opener(), "", "exit 0")
 		for _, path := range []string{".:" + h.bin, ":" + h.bin} {
 			got := h.compare(t, []string{"--title", "x", "--yes"}, "PATH="+path)
 			if strings.Contains(strings.Join(got.requests, ""), "local.args") {
@@ -251,8 +259,8 @@ func TestParityFeedback(t *testing.T) {
 		}
 	})
 	for _, c := range []struct{ name, launcher, last string }{
-		{"the system's browser", "xdg-open", "exit 0"},
-		{"a browser that fails", "xdg-open", "exit 4"},
+		{"the system's browser", opener(), "exit 0"},
+		{"a browser that fails", opener(), "exit 4"},
 		{"a browser the user chose", "mine", "echo noise; echo noise >&2; exit 0"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -277,7 +285,7 @@ func TestParityFeedback(t *testing.T) {
 	})
 	t.Run("too long for a link", func(t *testing.T) {
 		h := newFeedbackHome(t)
-		h.program(t, "xdg-open", "", "exit 0")
+		h.program(t, opener(), "", "exit 0")
 		got := h.compare(t, []string{"--title", "hang", "--actual", strings.Repeat("the list hangs while paging. ", 400), "--yes"})
 		if len(got.requests) != 3 || !strings.Contains(got.requests[2], "the list hangs") {
 			t.Errorf("sent %q", got.requests)

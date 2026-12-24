@@ -109,11 +109,21 @@ func put(t *testing.T, path, text string) {
 	}
 }
 
+// homePath is a path below the home directory in the text of a file.
+var homePath = regexp.MustCompile(`"?\{HOME\}[^"\n]*`)
+
 // file writes a file; {HOME} in text stands for the home directory.
 func file(path, text string) skillStep {
 	return change(func(t *testing.T, home string) {
 		t.Helper()
-		put(t, filepath.Join(home, path), strings.ReplaceAll(text, "{HOME}", home))
+		put(t, filepath.Join(home, path), homePath.ReplaceAllStringFunc(text, func(p string) string {
+			quote, rest, _ := strings.Cut(p, "{HOME}")
+			p = filepath.FromSlash(home + rest)
+			if quote != "" { // where YAML reads a backslash as an escape
+				p = strings.ReplaceAll(p, `\`, `\\`)
+			}
+			return quote + p
+		}))
 	})
 }
 
@@ -296,10 +306,10 @@ var skillFlows = []struct {
 		skill("list"),
 	}},
 	{"no home directory", []skillStep{
-		skill("install").with("HOME="),
-		skill("list").with("HOME="),
-		skill("list").with("HOME=", "XDG_STATE_HOME=/nonexistent"),
-		skill("install", "--dir", "here").with("HOME="),
+		skill("install").with("HOME=", "USERPROFILE="),
+		skill("list").with("HOME=", "USERPROFILE="),
+		skill("list").with("HOME=", "USERPROFILE=", "XDG_STATE_HOME=/nonexistent"),
+		skill("install", "--dir", "here").with("HOME=", "USERPROFILE="),
 	}},
 	{"a state directory of its own", []skillStep{
 		change(func(t *testing.T, home string) {
@@ -321,7 +331,7 @@ func runSkill(t *testing.T, bin, home string, s skillStep) outcome {
 	cmd := exec.CommandContext(ctx, bin, s.args...)
 	cmd.Dir = filepath.Join(home, s.dir)
 	cmd.Env = []string{
-		"HOME=" + home, "PWD=" + cmd.Dir, "PATH=" + os.Getenv("PATH"), "TZ=UTC",
+		"HOME=" + home, "USERPROFILE=" + home, "PWD=" + cmd.Dir, "PATH=" + os.Getenv("PATH"), "TZ=UTC",
 		"YTRACK_HOST=http://127.0.0.1:1", "YTRACK_TOKEN=perm-x", "YTRACK_NO_UPDATE_NOTIFIER=1",
 	}
 	for _, v := range s.env {
@@ -335,9 +345,16 @@ func runSkill(t *testing.T, bin, home string, s skillStep) outcome {
 		t.Fatal(err)
 	}
 	clean := func(s string) string {
-		return tempName.ReplaceAllString(strings.ReplaceAll(s, home, "HOME"), "${1}N")
+		return tempName.ReplaceAllString(hideHome(s, home), "${1}N")
 	}
 	return outcome{stdout: clean(stdout.String()), stderr: clean(stderr.String()), code: cmd.ProcessState.ExitCode()}
+}
+
+// hideHome replaces the home directory however it is written: on Windows also
+// with slashes, and with the backslashes escaped in JSON and YAML.
+func hideHome(s, home string) string {
+	escaped := strings.ReplaceAll(home, `\`, `\\`)
+	return strings.NewReplacer(escaped, "HOME", home, "HOME", filepath.ToSlash(home), "HOME").Replace(s)
 }
 
 // tree is every file below home with its mode and content or link target.
@@ -361,7 +378,7 @@ func tree(t *testing.T, home string) string {
 			return err
 		default:
 			text, err := os.ReadFile(p)
-			b.WriteString(strings.ReplaceAll(string(text), home, "HOME"))
+			b.WriteString(hideHome(string(text), home))
 			return err
 		}
 		return nil

@@ -5,7 +5,6 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use serde::Deserialize;
-use ureq::tls::{RootCerts, TlsConfig};
 
 use crate::config::{
     App, Config, Host, HostEntry, MAIN_CHECKOUT, Resolution, Store, StoreFault, env,
@@ -198,8 +197,9 @@ fn login_token(app: &App, c: &Config, with_token: bool, host: &Host) -> Result<S
     if !can_prompt(app) {
         return usage("--with-token is required when not running interactively");
     }
-    let mut page = format!("{}/users/me?tab=account-security", host.url);
-    if page_missing(app.version, &page) {
+    const PAGE: &str = "/users/me?tab=account-security";
+    let mut page = format!("{}{PAGE}", host.url);
+    if page_missing(app.version, app.debug, &host.url, PAGE) {
         // A server with an external Hub keeps the token page there.
         page = TOKEN_DOCS.into();
         eprintln!(
@@ -226,22 +226,14 @@ fn login_token(app: &App, c: &Config, with_token: bool, host: &Host) -> Result<S
 }
 
 /// Whether the server answers 404 for its token page. A failed request counts as present: the
-/// browser can still try. Not a Client: there is no token to send yet.
-fn page_missing(version: &str, page: &str) -> bool {
-    // As Client::new does, which has not run yet. Fails only when it is already installed.
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let tls = TlsConfig::builder()
-        .root_certs(RootCerts::PlatformVerifier)
-        .build();
-    let agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(10)))
-        .user_agent(format!("ytrack/{version}"))
-        .accept("text/html")
-        .tls_config(tls)
-        .build()
-        .new_agent();
-    agent.get(page).call().is_ok_and(|r| r.status() == 404)
+/// browser can still try.
+fn page_missing(version: &str, debug: bool, url: &str, page: &str) -> bool {
+    let limit = Duration::from_secs(10);
+    let agent = format!("ytrack/{version}");
+    let c = Client::new(url, String::new(), &agent, limit, debug, String::new());
+    let headers = vec![("Accept".into(), "text/html".into())];
+    c.send("GET", page, &headers, None)
+        .is_ok_and(|r| r.code == 404)
 }
 
 /// Splits a launcher command into words as a shell does, with quotes and backslashes.
@@ -691,7 +683,12 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let at = listener.local_addr().unwrap();
         std::thread::spawn(move || drop(listener.accept()));
-        assert!(!page_missing("test", &format!("https://{at}/users/me")));
+        assert!(!page_missing(
+            "test",
+            false,
+            &format!("https://{at}"),
+            "/users/me"
+        ));
     }
 
     #[test]
