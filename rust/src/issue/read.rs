@@ -46,6 +46,19 @@ pub fn run(app: &App, path: &str, p: &Parsed) -> Result<()> {
     }
 }
 
+/// Runs a change with a client for the host that owns the issue, which is looked up first. Unlike
+/// `issue edit`, a URL may name a host that is not logged in: as in Go, only its missing token stops
+/// these commands.
+fn on_own_issue<T>(
+    app: &App,
+    issue: &Ref,
+    run: impl FnMut(&Client, &Host) -> Result<T>,
+) -> Result<T> {
+    let c = Config::load()?;
+    let service_url = issue.picks(app, &c, false)?;
+    app.with_issue_host_in(&c, &issue.id, service_url, true, run)
+}
+
 fn issue_path(id: &str) -> String {
     format!("/api/issues/{}", escape_segment(id))
 }

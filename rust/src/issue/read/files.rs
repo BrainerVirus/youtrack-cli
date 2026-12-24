@@ -11,7 +11,7 @@ use super::super::model::{User, json_list, json_number, json_object, json_time, 
 use super::super::{not_found, on_issue, parse_ref};
 use super::interrupt;
 use super::upload::{check_files, extension, join, send_files};
-use super::{ONE_ISSUE, issue_path, pages, written};
+use super::{ONE_ISSUE, issue_path, on_own_issue, pages, written};
 use crate::config::{App, os_error};
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
@@ -104,7 +104,7 @@ pub fn attach(app: &App, p: &Parsed) -> Result<()> {
     let json = json_fields(p)?;
     let issue = parse_ref(issue)?;
     let files = check_files(paths)?;
-    let created = on_issue(app, &issue, true, |c, host| {
+    let created = on_own_issue(app, &issue, |c, host| {
         send_files(c, &issue_path(&issue.id), &files).map_err(|f| not_found(f, c, host, &issue.id))
     })?;
     if let Some(names) = json {
@@ -266,7 +266,7 @@ fn make_dirs(path: &str) -> std::result::Result<(), String> {
     }
     let separator = |c| c == '/' || cfg!(windows) && c == '\\';
     let whole = path.trim_end_matches(separator);
-    let parent = &whole[..whole.rfind(separator).map_or(0, |i| i + 1)];
+    let parent = &whole[..whole.rfind(separator).unwrap_or(0)];
     if !parent.is_empty() {
         make_dirs(parent)?;
     }

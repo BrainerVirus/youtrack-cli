@@ -6,7 +6,7 @@ use super::super::model::{User, json_list, json_object, json_time, json_user};
 use super::super::{comment_url, not_found, not_found_as, on_issue, parse_ref};
 use super::files::{Attachment, attachments_of};
 use super::upload::{LocalFile, check_files, inline_refs, send_files};
-use super::{ONE_ISSUE, issue_path, pages, written};
+use super::{ONE_ISSUE, issue_path, on_own_issue, pages, written};
 use crate::config::{App, Host, warn};
 use crate::editor::{Source, save_draft};
 use crate::fault::{Fault, Result, quoted, usage};
@@ -217,7 +217,7 @@ fn add(app: &App, p: &Parsed) -> Result<()> {
     let paths = p.list("attach");
     let files = check_files(paths)?;
     let (mut text, mut posted) = (String::new(), false);
-    let done = on_issue(app, &issue, true, |c, host| {
+    let done = on_own_issue(app, &issue, |c, host| {
         text = source.read("")?;
         if text.trim().is_empty() {
             return Err(Fault::Other(
@@ -500,7 +500,7 @@ fn edit(app: &App, p: &Parsed) -> Result<()> {
     let id = comment_id(&p.args[1])?;
     let source = Source::body(app, p)?;
     let (mut text, mut sent) = (String::new(), false);
-    let done = on_issue(app, &issue, true, |c, host| {
+    let done = on_own_issue(app, &issue, |c, host| {
         let missing = |f| no_comment(f, c, host, &issue.id, id);
         // Read first: the editor opens on its text, and a missing comment fails before the user
         // writes anything.
@@ -599,7 +599,7 @@ fn delete(app: &App, p: &Parsed) -> Result<()> {
     if !p.on("yes") && !app.io.can_prompt() {
         return usage("`--yes` is required to delete a comment when not running interactively");
     }
-    on_issue(app, &issue, true, |c, host| {
+    on_own_issue(app, &issue, |c, host| {
         let given = &issue.id;
         let missing = |f| no_comment(f, c, host, given, id);
         if !p.on("yes") {
@@ -647,7 +647,7 @@ fn restore(app: &App, p: &Parsed) -> Result<()> {
     let json = json_fields(p)?;
     let issue = parse_ref(&p.args[0])?;
     let id = comment_id(&p.args[1])?;
-    on_issue(app, &issue, true, |c, host| {
+    on_own_issue(app, &issue, |c, host| {
         let given = &issue.id;
         let comment = one(c, given, id, Some("{\"deleted\":false}")).map_err(|f| {
             let msg = format!("cannot restore comment {id} on {given}: restoring {OWN_OR_NOT}");
