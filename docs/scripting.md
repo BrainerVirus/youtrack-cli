@@ -31,8 +31,9 @@ ytrack work-item list APP-123 --template '{{range .}}{{.date}} {{.duration.prese
   needed); `--template` formats it with a Go template. Without `--json`,
   both use every field.
 - In `issue list`, `-q` is `--query`; elsewhere `-q` is `--jq`.
-- `ytrack skill install --json` and `ytrack skill list --json` take no field
-  list; `issue download` has no JSON output.
+- `--json` takes no field list in `ytrack skill install`, `ytrack skill list`
+  and `ytrack doctor`, which print everything. `issue download`,
+  `issue delete` and `work-item delete` have no JSON output.
 
 ## Usage errors
 

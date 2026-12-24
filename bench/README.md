@@ -85,10 +85,11 @@ harness, so even a real `ytrack` reached by mistake has no host and no token.
 ### The fake ytrack
 
 `harness/bin/ytrack` is the bench binary itself (it acts as ytrack when run
-under that name). It parses argv with ytrack's real command tree, so an
-unknown command, flag or `--json` field fails with ytrack's own message
-(with its `did you mean` line) and exit 1, and `--help` prints ytrack's real help. `--jq` filters the reply
-with the jq ytrack itself uses (`--jq` alone gives every field). It never runs a command: a
+under that name). It parses argv with the command tree of the Go reference,
+which the parity tests keep equal to ytrack's, so an unknown command, flag or
+`--json` field fails with ytrack's own message (with its `did you mean` line)
+and exit 1, and `--help` prints ytrack's real help. `--jq` filters the reply
+with gojq, which ytrack's own jq follows (`--jq` alone gives every field). It never runs a command: a
 parsed call is answered from the case's `fixtures.rules` (regex on the argv
 line, first match wins), then from built-in replies (issues and lists from
 `fixtures.issues` and `fixtures.list`, a success line for writes, the
@@ -174,12 +175,16 @@ token.
 
 ## Results
 
+What was measured when the skill changed, oldest first, and which wordings were
+tried and dropped, so that nobody pays to try them again. The numbers belong to
+the skill of that moment. `bench/results` holds the latest runs, and its
+`summary.json` files say which cases were measured with an earlier skill.
+
 `claude-haiku-4-5`, `--repeat 3`, after the #49 commands (comment
 list/edit/delete, tags, project fields, work-item report, issue count,
-`--assist`). A is the skill as shipped, kept; its `bench/results` are the
-ones in this repo. B added three body lines: read `project fields` for a
-value the user does not name, `--assist` for a half-known command value,
-and `#Unresolved` rather than `State: -Resolved`. C kept only B's `--assist`
+`--assist`). A is the skill as it was shipped then. B added three body lines:
+read `project fields` for a value the user does not name, `--assist` for a
+half-known command value, and `#Unresolved` rather than `State: -Resolved`. C kept only B's `--assist`
 and `#Unresolved` lines. Both were dropped. Input is the mean total input
 per run.
 
@@ -230,7 +235,7 @@ per run.
 `claude-haiku-4-5`, `--repeat 3`, the troubleshooting bullet (`ytrack doctor
 --json`, `doctor --fix` and `feedback --dry-run` only with the user's yes) and
 the `doctor-keyring` case. Before is the skill above plus a run of the new
-case on it; after is the shipped skill (`bench/results`, 20887 → 21274 bytes):
+case on it; after is the skill with the bullet (20887 → 21274 bytes):
 
 | | Before | After |
 | --- | --- | --- |
@@ -245,9 +250,8 @@ Before the bullet, no run ran `ytrack doctor`. After it, the failing run ran
 +2.5% input and was dropped. `create-stdin` and `help-first` fell to 2/3 in
 the after run, text the change did not touch; a re-run of both passed 6/6.
 
-`claude-haiku-5-5`, `--repeat 3`, the six new cases on the shipped skill:
-every run passes (18/18, $0.16 in all). Its other 12 cases are still the
-results made with the skill before #49 (marked stale in `summary.json`).
+`claude-haiku-5-5`, `--repeat 3`, the six new cases on that skill: every run
+passes (18/18, $0.16 in all).
 
 | Case | Passes | Input |
 | --- | --- | --- |
@@ -266,8 +270,8 @@ localized guidance dropped, a routing line against curl with a token file
 `--host` hint of a key not found, `issue link <id>` and the `--query-assist`
 command a 400 prints. Before (`bench/results/baseline`) is the skill as it
 was, its 18 stored cases plus runs of the new `comments-curl` and the widened
-`help-first` (it accepts `issue view --comments 12`); after is
-`bench/results` (21274 → 20515 bytes):
+`help-first` (it accepts `issue view --comments 12`); after is the new skill
+(21274 → 20515 bytes):
 
 | | Before | After |
 | --- | --- | --- |

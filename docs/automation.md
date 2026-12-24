@@ -12,7 +12,7 @@ decisions come from semver and the tables below, not from a model.
 | `.github/workflows/dependabot-automerge.yml` | a Dependabot PR opens | approves minor and patch PRs and turns on auto-merge (squash); labels the rest `needs-review`, and a major also opens one issue |
 | `.github/workflows/upstream.yml` + `scripts/upstream/` | daily 05:37 UTC, or by hand | Go toolchain, next majors of key modules, YouTrack releases, the REST API description, the Rust compiler and cosign: one PR or one issue per signal |
 | `.github/workflows/ci-failure-issue.yml` | `CI` or `Vulnerabilities` completes | on `main`, `dependabot/*` and `upstream/*`: a failure opens one issue per workflow and branch, a pass closes it |
-| `.github/workflows/openapi-contract.yml` | Mondays 06:17 UTC | unchanged: checks `api/contract/youtrack-contract.json` against the live descriptions and keeps one `api-drift` issue while it fails |
+| `.github/workflows/openapi-contract.yml` | Mondays 06:17 UTC | checks `api/contract/youtrack-contract.json` against the live descriptions and keeps one `api-drift` issue while it fails |
 | `.github/workflows/vulncheck.yml` | Mondays, and on Go or dependency changes | `make vulncheck`: cargo-deny on the crates (advisories, licences, sources, bans) and govulncheck on the Go code; a failure on `main` also opens an issue |
 
 ## Decision table
@@ -69,7 +69,7 @@ that changes it also builds and runs all six release platforms.
 - Break issues (`upstream-break`): `CI` or `Vulnerabilities` fails on `main`, or CI
   fails on an automation branch (whose PR then cannot merge). They close
   themselves when the workflow passes there again.
-- Releases: `make release VERSION=vX.Y.Z` after the CHANGELOG PR, as before.
+- Releases: `make release VERSION=vX.Y.Z` after the CHANGELOG PR.
   Merged dependency updates are in the next release; nothing releases on its
   own.
 

@@ -22,7 +22,8 @@ Neither needs a package manager, sudo or administrator rights. Each script:
    stops unless its SHA-256 matches the line in the checksums file;
 5. copies the binary next to the target and renames it into place, then
    prints how to add the directory to `PATH` if it is missing;
-6. installs shell completions (below) and prints how to enable them.
+6. deals with [shell completions](#shell-completions): `install.sh` installs
+   them, `install.ps1` prints the line to add to your profile.
 
 Environment:
 
@@ -30,7 +31,7 @@ Environment:
 | --- | --- |
 | `YTRACK_VERSION` | release tag to install, e.g. `v0.3.0` (default: latest) |
 | `YTRACK_INSTALL_DIR` | target directory |
-| `YTRACK_NO_COMPLETIONS` | `1` skips the shell completions |
+| `YTRACK_NO_COMPLETIONS` | `1` skips the shell completions (on Windows, the instructions) |
 | `YTRACK_RELEASES_URL` | download root, default `https://github.com/BrainerVirus/youtrack-cli/releases` (files under `download/<tag>/`) |
 | `YTRACK_RELEASES_API_URL` | API root, default `https://api.github.com/repos/BrainerVirus/youtrack-cli` (reads `releases/latest`) |
 
@@ -127,7 +128,7 @@ no login they suggest nothing.
 
 ## Verifying a download
 
-Every release from the signing workflow on has `ytrack_<version>_checksums.txt` and a
+Every release from v0.2.0 on has `ytrack_<version>_checksums.txt` and a
 Sigstore bundle `ytrack_<version>_checksums.txt.sigstore.json`. The bundle is a
 cosign keyless signature made in GitHub Actions by `.github/workflows/release.yml`:
 
@@ -237,8 +238,9 @@ If both paths fail, `ytrack upgrade` says when the limit resets:
 GitHub's API is rate-limited until 14:32; set GH_TOKEN (or log in with gh) and retry
 ```
 
-If the binary lives in a package manager's directory, `ytrack upgrade` prints
-that manager's command and changes nothing:
+This project publishes no Homebrew, Scoop or WinGet package yet. If somebody
+else's package put the binary in one of their directories, `ytrack upgrade`
+prints that manager's command and changes nothing:
 
 | Installed by | Detected path | Command |
 | --- | --- | --- |
@@ -315,7 +317,8 @@ before it stays. The
 check makes no request, and nothing is printed or upgraded:
 
 - in CI (`CI`, `BUILD_NUMBER` or `RUN_ID` set);
-- for `ytrack skill`, `ytrack upgrade` and `ytrack completion`;
+- for `ytrack skill`, `ytrack upgrade`, `ytrack completion`, `ytrack doctor`
+  and `ytrack feedback`;
 - for development builds (a version that is not `X.Y.Z` or `X.Y.Z-rc.N`,
   such as `0.8.0-3-gabc1234` or `0.8.0-dirty`);
 - with `YTRACK_NO_UPDATE_NOTIFIER=1`, or `check_update: false` in `config.yml`.

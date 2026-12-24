@@ -89,8 +89,8 @@ ytrack left on your `PATH` therefore never rewrites a newer copy;
 
 ## How it is kept honest
 
-A test checks every `ytrack` command and flag the skill names against the
-command tree, so the skill cannot drift from the binary; the same test covers
-this repository's README and `docs/`. A local bench runs the skill on small
+Tests check every `ytrack` command and flag that the skill, the README and
+`docs/` name against the command tree, so they cannot name one that does not
+exist. A local bench runs the skill on small
 models against a fake ytrack and grades what they do; see
 [bench/README.md](../bench/README.md).
