@@ -122,7 +122,7 @@ func buildAll() (*binaries, error) {
 	} {
 		*g.out = in(g.name)
 		args := append([]string{"build", "-ldflags", "-X " + pkg + g.version, "-o", *g.out}, g.args...)
-		if err := run([]string{"CGO_ENABLED=0"}, "go", append(args, "./cmd/ytrack")...); err != nil {
+		if err := run([]string{"CGO_ENABLED=0"}, "go", append(args, "./cmd/ytrack-go")...); err != nil {
 			return nil, err
 		}
 	}

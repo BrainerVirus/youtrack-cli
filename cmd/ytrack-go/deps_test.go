@@ -50,7 +50,7 @@ func TestYtrackDoesNotLinkSigstore(t *testing.T) {
 				for _, p := range pkgs {
 					for h, fix := range heavyDeps {
 						if strings.HasPrefix(p, h) {
-							t.Errorf("cmd/ytrack links %s; %s", p, fix)
+							t.Errorf("cmd/ytrack-go links %s; %s", p, fix)
 						}
 					}
 				}

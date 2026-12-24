@@ -1,6 +1,6 @@
 name: Release
 
-# Builds and publishes a GitHub release with goreleaser when a v* tag is pushed
+# Builds and publishes a GitHub release when a v* tag is pushed
 # (`make release VERSION=vX.Y.Z`). workflow_dispatch re-runs it for an existing tag
 # and must be dispatched from that tag (`gh workflow run release.yml --ref vX.Y.Z
 # -f tag=vX.Y.Z`): the signing identity is the dispatch ref, and ytrack upgrade
@@ -23,11 +23,14 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
     steps:
       - name: Check the tag name
+        id: tag
         env:
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           REF: ${{ github.ref }}
@@ -40,6 +43,7 @@ jobs:
             echo "::error::dispatch the release from its tag: gh workflow run release.yml --ref $TAG -f tag=$TAG (got $REF)"
             exit 1
           fi
+          echo "version=${TAG#v}" >>"$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
@@ -50,59 +54,73 @@ jobs:
           cache: false
       - run: go vet ./...
       - run: go test -race ./...
+      - run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo test --locked --manifest-path rust/Cargo.toml
 
-  goreleaser:
+  # Every platform on a machine of its own, where the binary also runs.
+  build:
     needs: test
+    permissions:
+      contents: read
+    # actionlint 1.7.12 does not know the $/ form that zizmor asks for.
+    uses: ./.github/workflows/build.yml # zizmor: ignore[self-repository]
+    with:
+      ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+      version: ${{ needs.test.outputs.version }}
+
+  # Packs, signs and publishes what `build` made. It holds the write token and
+  # the signing identity, so it compiles nothing and runs only scripts/release.
+  publish:
+    needs: [test, build]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: write # create the GitHub release and upload assets
       id-token: write # cosign keyless: sign the checksums with this workflow's OIDC identity
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
-          fetch-depth: 0 # the changelog needs the history and the previous tag
+          fetch-depth: 0 # the notes need the history and the previous tag
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          go-version-file: go.mod
-          cache: false # no cache in the job that holds a write token
-      # Runs repo code, so it happens here rather than as a goreleaser hook in
-      # the step that holds HOMEBREW_TAP_GITHUB_TOKEN.
-      - name: Generate shell completions
-        run: make completions
-      # The ytrack-verify helper that every ytrack embeds to verify upgrades
-      # (docs/design/upgrade-verifier.md); same reason as the completions.
-      - name: Build the upgrade verifier helpers
-        run: make verifier-blobs
-      # goreleaser's `signs` runs cosign on the checksums file. The certificate
-      # identity is https://github.com/BrainerVirus/youtrack-cli/.github/workflows/release.yml@<ref>
-      # (issuer https://token.actions.githubusercontent.com), which
-      # internal/sigverify.ReleaseIdentity and the install scripts pin.
+          path: built
+      - run: scripts/release/package.sh "$VERSION" built dist
+      - run: scripts/release/notes.sh "$TAG" > notes.md
+      # The certificate identity is
+      # https://github.com/BrainerVirus/youtrack-cli/.github/workflows/release.yml@<ref>
+      # (issuer https://token.actions.githubusercontent.com), which every
+      # installed ytrack and the install scripts pin. Do not rename this file.
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
           cosign-release: v3.1.6
-      # The release notes start with this version's CHANGELOG.md section
-      # (`## [X.Y.Z]`, up to the next `## [`); goreleaser's commit list follows.
-      # No section: an empty header, so the notes are the commit list alone.
-      - name: Release notes header from CHANGELOG.md
-        env:
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      - name: Sign the checksums
         run: |
-          awk -v v="${TAG#v}" '
-            index($0, "## [" v "]") == 1 { on = 1; next }
-            on && /^## \[/ { exit }
-            on { print }
-          ' CHANGELOG.md > "$RUNNER_TEMP/release-header.md"
-          wc -l "$RUNNER_TEMP/release-header.md"
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          distribution: goreleaser
-          version: v2.20.6 # exact, never a range: what signs the release is reviewed
-          args: release --clean --release-header ${{ runner.temp }}/release-header.md
+          sums=dist/ytrack_${VERSION}_checksums.txt
+          cosign sign-blob --yes --bundle="$sums.sigstore.json" "$sums"
+          # As the installed versions check it; a release they refuse must not go out.
+          cosign verify-blob --bundle "$sums.sigstore.json" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$TAG" \
+            "$sums"
+      # A draft until every file is there: installs look for new releases all day.
+      - name: Publish
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional: when the secret is absent this is empty and goreleaser skips
-          # the Homebrew cask upload (skip_upload in .goreleaser.yaml).
-          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--verify-tag --title "$TAG" --notes-file notes.md)
+          case $TAG in *-*) flags+=(--prerelease) ;; esac
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != true ]; then
+              echo "::error::$TAG is already published; installed copies may have it, so release a new version"
+              exit 1
+            fi
+            gh release delete "$TAG" --yes
+          fi
+          gh release create "$TAG" --draft "${flags[@]}" dist/*
+          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = "$(find dist -type f | wc -l)"
+          gh release edit "$TAG" --draft=false

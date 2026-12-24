@@ -108,7 +108,7 @@ jobs:
         run: |
           exe=$(go env GOEXE)
           pkg=github.com/BrainerVirus/youtrack-cli/internal/build
-          go build -ldflags "-X $pkg.Version=$YTRACK_VERSION" -o "bin/ytrack-go$exe" ./cmd/ytrack
+          go build -ldflags "-X $pkg.Version=$YTRACK_VERSION" -o "bin/ytrack-go$exe" ./cmd/ytrack-go
           root=$(go list -m -f '{{.Dir}}')
           export PARITY_GO="$root/bin/ytrack-go$exe"
           export PARITY_PORTS="rust=$root/rust/target/release/ytrack$exe"
