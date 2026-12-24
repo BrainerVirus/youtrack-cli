@@ -39,7 +39,6 @@ var authCases = [][]string{
 	{"auth", "login", "--host", "https://"},
 	{"auth", "logout", "--help"},
 	{"auth", "logout", "extra"},
-	{"auth", "status"},
 	{"auth", "status", "--help"},
 	{"auth", "status", "extra"},
 	{"auth", "status", "--host", "ftp://x"},
@@ -130,6 +129,7 @@ var authFlows = []struct {
 	{name: "no keyring", steps: []step{
 		login("http://{A}"),
 		ytrack("auth", "token", "--host", "{A}"),
+		ytrack("auth", "status").with("YTRACK_HOST=http://{A}", "YTRACK_TOKEN={TOKEN}"),
 		ytrack("auth", "logout", "--host", "{A}"),
 		ytrack("auth", "logout"),
 		ytrack("auth", "switch"),

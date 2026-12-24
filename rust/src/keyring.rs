@@ -491,8 +491,10 @@ fn decode_blob(blob: &[u8]) -> String {
         return as_utf8();
     }
     let units: Vec<u16> = blob
-        .chunks_exact(2)
-        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| u16::from_le_bytes(*b))
         .collect();
     String::from_utf16(&units).unwrap_or_else(|_| as_utf8())
 }
