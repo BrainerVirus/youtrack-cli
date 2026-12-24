@@ -1,6 +1,6 @@
 //! JSON as Go's encoding/json reads and writes it, and go-gh's indented and colored form.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
 
 use crate::fault::quoted;
@@ -220,6 +220,16 @@ impl<'a> Reader<'a> {
 
     pub fn string(&mut self) -> std::result::Result<String, String> {
         self.at += 1;
+        // Most strings have no escape and are copied once.
+        let rest = &self.text[self.at..];
+        let plain = rest
+            .iter()
+            .position(|b| matches!(b, b'"' | b'\\') || *b < 0x20)
+            .unwrap_or(rest.len());
+        if rest.get(plain) == Some(&b'"') {
+            self.at += plain + 1;
+            return Ok(String::from_utf8_lossy(&rest[..plain]).into_owned());
+        }
         let mut out: Vec<u8> = vec![];
         let push = |out: &mut Vec<u8>, c: u32| {
             let c = char::from_u32(c).unwrap_or('\u{FFFD}');
@@ -270,6 +280,9 @@ struct TooLarge {
 
 type Built = std::result::Result<Val, TooLarge>;
 
+/// The object keys seen so far: a list repeats them in every item.
+type Keys = HashSet<Rc<str>>;
+
 impl TooLarge {
     fn within(mut self, step: &str, field: bool) -> TooLarge {
         self.field = if self.path.is_empty() {
@@ -293,7 +306,7 @@ impl Json {
                 field: false,
             }),
         };
-        self.build(&float).map_err(|e| {
+        self.build(&float, &mut Keys::new()).map_err(|e| {
             let place = match e.path.as_str() {
                 "" => "Go value".into(),
                 path if e.field => format!("Go struct field {path}"),
@@ -306,10 +319,11 @@ impl Json {
 
     /// As fromjson gives it: numbers keep their text.
     pub fn literal(self) -> std::result::Result<Val, String> {
-        self.build(&|n| Ok(Lit(n.into()))).map_err(|e| e.number)
+        self.build(&|n| Ok(Lit(n.into())), &mut Keys::new())
+            .map_err(|e| e.number)
     }
 
-    fn build(self, num: &dyn Fn(&str) -> Built) -> Built {
+    fn build(self, num: &dyn Fn(&str) -> Built, keys: &mut Keys) -> Built {
         Ok(match self {
             Json::Null => Null,
             Json::Bool(b) => Bool(b),
@@ -318,7 +332,9 @@ impl Json {
             Json::Arr(items) => {
                 let mut out = Vec::with_capacity(items.len());
                 for (i, v) in items.into_iter().enumerate() {
-                    let v = v.build(num).map_err(|e| e.within(&i.to_string(), false));
+                    let v = v
+                        .build(num, keys)
+                        .map_err(|e| e.within(&i.to_string(), false));
                     out.push(v?);
                 }
                 arr(out)
@@ -326,8 +342,16 @@ impl Json {
             Json::Obj(entries) => {
                 let mut m = BTreeMap::new();
                 for (k, v) in entries {
-                    let v = v.build(num).map_err(|e| e.within(&k, true))?;
-                    m.insert(k.into(), v);
+                    let v = v.build(num, keys).map_err(|e| e.within(&k, true))?;
+                    let key = match keys.get(k.as_str()) {
+                        Some(key) => key.clone(),
+                        None => {
+                            let key: Rc<str> = k.into();
+                            keys.insert(key.clone());
+                            key
+                        }
+                    };
+                    m.insert(key, v);
                 }
                 Obj(Rc::new(m))
             }

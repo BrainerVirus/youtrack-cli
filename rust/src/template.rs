@@ -1473,13 +1473,20 @@ enum Halt {
 
 type Eval<T> = std::result::Result<T, Halt>;
 
+#[derive(Clone, Copy)]
+enum At<'a> {
+    Start,
+    Node(&'a Node),
+    Pipe(&'a Pipe),
+}
+
 struct Run<'a> {
     src: &'a str,
     templates: &'a BTreeMap<String, List>,
     io: &'a Io,
     now: i64,
-    /// Position and text of the node being evaluated, for errors.
-    at: (usize, String),
+    /// What is being evaluated, for errors.
+    at: At<'a>,
     name: String,
     depth: usize,
     variables: Vec<(String, Seen)>,
@@ -1487,10 +1494,14 @@ struct Run<'a> {
     rows: Vec<Vec<String>>,
 }
 
-impl Run<'_> {
+impl<'a> Run<'a> {
     fn fail<T>(&self, why: impl AsRef<str>) -> Eval<T> {
-        let (pos, text) = &self.at;
-        let before = &self.src[..*pos];
+        let (pos, text) = match self.at {
+            At::Start => (0, String::new()),
+            At::Node(n) => (n.pos, n.shown()),
+            At::Pipe(p) => (p.pos, p.shown()),
+        };
+        let before = &self.src[..pos];
         let line = 1 + before.matches('\n').count();
         let column = pos - before.rfind('\n').map_or(0, |i| i + 1);
         Err(Halt::Error(format!(
@@ -1500,11 +1511,11 @@ impl Run<'_> {
         )))
     }
 
-    fn mark(&mut self, n: &Node) {
-        self.at = (n.pos, n.shown());
+    fn mark(&mut self, n: &'a Node) {
+        self.at = At::Node(n);
     }
 
-    fn walk(&mut self, dot: &Seen, list: &List) -> Eval<()> {
+    fn walk(&mut self, dot: &Seen, list: &'a List) -> Eval<()> {
         for n in list {
             self.node(dot, n)?;
             if self.out.len() > 1 << 16 {
@@ -1515,7 +1526,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn node(&mut self, dot: &Seen, n: &Node) -> Eval<()> {
+    fn node(&mut self, dot: &Seen, n: &'a Node) -> Eval<()> {
         match &n.part {
             Part::Text(s) => self.out.extend(s.as_bytes()),
             Part::Action(p) => {
@@ -1574,7 +1585,13 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn range(&mut self, dot: &Seen, p: &Pipe, list: &List, other: Option<&List>) -> Eval<()> {
+    fn range(
+        &mut self,
+        dot: &Seen,
+        p: &'a Pipe,
+        list: &'a List,
+        other: Option<&'a List>,
+    ) -> Eval<()> {
         let v = self.pipeline(dot, p)?;
         let items: Vec<(Seen, Seen)> = match &v {
             Plain(Arr(items)) => items
@@ -1634,8 +1651,8 @@ impl Run<'_> {
         }
     }
 
-    fn pipeline(&mut self, dot: &Seen, p: &Pipe) -> Eval<Seen> {
-        self.at = (p.pos, p.shown());
+    fn pipeline(&mut self, dot: &Seen, p: &'a Pipe) -> Eval<Seen> {
+        self.at = At::Pipe(p);
         let mut value = None;
         for c in &p.commands {
             value = Some(self.command(dot, c, value.take())?.open());
@@ -1652,7 +1669,7 @@ impl Run<'_> {
     }
 
     /// `last` is the value of the command before, which becomes the last argument.
-    fn command(&mut self, dot: &Seen, c: &Node, last: Option<Seen>) -> Eval<Seen> {
+    fn command(&mut self, dot: &Seen, c: &'a Node, last: Option<Seen>) -> Eval<Seen> {
         let Part::Command(args) = &c.part else {
             return self.fail("not a command");
         };
@@ -1684,7 +1701,7 @@ impl Run<'_> {
     }
 
     /// The value of an operand that is not a function with arguments.
-    fn operand(&mut self, dot: &Seen, n: &Node) -> Eval<Seen> {
+    fn operand(&mut self, dot: &Seen, n: &'a Node) -> Eval<Seen> {
         if !matches!(n.part, Part::Group(_)) {
             self.mark(n);
         }
@@ -1720,7 +1737,7 @@ impl Run<'_> {
 
     /// Follows .a.b.c from what `n` starts with. Data has no methods, so the last field takes no
     /// arguments.
-    fn fields(&mut self, dot: &Seen, n: &Node, names: &[String], given: bool) -> Eval<Seen> {
+    fn fields(&mut self, dot: &Seen, n: &'a Node, names: &[String], given: bool) -> Eval<Seen> {
         self.mark(n);
         let mut v = match &n.part {
             Part::Chain(own, _) => {
@@ -1787,7 +1804,7 @@ impl Run<'_> {
         ))
     }
 
-    fn argument(&mut self, dot: &Seen, n: &Node, t: Type) -> Eval<Seen> {
+    fn argument(&mut self, dot: &Seen, n: &'a Node, t: Type) -> Eval<Seen> {
         self.mark(n);
         match &n.part {
             Part::Nil => match t {
@@ -1829,8 +1846,8 @@ impl Run<'_> {
         &mut self,
         dot: &Seen,
         name: &str,
-        whole: &Node,
-        args: &[Node],
+        whole: &'a Node,
+        args: &'a [Node],
         last: Option<Seen>,
     ) -> Eval<Seen> {
         let Some((fixed, more)) = signature(name) else {
@@ -2586,12 +2603,14 @@ fn run(doc: &[u8], template: &str, io: &Io) -> Result<()> {
         Null => Nothing,
         v => Plain(v),
     };
+    // Not freed value by value at the end: the process is about to exit.
+    let _kept = std::mem::ManuallyDrop::new(data.clone());
     let mut run = Run {
         src: template,
         templates: &templates,
         io,
         now: now_ms(),
-        at: (0, String::new()),
+        at: At::Start,
         name: String::new(),
         depth: 0,
         variables: vec![("$".into(), data.clone())],

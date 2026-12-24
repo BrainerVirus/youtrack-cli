@@ -89,6 +89,8 @@ fn execute(doc: &[u8], query: &str, io: &Io, floor: usize) -> Result<()> {
     let input = Reader::document(doc)
         .and_then(Json::decode)
         .map_err(Fault::Other)?;
+    // Not freed value by value at the end: the process is about to exit.
+    let _kept = std::mem::ManuallyDrop::new(input.clone());
     let mut buffer = vec![];
     let result = machine.eval(&code, &None, Item::plain(input), &mut |x| {
         emit(&mut buffer, &x.v, io)?;
