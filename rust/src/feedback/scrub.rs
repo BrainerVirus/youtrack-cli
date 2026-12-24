@@ -33,8 +33,11 @@ const SECRET: &str = concat!(
     r#"((?:\\?["'])?\s*(?::=|=>|={1,3}|:)\s*|[_-][A-Za-z0-9_-]+=)"#,
     r#"(?:("[^"\n]+"|'[^'\n]+')|((?:\\?["'])?)([^\s"',&]+(?:,[^\s"',&]+)*))"#
 );
-/// A key or certificate, also cut off.
-const PEM: &str = r#"(?s)-----BEGIN [A-Z0-9 ]+-----.*?-----END [A-Z0-9 ]+-----|-----BEGIN [A-Z0-9 ]+-----(?:(?:\s|\\n)+[A-Za-z0-9+/=]{16,})*"#;
+/// The start of a key or certificate with the lines after it, and its end.
+const PEM: &str = r#"-----BEGIN [A-Z0-9 ]+-----(?:(?:\s|\\n)+[A-Za-z0-9+/=]{16,})*"#;
+const PEM_END: &str = "-----END [A-Z0-9 ]+-----";
+/// A word that says how a token is written, and nothing more.
+const ENCODING: &str = "(?i)^(?:utf-?[0-9]+|base[0-9]+|sha-?[0-9]+|md5|rs[0-9]+|hs[0-9]+|es[0-9]+|x509|oauth2)(?:[-_](?:encoded|hashed|signed|encrypted))?[.,;:!?)]*$";
 /// A line of one.
 const BASE64: &str = r#"[A-Za-z0-9+/]{60,}={0,2}"#;
 // What headers, command lines and sentences hold: the words before, then the secret.
@@ -699,6 +702,31 @@ impl Scrubber {
     }
 }
 
+/// Replaces keys and certificates, from BEGIN to END, or as far as the encoded lines go when one was
+/// cut off.
+fn keys(t: &mut Text, marks: &mut Marks) {
+    let (Ok(begin), Ok(end)) = (Regex::new(PEM), Regex::new(PEM_END)) else {
+        t.clear();
+        return;
+    };
+    let mut out = Text::new();
+    let (mut at, mut ends) = (0, true);
+    while let Some((start, mut stop)) = begin.find(t, at).and_then(|m| m[0]) {
+        if ends {
+            // Asked only until there is none: a text may have many starts.
+            match end.find(t, start).and_then(|m| m[0]) {
+                Some((_, last)) => stop = last,
+                None => ends = false,
+            }
+        }
+        out.extend(&t[at..start]);
+        out.extend(marks.add("<secret>").chars());
+        at = stop;
+    }
+    out.extend(&t[at..]);
+    *t = out;
+}
+
 /// Replaces the secrets of headers, command lines and sentences, where no = or : right before one
 /// tells it.
 fn phrases(t: &mut Text, marks: &mut Marks) {
@@ -716,7 +744,12 @@ fn phrases(t: &mut Text, marks: &mut Marks) {
         }
         m.get(1) + &m.get(2) + &marks.add("<token>")
     });
-    replace(t, SESSION, |m| m.get(1) + &marks.add("<secret>"));
+    replace(t, SESSION, |m| {
+        if plain(&m.get(2)) {
+            return m.get(0);
+        }
+        m.get(1) + &marks.add("<secret>")
+    });
     replace(t, LOGIN, |m| {
         // docker run -u 1000:1000
         if digits(&(m.get(4) + &m.get(5))) {
@@ -732,7 +765,9 @@ fn phrases(t: &mut Text, marks: &mut Marks) {
         m.get(1) + &marks.add("<secret>")
     });
     replace(t, SAID, |m| {
-        if !digit(&m.get(2)) || !has_letter(&m.get(2)) {
+        let value: Text = m.get(2).chars().collect();
+        let encoding = Regex::new(ENCODING).is_ok_and(|re| re.find(&value, 0).is_some());
+        if !digit(&m.get(2)) || !has_letter(&m.get(2)) || encoding {
             return m.get(0);
         }
         m.get(1) + &marks.add("<secret>")
@@ -747,7 +782,7 @@ fn phrases(t: &mut Text, marks: &mut Marks) {
 }
 
 fn secrets(t: &mut Text, marks: &mut Marks) {
-    replace(t, PEM, |_| marks.add("<secret>"));
+    keys(t, marks);
     replace(t, COOKIE, |m| m.get(1) + &marks.add("<secret>"));
     replace(t, TOKEN, |_| marks.add("<token>"));
     replace(t, r"(?i)\b(bearer|basic)\s+([A-Za-z0-9+/=._~-]+)", |m| {

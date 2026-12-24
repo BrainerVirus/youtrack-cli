@@ -71,9 +71,13 @@ var (
 	// it when it is in quotes.
 	secretKV = lazyRegexp(`(?i)((?:token|password|passwd|passphrase|secret|[_-]pass|[_-]pwd|(?:api|access|private|secret)[_-]?key)[0-9]*)` +
 		`((?:\\?["'])?\s*(?::=|=>|={1,3}|:)\s*|[_-][A-Za-z0-9_-]+=)(?:("[^"\n]+"|'[^'\n]+')|((?:\\?["'])?)([^\s"',&]+(?:,[^\s"',&]+)*))`)
-	// pemRe is a key or certificate, also cut off; base64Re a line of one.
-	pemRe    = lazyRegexp(`(?s)-----BEGIN [A-Z0-9 ]+-----.*?-----END [A-Z0-9 ]+-----|-----BEGIN [A-Z0-9 ]+-----(?:(?:\s|\\n)+[A-Za-z0-9+/=]{16,})*`)
-	base64Re = lazyRegexp(`[A-Za-z0-9+/]{60,}={0,2}`)
+	// pemRe is the start of a key or certificate with the lines after it, and
+	// pemEndRe its end; base64Re is a line of one.
+	pemRe    = lazyRegexp(`-----BEGIN [A-Z0-9 ]+-----(?:(?:\s|\\n)+[A-Za-z0-9+/=]{16,})*`)
+	pemEndRe = lazyRegexp(`-----END [A-Z0-9 ]+-----`)
+	// encodingRe is a word that says how a token is written, and nothing more.
+	encodingRe = lazyRegexp(`(?i)^(?:utf-?[0-9]+|base[0-9]+|sha-?[0-9]+|md5|rs[0-9]+|hs[0-9]+|es[0-9]+|x509|oauth2)(?:[-_](?:encoded|hashed|signed|encrypted))?[.,;:!?)]*$`)
+	base64Re   = lazyRegexp(`[A-Za-z0-9+/]{60,}={0,2}`)
 	// What headers, command lines and sentences hold: the words before, then
 	// the secret.
 	cookieRe  = lazyRegexp(`(?i)\b((?:set-)?cookie["']?\s*:\s*["']?)([^\s"'=;]+=[^\n"']*)`)
@@ -165,7 +169,7 @@ func (sc Scrubber) Scrub(s string) string {
 		return "\x00" + strconv.Itoa(len(marks)-1) + "\x00"
 	}
 	s = strings.ReplaceAll(s, "\x00", "")
-	s = pemRe().ReplaceAllStringFunc(s, func(string) string { return mark("<secret>") })
+	s = scrubKeys(s, mark)
 	s = replaceGroups(cookieRe(), s, func(g []string) string { return g[1] + mark("<secret>") })
 	s = tokenRe().ReplaceAllStringFunc(s, func(string) string { return mark("<token>") })
 	s = replaceGroups(bearerRe(), s, func(g []string) string {
@@ -310,6 +314,30 @@ func (sc Scrubber) Scrub(s string) string {
 	return s
 }
 
+// scrubKeys replaces keys and certificates, from BEGIN to END, or as far as
+// the encoded lines go when one was cut off.
+func scrubKeys(s string, mark func(string) string) string {
+	var b strings.Builder
+	at, ends := 0, true
+	for {
+		start := pemRe().FindStringIndex(s[at:])
+		if start == nil {
+			return b.String() + s[at:]
+		}
+		end := at + start[1]
+		if ends {
+			// Asked only until there is none: a text may have many starts.
+			if loc := pemEndRe().FindStringIndex(s[at+start[0]:]); loc != nil {
+				end = at + start[0] + loc[1]
+			} else {
+				ends = false
+			}
+		}
+		b.WriteString(s[at:at+start[0]] + mark("<secret>"))
+		at = end
+	}
+}
+
 // scrubPhrases replaces the secrets of headers, command lines and sentences,
 // where no = or : right before one tells it.
 func scrubPhrases(s string, mark func(string) string) string {
@@ -324,7 +352,12 @@ func scrubPhrases(s string, mark func(string) string) string {
 		}
 		return g[1] + g[2] + mark("<token>")
 	})
-	s = replaceGroups(sessionRe(), s, func(g []string) string { return g[1] + mark("<secret>") })
+	s = replaceGroups(sessionRe(), s, func(g []string) string {
+		if plain(g[2]) {
+			return g[0]
+		}
+		return g[1] + mark("<secret>")
+	})
 	s = replaceGroups(loginRe(), s, func(g []string) string {
 		if digitsRe().MatchString(g[4] + g[5]) {
 			return g[0] // docker run -u 1000:1000
@@ -338,7 +371,7 @@ func scrubPhrases(s string, mark func(string) string) string {
 		return g[1] + mark("<secret>")
 	})
 	s = replaceGroups(saidRe(), s, func(g []string) string {
-		if !digit(g[2]) || !hasLetter(g[2]) {
+		if !digit(g[2]) || !hasLetter(g[2]) || encodingRe().MatchString(g[2]) {
 			return g[0]
 		}
 		return g[1] + mark("<secret>")

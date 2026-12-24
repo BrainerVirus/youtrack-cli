@@ -759,7 +759,7 @@ impl Client {
     }
 
     /// Sends a request and follows its redirects as Go's client does. Refuses one that leaves
-    /// https, or that leaves the service URL while there is a token.
+    /// https, that leaves the service URL while there is a token, or that would drop a write.
     fn follow(
         &self,
         method: &str,
@@ -824,9 +824,12 @@ impl Client {
                 let why = format!("failed to parse Location header {}: {e}", quoted(&location));
                 refuse(&url.to_string(), why)
             })?;
+            // After 301, 302 and 303 only the address would be asked for: what was to be written is
+            // lost, and the answer looks like a success.
+            let mut dropped = None;
             if resp.code < 307 {
                 if hop != "GET" && hop != "HEAD" {
-                    hop = "GET".into();
+                    dropped = Some(std::mem::replace(&mut hop, "GET".into()));
                 }
                 body = None;
                 headers.retain(|(n, _)| {
@@ -865,6 +868,11 @@ impl Client {
                 )
             } else if next.user.is_some() {
                 "refusing redirect to a URL with credentials".into()
+            } else if let Some(was) = dropped {
+                let to = next.redacted();
+                format!(
+                    "refusing redirect of {was} to {to}, which would not send it on: log in with that address"
+                )
             } else {
                 String::new()
             };

@@ -21,7 +21,7 @@ awk -v v="$heading" '
   index($0, "## [" v "]") == 1 { on = 1; next }
   on && /^## \[/ { exit }
   on { print }
-' CHANGELOG.md
+' CHANGELOG.md | sed -E "s#\]\((docs/[^)]*)\)#](https://github.com/BrainerVirus/youtrack-cli/blob/$tag/\1)#g" # A release page has no folder.
 
 # A stable release lists everything since the last stable one, a candidate
 # everything since the tag before it.

@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"log"
 	"math/big"
@@ -79,6 +80,54 @@ func TestParityRedirects(t *testing.T) {
 				t.Errorf("exit %d, %d requests, stderr: %s", o.code, len(got), o.stderr)
 			}
 		})
+	}
+}
+
+// TestParityRedirectedWrites sends writes to a server that redirects them. Only
+// 307 and 308 ask for the write itself again; the others would drop it and
+// answer as if it was done.
+func TestParityRedirectedWrites(t *testing.T) {
+	t.Parallel()
+	b := builds(t)
+	for _, code := range []int{301, 302, 303, 307, 308} {
+		for _, args := range [][]string{
+			{"api", "/start", "-X", "POST", "-f", "text=hello"},
+			{"api", "/start", "-X", "DELETE"},
+			{"api", "/start", "-X", "HEAD"},
+			{"api", "/start"},
+			{"issue", "comment", "NSR-40", "--body", "hello"},
+			{"issue", "delete", "NSR-40", "--yes"},
+		} {
+			t.Run(fmt.Sprintf("%d %s", code, strings.Join(args, " ")), func(t *testing.T) {
+				t.Parallel()
+				rec := &recorder{}
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					rec.add(received(r))
+					write := r.Method != http.MethodGet && r.Method != http.MethodHead
+					if !strings.Contains(r.URL.Path, "/moved") && (write || strings.HasSuffix(r.URL.Path, "/start")) {
+						w.Header().Set("Location", "/youtrack/api/moved")
+						w.WriteHeader(code)
+						return
+					}
+					_, _ = io.WriteString(w, `{"id":"4-1","idReadable":"NSR-40","text":"hello"}`)
+				}))
+				defer srv.Close()
+				in := invocation{url: srv.URL + "/youtrack", args: args}
+				run := func(bin string) (outcome, bool) {
+					rec.take()
+					o := runAt(t, bin, in)
+					o.requests = rec.take()
+					return o, slices.ContainsFunc(o.requests, func(r string) bool { return strings.Contains(r, "/moved") })
+				}
+				want, _ := run(b.golang)
+				got, moved := run(b.rust)
+				compare(t, got, want)
+				write := !slices.Contains(args, "HEAD") && len(args) > 2
+				if refused := write && code < 307; refused != (got.code == 1) || refused == moved {
+					t.Errorf("exit %d, followed: %v\n%s", got.code, moved, got.stderr)
+				}
+			})
+		}
 	}
 }
 

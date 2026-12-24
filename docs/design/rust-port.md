@@ -27,8 +27,8 @@ Installed versions cannot be changed, so a Rust release must satisfy the code th
 
 The background upgrade installs a release 24 hours after it is published, without asking. The first
 Rust release therefore reaches every install with `auto_upgrade` on within about two days.
-Prereleases are never installed that way, so the port ships as `vX.Y.0-rc.N` first and is tried with
-`ytrack upgrade --version`.
+Prereleases are never installed that way. A stable release is, 24 hours after it is published, which is the
+time to take it back: `gh release edit vX.Y.Z --prerelease` and `gh release edit <the one before> --latest`.
 
 Going back must work too: `ytrack upgrade --version v0.10.1` from the Rust build installs the last Go
 release, by the same checks.
@@ -77,6 +77,8 @@ TLS, from rustls and its checks:
 - RSA keys under 2048 bits are refused.
 - Certificate policies are not followed: a chain is refused when a certificate below the trusted one
   requires a policy (`requireExplicitPolicy`) or maps one to or from any policy.
+- A chain of more than six intermediate certificates, a CA with a P-224 key and a certificate with an empty
+  list of purposes are refused.
 - Version 2 certificates are refused, and so are those with dates in a form that RFC 5280 does not allow, or
   with quoted e-mail addresses under name constraints.
 - A certificate for a name that ends in a dot does not match that name.
@@ -99,6 +101,7 @@ HTTP, from ureq:
   digits.
 - Recursion that is not in last place fails past some 200,000 levels, where gojq goes on. Values nested
   hundreds of thousands of levels deep can end the process when they are compared.
+- A `label` with the name of one inside it can be left with `break`, which gojq refuses.
 - `strftime` and `strflocaltime` refuse a time billions of years away, which gojq
   formats.
 - Templates have no complex numbers, and a string escape such as `"\xff"` that is not UTF-8 gives
