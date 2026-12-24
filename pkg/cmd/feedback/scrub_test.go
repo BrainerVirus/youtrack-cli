@@ -249,6 +249,7 @@ func TestScrubPatternsCompile(t *testing.T) {
 	for _, re := range []func() *regexp.Regexp{
 		tokenRe, bearerRe, secretKV, longRe, urlRe, queryRe, cloudRe, emailRe, remoteRe,
 		mangledRe, homesRe, ipv4Re, ipv6Re, tokenSep, issueIDRe,
+		smallRe, pathRe, gluedHomeRe, bareHostRe, lookupRe, hostValueRe,
 	} {
 		if re().String() == "" {
 			t.Error("a pattern is empty")
