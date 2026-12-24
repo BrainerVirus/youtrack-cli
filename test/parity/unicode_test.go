@@ -19,7 +19,7 @@ const unicodeFile = "../../rust/src/unicode.bin"
 func TestUnicodeTables(t *testing.T) {
 	want := unicodeTables()
 	if os.Getenv("PARITY_UNICODE") != "" {
-		if err := os.WriteFile(unicodeFile, want, 0o644); err != nil { //nolint:gosec // a source file
+		if err := os.WriteFile(unicodeFile, want, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -73,7 +73,7 @@ func unicodeTables() []byte {
 		out = binary.AppendUvarint(out, uint64(len(ranges)))
 		at := rune(0)
 		for _, r := range ranges {
-			out = binary.AppendUvarint(out, uint64(r[0]-at)) //nolint:gosec // never below 0
+			out = binary.AppendUvarint(out, uint64(r[0]-at))
 			out = binary.AppendUvarint(out, uint64(r[1]-r[0]))
 			at = r[1]
 		}

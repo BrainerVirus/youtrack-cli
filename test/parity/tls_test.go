@@ -799,7 +799,7 @@ func TestParityRandomChains(t *testing.T) {
 				t.Parallel()
 				gate <- struct{}{}
 				defer func() { <-gate }()
-				store, key, chain, story := randomChain(mathrand.New(mathrand.NewPCG(uint64(seed), uint64(i)))) //nolint:gosec // Repeatable on purpose.
+				store, key, chain, story := randomChain(mathrand.New(mathrand.NewPCG(uint64(seed), uint64(i)))) // Repeatable on purpose.
 				golang, rust, say := accepted(t, store, key, chain...)
 				if golang {
 					good.Add(1)
