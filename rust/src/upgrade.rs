@@ -4,9 +4,9 @@
 //! repository's release workflow, the archive has the SHA-256 listed there, and the new binary
 //! runs. Any failed check leaves the installed binary as it is.
 
-mod download;
+pub mod download;
 #[allow(unexpected_cfgs)]
-mod files;
+pub mod files;
 mod interrupt;
 // main.rs calls `notice::start` and `Notice::finish` around a command; until it does, they are
 // unused outside the tests.
@@ -15,10 +15,10 @@ pub mod notice;
 mod process;
 mod release;
 mod stamp;
-mod state;
+pub mod state;
 #[allow(unexpected_cfgs)]
 mod verifier;
-mod version;
+pub mod version;
 mod web;
 
 use std::cell::{OnceCell, RefCell};
@@ -42,7 +42,7 @@ use web::Web;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Bounds `ytrack upgrade --refresh`, which nobody waits for.
 const REFRESH_TIMEOUT: Duration = Duration::from_secs(30);
-const LOCK_FILE: &str = "upgrade.lock";
+pub const LOCK_FILE: &str = "upgrade.lock";
 
 /// Writes a line to stderr. A background run must not end because nobody reads it.
 fn note(line: &str) {
@@ -97,7 +97,7 @@ fn located() -> Result<(PathBuf, PathBuf)> {
         .map_err(|e| Fault::Other(format!("cannot locate the ytrack binary: {}", os_error(&e))))
 }
 
-fn managed(exe: &Path, resolved: &Path) -> Option<version::Manager> {
+pub fn managed(exe: &Path, resolved: &Path) -> Option<version::Manager> {
     manager([&exe.to_string_lossy(), &resolved.to_string_lossy()])
 }
 

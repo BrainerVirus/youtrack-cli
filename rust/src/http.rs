@@ -48,6 +48,8 @@ pub struct Client {
     token: String,
     user_agent: String,
     pub timeout: Duration,
+    /// How long a request may take with its retries: none is made that might not end in time.
+    pub budget: Option<Duration>,
     debug: bool,
     /// " from <host> (chosen <why>)" when more than one host is logged in, else "".
     from: String,
@@ -549,6 +551,7 @@ impl Client {
             token,
             user_agent: agent.into(),
             timeout,
+            budget: None,
             debug,
             from,
         }
@@ -912,6 +915,7 @@ impl Client {
         } else {
             1
         };
+        let started = Instant::now();
         let mut attempt = 1;
         loop {
             // Jitter, not a secret.
@@ -936,7 +940,8 @@ impl Client {
                 Err(e) if attempt < last && e.transient => e.msg.clone(),
                 _ => String::new(),
             };
-            if why.is_empty() {
+            let late = |budget| started.elapsed().saturating_add(wait + self.timeout) > budget;
+            if why.is_empty() || self.budget.is_some_and(late) {
                 return result.map_err(|e| self.unanswered(e, method, &url));
             }
             attempt += 1;
@@ -1024,7 +1029,7 @@ impl Client {
     }
 
     /// The body of an answer, or a Fault that says how reading it failed.
-    fn whole(&self, r: Response, method: &str, path: &str) -> Result<Vec<u8>> {
+    pub fn whole(&self, r: Response, method: &str, path: &str) -> Result<Vec<u8>> {
         let why = match (r.body(), &r.cut) {
             (Ok(_), _) => return Ok(r.received),
             (_, Some(ureq::Error::Timeout(_))) => {

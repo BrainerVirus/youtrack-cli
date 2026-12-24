@@ -60,6 +60,17 @@ impl Answer {
     }
 }
 
+/// The completion script of a shell.
+pub fn script(shell: &str) -> Option<&'static str> {
+    Some(match shell {
+        "bash" => include_str!("completion/bash.txt"),
+        "zsh" => include_str!("completion/zsh.txt"),
+        "fish" => include_str!("completion/fish.txt"),
+        "powershell" => include_str!("completion/powershell.txt"),
+        _ => return None,
+    })
+}
+
 /// Prints the script of the shell that `path` names.
 pub fn run(_app: &App, path: &str, p: &Parsed) -> Result<()> {
     if let Some(arg) = p.args.first() {
@@ -69,12 +80,8 @@ pub fn run(_app: &App, path: &str, p: &Parsed) -> Result<()> {
             quoted(&command_path(path))
         )));
     }
-    let script = match path {
-        "completion bash" => include_str!("completion/bash.txt"),
-        "completion zsh" => include_str!("completion/zsh.txt"),
-        "completion fish" => include_str!("completion/fish.txt"),
-        "completion powershell" => include_str!("completion/powershell.txt"),
-        _ => return Err(Fault::Other(format!("unknown command `ytrack {path}`"))),
+    let Some(script) = path.strip_prefix("completion ").and_then(script) else {
+        return Err(Fault::Other(format!("unknown command `ytrack {path}`")));
     };
     if p.on("no-descriptions") {
         print(

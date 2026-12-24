@@ -26,6 +26,9 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
 /// How long a finished command waits for a check still in flight.
 const GRACE: Duration = Duration::from_millis(5);
 
+/// What the last background upgrade printed, next to state.yml.
+pub const AUTO_LOG: &str = "auto-upgrade.log";
+
 type Checked = Result<Release, ReleaseError>;
 
 /// What `start` found, for `finish` to act on.
@@ -42,8 +45,14 @@ pub struct Notice {
 }
 
 /// Set to something other than "", "0" or "false".
-fn on(name: &str) -> bool {
+pub fn on(name: &str) -> bool {
     !matches!(env(name).as_str(), "" | "0" | "false")
+}
+
+pub fn in_ci() -> bool {
+    ["CI", "BUILD_NUMBER", "RUN_ID"]
+        .iter()
+        .any(|v| !env(v).is_empty())
 }
 
 /// Whether the release check runs for the command at `path`, e.g. "issue list".
@@ -83,10 +92,7 @@ fn read_preferences(yaml: &str) -> Option<(bool, bool)> {
 /// given.
 pub fn start(app: &App, path: &str, json: bool) -> Notice {
     let current = app.version.strip_prefix('v').unwrap_or(app.version);
-    let ci = ["CI", "BUILD_NUMBER", "RUN_ID"]
-        .iter()
-        .any(|v| !env(v).is_empty());
-    if !checked(path) || !is_release(current) || ci || on("YTRACK_NO_UPDATE_NOTIFIER") {
+    if !checked(path) || !is_release(current) || in_ci() || on("YTRACK_NO_UPDATE_NOTIFIER") {
         return Notice::default();
     }
     let (Some((true, auto)), Ok(state)) = (preferences(), state_path()) else {
@@ -214,7 +220,7 @@ impl Notice {
             return;
         }
         State::update(path, |s| s.auto.started_at = now);
-        let log = path.with_file_name("auto-upgrade.log");
+        let log = path.with_file_name(AUTO_LOG);
         (out.spawn)(resolved, &["upgrade", "--auto"], &log);
     }
 }

@@ -1,7 +1,7 @@
 //! `ytrack skill`: the embedded agent skill and its installed copies.
 
-mod copy;
-mod registry;
+pub mod copy;
+pub mod registry;
 mod version;
 
 use std::path::{Path, PathBuf};

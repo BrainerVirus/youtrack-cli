@@ -284,17 +284,21 @@ fn scrub_url(raw: &str, hosts: &[HostName], marks: &mut Marks) -> String {
     let Some(u) = parsed else {
         return marks.add("<url>") + trail;
     };
-    if authority.contains('@') {
-        // It names a person or an account, and may hold a password.
-        let remote = u.scheme.contains("ssh") || u.scheme == "git";
-        return marks.add(if remote { "<remote>" } else { "<url>" }) + trail;
-    }
     let (name, port) = match u.host.rsplit_once(':') {
         Some((name, port)) if !port.contains(']') => (name, port),
         _ => (u.host.as_str(), ""),
     };
-    if !port.bytes().all(|b| b.is_ascii_digit()) {
+    // Go refuses such a URL, as the one in "cannot reach http://host:8080: why".
+    let colons = matches!(u.scheme.as_str(), "http" | "https")
+        && name.contains(':')
+        && !name.starts_with('[');
+    if colons || !port.bytes().all(|b| b.is_ascii_digit()) {
         return marks.add("<url>") + trail;
+    }
+    if authority.contains('@') {
+        // It names a person or an account, and may hold a password.
+        let remote = u.scheme.contains("ssh") || u.scheme == "git";
+        return marks.add(if remote { "<remote>" } else { "<url>" }) + trail;
     }
     let mut query = || match u.query.as_deref() {
         None | Some("") => String::new(),
@@ -603,6 +607,11 @@ mod tests {
                 "ytrack: issue KRN-42 not found on acme.youtrack.cloud (or you cannot see it)",
                 "ytrack: issue <PROJ-N> not found on <host-1> (or you cannot see it)",
             ),
+            (
+                "cannot reach https://acme.youtrack.cloud:8443: refused",
+                "cannot reach <url> refused",
+            ),
+            ("ssh://git@acme.example:team/app.git", "<url>"),
             ("the acme instance", "the <host-1> instance"),
             (
                 "tools.example.org/youtrack chosen as the default host",

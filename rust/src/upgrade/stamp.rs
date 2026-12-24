@@ -88,6 +88,11 @@ impl Stamp {
         self.clock().replace('T', " ")
     }
 
+    /// Go's time.DateOnly.
+    pub fn date(&self) -> String {
+        self.clock().chars().take(10).collect()
+    }
+
     /// Hours and minutes, e.g. 15:04.
     pub fn hour_minute(&self) -> String {
         self.clock().chars().skip(11).take(5).collect()

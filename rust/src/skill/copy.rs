@@ -265,7 +265,7 @@ pub fn follow(path: &Path) -> Done<PathBuf> {
 }
 
 /// Creates `dir` and its missing parents, naming the one that failed.
-fn mkdir_all(dir: &Path, mode: u32) -> Done<()> {
+pub fn mkdir_all(dir: &Path, mode: u32) -> Done<()> {
     match std::fs::metadata(dir) {
         Ok(info) if info.is_dir() => return Ok(()),
         Ok(_) => {
