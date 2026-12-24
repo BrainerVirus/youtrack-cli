@@ -35,8 +35,7 @@ func opener() string {
 	return "xdg-open"
 }
 
-const feedbackHosts = `default_host: acme.youtrack.cloud
-hosts:
+const feedbackHosts = `hosts:
   acme.youtrack.cloud: {url: "https://acme.youtrack.cloud", user: jperez, storage: file, paths: ["/none/**"]}
   "tools.example.org/youtrack": {url: "https://tools.example.org/youtrack", user: mlopez, storage: file, paths: ["/none/**"]}
   "10.1.2.3:8080": {url: "http://10.1.2.3:8080", user: "Ana María", storage: file, paths: ["/none/**"]}
@@ -97,6 +96,8 @@ func (h feedbackHome) env() []string {
 		"YTRACK_CONFIG_DIR=" + h.home + "/config", "YTRACK_CACHE_DIR=" + h.home + "/cache",
 		"XDG_STATE_HOME=" + h.home + "/state", "XDG_DATA_HOME=" + h.home + "/data", "YTRACK_NO_UPDATE_NOTIFIER=1",
 		"DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/bus", "XDG_RUNTIME_DIR=" + h.home,
+		// Some of the hosts exist: a build that asks one gets nowhere.
+		"HTTPS_PROXY=http://127.0.0.1:1", "HTTP_PROXY=http://127.0.0.1:1",
 	}
 }
 
