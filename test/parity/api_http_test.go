@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -108,8 +109,11 @@ func TestParityProxyValues(t *testing.T) {
 		each(t, name, rec, invocation{url: url, env: append(env, "YTRACK_TIMEOUT=2s"), args: []string{"api", "/x"}})
 	}
 	for _, v := range []string{"socks4://P", "ftp://P", "http://P/path?x#y", "HTTP://P", "u:p@P", "http://a@b@P", "http://u%40:p%3Aw@P", "http://127.0.0.1:99999", "http:127.0.0.1:9", "//P", "/P", "://P"} {
-		if (v == "http:127.0.0.1:9" || v == "//P") && runtime.GOOS == "windows" {
-			continue // names no host, so it means port 80 here, where the runner has a server
+		// These name no host and so mean port 80 of this machine, where the
+		// Windows runner has a server that answers when it likes.
+		hostless := slices.Contains([]string{"http:127.0.0.1:9", "//P", "/P", "://P"}, v)
+		if hostless && runtime.GOOS == "windows" {
+			continue
 		}
 		try("HTTP_PROXY="+v, "http://acme.invalid", "HTTP_PROXY="+strings.ReplaceAll(v, "P", address))
 	}
