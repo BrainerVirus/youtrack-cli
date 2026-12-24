@@ -49,16 +49,33 @@ pub fn json_fields(p: &Parsed) -> Result<Option<Vec<String>>> {
 /// Writes a JSON document: filtered by --jq, formatted by --template, colored on a color terminal,
 /// or as it is.
 pub fn write_json(io: &Io, p: &Parsed, doc: &[u8]) -> Result<()> {
-    if p.changed("jq") {
-        return print(&jq::filter(doc, p.text("jq"), io)?);
+    // An empty expression is none, as in gh.
+    if !p.text("jq").is_empty() {
+        return jq::filter(doc, p.text("jq"), io);
     }
-    if p.changed("template") {
-        return print(&template::render(doc, p.text("template"), io)?);
+    if !p.text("template").is_empty() {
+        return template::render(doc, p.text("template"), io);
     }
-    if io.color {
-        return Err(Fault::Other("colored JSON is not ported yet".into()));
+    if !io.color {
+        return print_text(io, doc);
     }
-    print(doc)
+    let mut rest = jq::Reader::new(doc);
+    let mut out = String::new();
+    while rest.peek().is_some() {
+        let v = rest.value(0).map_err(Fault::Other)?;
+        jq::prettify(&mut out, &v, "  ", true, jq::Escape::Go, 0);
+        out.push('\n');
+    }
+    print(out.as_bytes())
+}
+
+/// Writes text as it is, with a line end on a terminal so the prompt starts on its own line.
+pub fn print_text(io: &Io, text: &[u8]) -> Result<()> {
+    print(text)?;
+    if io.out_tty && !text.is_empty() && !text.ends_with(b"\n") {
+        return print(b"\n");
+    }
+    Ok(())
 }
 
 /// Writes a JSON string; Go also escapes U+2028 and U+2029.
