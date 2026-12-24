@@ -1,20 +1,21 @@
 //! `ytrack issue list`.
 
-use std::time::Instant;
+use serde::Deserialize;
 
 use super::keywords::search_query;
-use super::model::{Issue, User, projection};
+use super::model::{Issue, User, json_list, json_number, json_object, projection};
 use super::shell_arg;
 use crate::config::App;
 use crate::fault::{Fault, Result, quoted, usage};
 use crate::flags::Parsed;
-use crate::http::{Client, escape, go_duration, now_ms};
+use crate::http::{Client, decode, escape, now_ms};
+use crate::jq::{Escape, quote};
 use crate::output::{
-    Style, Table, json_fields, print, priority_style, rfc3339, state_style, time_ago, write_json,
+    Style, Table, json_fields, json_str, print, priority_style, rfc3339, state_style, time_ago,
+    write_json,
 };
 
-/// Pages through issues and gives each page to `each`. A server may cap $top, so a short first
-/// page does not end the walk.
+/// Pages through issues and gives each page to `each`.
 fn walk_issues(
     c: &Client,
     query: &str,
@@ -28,36 +29,18 @@ fn walk_issues(
     } else {
         format!("&query={}", escape(query))
     };
-    let (mut total, mut cap, mut first) = (0, 100, true);
-    let started = Instant::now();
-    loop {
-        if started.elapsed() > c.timeout * 10 {
-            let after = go_duration(c.timeout * 10);
-            return Err(Fault::Other(format!(
-                "paginated request stopped after {after} (10 times the request timeout)"
-            )));
-        }
-        let top = if limit > 0 {
-            (limit - total).min(100)
-        } else {
-            100
-        };
-        let path = format!("/api/issues?fields={fields}{query}{filters}&$skip={total}&$top={top}");
-        let body = c.call("GET", &path, None)?;
-        let page: Vec<Issue> = serde_json::from_slice(&body)
-            .map_err(|e| Fault::Other(format!("decoding /api/issues response: {e}")))?;
-        let n = page.len();
-        let keep = if limit > 0 { n.min(limit - total) } else { n };
-        each(&page[..keep]);
-        total += keep;
-        if (limit > 0 && total >= limit) || n == 0 || (!first && n < top.min(cap)) {
-            return Ok(total);
-        }
-        if first {
-            cap = top.min(n);
-        }
-        first = false;
-    }
+    let mut total = 0;
+    let path = format!("/api/issues?fields={fields}{query}{filters}");
+    c.pages(&path, 0, limit, |path, body, wanted| {
+        let mut mended = vec![];
+        let page: Option<Vec<Issue>> = decode(path, body, &mut mended)?;
+        let page = page.unwrap_or_default();
+        let kept = page.len().min(wanted);
+        each(&page[..kept]);
+        total += kept;
+        Ok(page.len())
+    })?;
+    Ok(total)
 }
 
 /// Quotes a query value with braces when it is more than one word.
@@ -120,10 +103,37 @@ fn build_query(p: &Parsed, query: &str, assignee: &str) -> Result<String> {
     Ok(parts.join(" "))
 }
 
+/// Points at --query-assist when YouTrack could not read a query.
+pub fn assist_hint(f: Fault, query: &str) -> Fault {
+    match f {
+        Fault::Api {
+            status: 400,
+            code,
+            msg,
+        } => Fault::Api {
+            status: 400,
+            code,
+            msg: format!(
+                "{msg}\n`ytrack issue list -q {} --query-assist` shows YouTrack's completions for the query",
+                shell_arg(query)
+            ),
+        },
+        f => f,
+    }
+}
+
 pub fn issue_list(app: &App, p: &Parsed) -> Result<()> {
-    let json = json_fields(p)?;
+    let assist = p.on("query-assist");
+    let json = if assist {
+        assist_fields(p)?
+    } else {
+        json_fields(p)?
+    };
     let q = p.text("query");
-    if json.is_some() && (q.trim().starts_with('.') || q.contains('|') || q.contains("[]")) {
+    if !assist
+        && json.is_some()
+        && (q.trim().starts_with('.') || q.contains('|') || q.contains("[]"))
+    {
         return usage(format!(
             "-q is --query in `issue list` and {} looks like a jq expression; did you mean --jq?",
             quoted(q)
@@ -135,6 +145,12 @@ pub fn issue_list(app: &App, p: &Parsed) -> Result<()> {
             p.int("limit")
         ));
     };
+    if assist {
+        if q.is_empty() {
+            return usage("`--query-assist` completes --query; pass the query to complete with -q");
+        }
+        return query_assist(app, p, q, json);
+    }
     let mut assignee = p.text("assignee").to_string();
     build_query(p, q, &assignee)?;
     let (c, host) = app.client()?;
@@ -145,40 +161,29 @@ pub fn issue_list(app: &App, p: &Parsed) -> Result<()> {
     let sent = search_query(q);
     let query = build_query(p, &sent, &assignee)?;
     let hint = |f: Fault| match f {
+        // YouTrack answers a search for a user it does not know as it does a malformed query.
         Fault::Api {
             status: 400,
             code,
             msg,
-        } => {
-            let more = if code == "invalid_query" && !assignee.is_empty() {
-                format!(
-                    "; is {} a YouTrack login? (--assignee takes a login or me)",
-                    quoted(assignee.trim())
-                )
-            } else {
-                format!(
-                    "\n`ytrack issue list -q {} --query-assist` shows YouTrack's completions for the query",
-                    shell_arg(&query)
-                )
-            };
-            Fault::Api {
-                status: 400,
-                code,
-                msg: msg + &more,
-            }
-        }
-        f => f,
+        } if code == "invalid_query" && !assignee.is_empty() => Fault::Api {
+            status: 400,
+            code,
+            msg: format!(
+                "{msg}; is {} a YouTrack login? (--assignee takes a login or me)",
+                quoted(assignee.trim())
+            ),
+        },
+        f => assist_hint(f, &query),
     };
     if let Some(names) = json {
         let mut out = vec![b'['];
         walk_issues(&c, &query, &names, limit, |page| {
             for issue in page {
-                out.extend(if out.len() > 1 { ",{" } else { "{" }.as_bytes());
-                for (k, name) in names.iter().enumerate() {
-                    out.extend(format!("{}\"{name}\":", if k > 0 { "," } else { "" }).as_bytes());
-                    issue.export(name, &host, &mut out);
+                if out.len() > 1 {
+                    out.push(b',');
                 }
-                out.push(b'}');
+                json_object(&mut out, &names, |out, name| issue.export(name, &host, out));
             }
         })
         .map_err(hint)?;
@@ -225,6 +230,105 @@ pub fn issue_list(app: &App, p: &Parsed) -> Result<()> {
     if n == 0 {
         eprintln!("no issues match your search");
         return Ok(());
+    }
+    print(&t.render())
+}
+
+const ASSIST_FIELDS: [&str; 5] = [
+    "query",
+    "option",
+    "description",
+    "completionStart",
+    "completionEnd",
+];
+
+/// --json with --query-assist, which has fields of its own.
+fn assist_fields(p: &Parsed) -> Result<Option<Vec<String>>> {
+    let (jq, template) = (p.text("jq"), p.text("template"));
+    if !jq.is_empty() && !template.is_empty() {
+        return usage("cannot use `--jq` and `--template` together");
+    }
+    let mut names = p.list("json").to_vec();
+    if !p.changed("json") {
+        if jq.is_empty() && template.is_empty() {
+            return Ok(None);
+        }
+        names = ASSIST_FIELDS.map(String::from).into();
+    }
+    if let Some(bad) = names.iter().find(|n| !ASSIST_FIELDS.contains(&n.as_str())) {
+        return usage(format!(
+            "unknown JSON field for --query-assist: {}\nAvailable fields:\n  {}",
+            quoted(bad),
+            ASSIST_FIELDS.join("\n  ")
+        ));
+    }
+    names.sort();
+    names.dedup();
+    Ok(Some(names))
+}
+
+#[derive(Deserialize)]
+struct Suggestions {
+    suggestions: Option<Vec<Suggestion>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Suggestion {
+    option: Option<String>,
+    description: Option<String>,
+    prefix: Option<String>,
+    suffix: Option<String>,
+    /// The part of the query it replaces, in UTF-16 units.
+    completion_start: Option<i64>,
+    completion_end: Option<i64>,
+}
+
+impl Suggestion {
+    fn apply(&self, query: &[u16]) -> String {
+        let at = |n: Option<i64>| usize::try_from(n.unwrap_or(0)).map_or(0, |n| n.min(query.len()));
+        let start = at(self.completion_start);
+        let end = at(self.completion_end).max(start);
+        let mut out = String::from_utf16_lossy(&query[..start]);
+        for part in [&self.prefix, &self.option, &self.suffix] {
+            out += part.as_deref().unwrap_or_default();
+        }
+        out + &String::from_utf16_lossy(&query[end..])
+    }
+}
+
+/// Prints YouTrack's completions for the end of a query.
+fn query_assist(app: &App, p: &Parsed, query: &str, json: Option<Vec<String>>) -> Result<()> {
+    let (c, _) = app.client()?;
+    let units: Vec<u16> = query.encode_utf16().collect();
+    let mut body = format!("{{\"caret\":{},\"query\":", units.len());
+    quote(&mut body, query, Escape::Html);
+    body.push('}');
+    let path = "/api/search/assist?fields=suggestions(option,description,prefix,suffix,completionStart,completionEnd)";
+    let found: Option<Suggestions> = c.json("POST", path, Some(&body))?;
+    let found = found.and_then(|f| f.suggestions).unwrap_or_default();
+    if let Some(names) = json {
+        let mut out = vec![];
+        json_list(&mut out, &found, |out, s| {
+            json_object(out, &names, |out, name| match name {
+                "query" => json_str(out, &s.apply(&units)),
+                "option" => json_str(out, s.option.as_deref().unwrap_or_default()),
+                "description" => json_str(out, s.description.as_deref().unwrap_or_default()),
+                "completionStart" => json_number(out, s.completion_start),
+                _ => json_number(out, s.completion_end),
+            });
+        });
+        out.push(b'\n');
+        return write_json(&app.io, p, &out);
+    }
+    if found.is_empty() {
+        eprintln!("YouTrack has no completions for {}", quoted(query));
+        return Ok(());
+    }
+    let mut t = Table::new(&app.io, &["query", "description"]);
+    for s in &found {
+        t.cell(&s.apply(&units), Style::Bold);
+        t.cell(s.description.as_deref().unwrap_or_default(), Style::Dim);
     }
     print(&t.render())
 }

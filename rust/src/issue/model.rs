@@ -72,6 +72,7 @@ pub struct Issue<'a> {
     pub tags: Option<Vec<Named>>,
     #[serde(borrow, default)]
     pub custom_fields: Option<Vec<WireField<'a>>>,
+    pub comments_count: Option<usize>,
 }
 
 /// One custom field value.
@@ -271,6 +272,42 @@ pub fn json_list<T>(
     out.push(b']');
 }
 
+/// Writes a JSON object with the keys `names`.
+pub fn json_object(out: &mut Vec<u8>, names: &[String], mut each: impl FnMut(&mut Vec<u8>, &str)) {
+    out.push(b'{');
+    for (i, name) in names.iter().enumerate() {
+        if i > 0 {
+            out.push(b',');
+        }
+        // Field names need no escaping.
+        out.push(b'"');
+        out.extend(name.as_bytes());
+        out.extend(b"\":");
+        each(out, name);
+    }
+    out.push(b'}');
+}
+
+pub fn json_number(out: &mut Vec<u8>, n: Option<i64>) {
+    out.extend(n.unwrap_or(0).to_string().as_bytes());
+}
+
+/// Writes a time in RFC 3339, or null.
+pub fn json_time(out: &mut Vec<u8>, ms: Option<i64>) {
+    match ms {
+        Some(ms) => json_str(out, &rfc3339(ms)),
+        None => out.extend(b"null"),
+    }
+}
+
+/// Writes a user's login and full name, or null.
+pub fn json_user(out: &mut Vec<u8>, user: Option<&User>) {
+    match user {
+        Some(u) => u.export(out),
+        None => out.extend(b"null"),
+    }
+}
+
 impl Issue<'_> {
     pub fn field(&self, name: &str) -> Option<&WireField<'_>> {
         self.custom_fields.as_ref()?.iter().find(|f| f.name == name)
@@ -292,14 +329,6 @@ impl Issue<'_> {
     pub fn export(&self, name: &str, host: &Host, out: &mut Vec<u8>) {
         let text =
             |out: &mut Vec<u8>, s: &Option<String>| json_str(out, s.as_deref().unwrap_or_default());
-        let user = |out: &mut Vec<u8>, u: Option<&User>| match u {
-            Some(u) => u.export(out),
-            None => out.extend(b"null"),
-        };
-        let time = |out: &mut Vec<u8>, t: Option<i64>| match t {
-            Some(ms) => json_str(out, &rfc3339(ms)),
-            None => out.extend(b"null"),
-        };
         match name {
             "id" => text(out, &self.id),
             "idReadable" => text(out, &self.id_readable),
@@ -317,11 +346,11 @@ impl Issue<'_> {
             },
             "state" => json_str(out, &self.field_text("State")),
             "priority" => json_str(out, &self.field_text("Priority")),
-            "assignee" => user(out, self.assignee().as_ref()),
-            "reporter" => user(out, self.reporter.as_ref()),
-            "created" => time(out, self.created),
-            "updated" => time(out, self.updated),
-            "resolved" => time(out, self.resolved),
+            "assignee" => json_user(out, self.assignee().as_ref()),
+            "reporter" => json_user(out, self.reporter.as_ref()),
+            "created" => json_time(out, self.created),
+            "updated" => json_time(out, self.updated),
+            "resolved" => json_time(out, self.resolved),
             "tags" => json_list(out, self.tags.iter().flatten(), |out, t| text(out, &t.name)),
             "url" => {
                 let id = self.id_readable.as_deref().unwrap_or_default();
@@ -356,6 +385,7 @@ const ATTRS: &[(&str, &str)] = &[
     ("resolved", "resolved"),
     ("tags", "tags(name)"),
     ("url", "idReadable"),
+    ("commentsCount", "commentsCount"),
 ];
 
 /// The fields= projection for attribute names, in a fixed order, plus the customFields= filters.
