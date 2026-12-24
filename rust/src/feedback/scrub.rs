@@ -289,7 +289,9 @@ fn scrub_url(raw: &str, hosts: &[HostName], marks: &mut Marks) -> String {
         _ => (u.host.as_str(), ""),
     };
     // Go refuses such a URL, as the one in "cannot reach http://host:8080: why".
-    let colons = name.contains(':') && !name.starts_with('[');
+    let colons = matches!(u.scheme.as_str(), "http" | "https")
+        && name.contains(':')
+        && !name.starts_with('[');
     if colons || !port.bytes().all(|b| b.is_ascii_digit()) {
         return marks.add("<url>") + trail;
     }
@@ -610,6 +612,7 @@ mod tests {
                 "cannot reach <url> refused",
             ),
             ("ssh://git@acme.example:team/app.git", "<url>"),
+            ("xhttps://<host-1> a",),
             ("the acme instance", "the <host-1> instance"),
             (
                 "tools.example.org/youtrack chosen as the default host",
