@@ -666,7 +666,7 @@ fn parse(text: &str, format: &str) -> Result<Time, String> {
             'a' => weekday = s.name(&DAYS, true, f)?,
             'w' => weekday = s.number(1, (0, 6), f)? + 1,
             'u' => weekday = s.number(1, (1, 7), f)? % 7 + 1,
-            'V' | 'U' | 'W' => {
+            'U'..='W' => {
                 week = s.number(2, (i64::from(f == 'V'), 53), f)?;
                 let (start, first) = match f {
                     'V' => (4, 2),
