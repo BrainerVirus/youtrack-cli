@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- On Linux, `zbus`, which ytrack reads and writes the keyring with, is updated to 6.10.0. Another program on the session bus could cut ytrack off from the keyring with one message (RUSTSEC-2026-0724, RUSTSEC-2026-0740).
+
 ## [0.11.1] - 2026-12-24
 
 ### Fixed
