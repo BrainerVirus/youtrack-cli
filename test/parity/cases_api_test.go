@@ -709,6 +709,11 @@ setpath([true]; 1)
 1e20 | gmtime
 "10:11 PM 5 Oct 2026" | strptime("%I:%M %p %d %b %Y")
 "2026-W41-2" | strptime("%G-W%V-%u")
+"2026 40 2" | strptime("%Y %U %w"), strptime("%Y %W %w")
+"2026 40" | strptime("%Y %U"), strptime("%Y %W")
+"2026 0 5" | strptime("%Y %U %w"), strptime("%Y %W %w")
+"2026 54" | strptime("%Y %U")
+"2026 54" | strptime("%Y %W")
 "2026 278" | strptime("%Y %j") | mktime
 "2026-10-06 +0530" | strptime("%F %z")
 "2026-10-06 +05:30" | strptime("%F %:z")
